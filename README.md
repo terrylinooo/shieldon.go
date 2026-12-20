@@ -4,8 +4,11 @@ A Go port of [Shieldon](https://github.com/terrylinooo/shieldon) 3.x Core, a
 web application firewall: anti-scraping filters, rate limiting, IP and bot
 rules, CAPTCHA challenges, alerts and edge firewall sync.
 
-> **Work in progress.** Only the build and quality gates exist so far. See
-> [PORTING.md](PORTING.md) for the plan and the status of every PHP file.
+> **Work in progress.** The foundations (stage 1) are ported: `enums`,
+> `contracts`, `clock`, `ipnet`, `dns`, `dispatch`, `access`, `auth`,
+> `branding` and `events`. The firewall itself and the middleware come in
+> later stages. See [PORTING.md](PORTING.md) for the plan and the status of
+> every PHP file.
 
 - Module: `github.com/terrylinooo/shieldon.go`
 - Go: 1.24 or newer

@@ -17,3 +17,12 @@ uses [Semantic Versioning](https://semver.org/).
   `testdata/arch`.
 - `PORTING.md`: conventions, stage plan and a per-file checklist for the port
   of Shieldon 3.x Core.
+- Foundations (stage 1): the enums (`enums`), the dependency-free contracts
+  (`contracts`), clocks and whole-second timestamps (`clock`), IP addresses,
+  ranges, sets and hostnames (`ipnet`), the system and cached DNS resolvers
+  with forward confirmation (`dns`), an event dispatcher (`dispatch`), the
+  permission matrix and role presets (`access`), TOTP, base32 and recovery
+  codes (`auth`), custom logo checks (`branding`), the first events
+  (`events`) and shared test fakes (`internal/fakes`).
+- Architecture rule: enum-like types (a string or integer type with
+  constants) live only in package `enums`.

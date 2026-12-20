@@ -1,0 +1,32 @@
+package phpstr
+
+import "testing"
+
+func TestTrim(t *testing.T) {
+	cases := map[string]string{
+		" \t\n\r\x00\x0baws \x00": "aws",
+		"\faws":                   "\faws",
+		" aws":                    " aws",
+		"\u0085aws":               "\u0085aws",
+		"":                        "",
+	}
+	for in, want := range cases {
+		if got := Trim(in); got != want {
+			t.Errorf("Trim(%q) = %q; want %q", in, got, want)
+		}
+	}
+}
+
+func TestLower(t *testing.T) {
+	cases := map[string]string{
+		"AWS":          "aws",
+		"Mixed-Case.1": "mixed-case.1",
+		"K":            "K", // Kelvin sign stays: PHP folds ASCII only.
+		"ÄBC":          "Äbc",
+	}
+	for in, want := range cases {
+		if got := Lower(in); got != want {
+			t.Errorf("Lower(%q) = %q; want %q", in, got, want)
+		}
+	}
+}

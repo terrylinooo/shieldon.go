@@ -19,7 +19,7 @@ Pest architecture suite):
 | PHP gate | Go gate |
 | --- | --- |
 | Pint (`composer lint`) | `gofmt -l` prints nothing |
-| PHPStan level 8 (`composer analyse`) | `go vet ./...` and staticcheck (pinned in `check.sh`, run with `go run`, never in `go.mod`) |
+| PHPStan level 8 (`composer analyse`) | `go vet ./...` and staticcheck (pinned in `check.sh`, run with `go run`, never in `go.mod`; `staticcheck.conf` keeps the defaults less ST1005, because error messages are kept verbatim from PHP) |
 | `tests/ArchTest.php` | `architecture_test.go` |
 | Pest, `--coverage --min=100` | `go test -race -covermode=atomic -coverpkg=./...`, then `scripts/coverage.go` fails below 100.0% |
 
@@ -44,7 +44,8 @@ where it must find exactly the planted violations. It enforces:
 | contracts are interfaces | package `contracts` declares only interface types (no structs, funcs, vars or consts) and imports no module package |
 | no debugging leftovers (`dd`, `dump`, `var_dump`, `print_r`, `ray`) | library code (not tests, not `scripts/`) calls no `print`/`println`, `fmt.Print*`, `fmt.Fprint*` on `os.Stdout`/`os.Stderr`, nothing from stdlib `log`, and no `os.Exit`; package names are resolved through the imports, so aliases are caught. Logging goes through an injected `*slog.Logger` |
 | the enums folder holds only enums | package `enums` declares no package-level variables (types, constants, functions and methods are allowed) |
-| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums` and `contracts` import no module package, `ipnet` only `enums`. Entries are added as stages land |
+| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums`, `contracts`, `clock` and `auth` import no module package, `ipnet`, `access` and `branding` only `enums`, `dispatch` only `contracts`, `dns` only `contracts` and `ipnet`. Entries are added as stages land |
+| enums live only in the enums folder | outside `enums`, no package declares a type over a string or integer together with constants of that type (typed constants, `iota` runs and conversions such as `Level(1)` all count; tests are exempt) |
 | (Go only) | no package name shadows a stdlib package (`ipnet`, not `net`; `httpx`, not `http`) |
 | (Go only) | `panic` only with an `// unreachable:` justification on the line above |
 | (Go only) | `scripts/coverage.go` itself fails on an empty profile, an uncovered block, a marker without a reason and a marker inside a string (`TestArchCoverageGate`) |
@@ -56,7 +57,6 @@ the stage that adds the code they govern:
 | --- | --- | --- |
 | rules are stages, filters are stages | a compile-time assertion `var _ inspection.Stage = (*X)(nil)` per check and filter, next to its type | 3 |
 | the shared rule SQL stays inside the storage layer (`RuleSql`) | `ruleSQL` is unexported in `storage/sqlstore` | 4 |
-| enums live only in the enums folder | an architecture rule: no `type X string` / `type X int` with a `const` block of values of that type outside `enums` | 1 |
 
 PHP architecture rules that are about PHP itself (`declare(strict_types=1)`,
 `final`, `readonly`, invokable actions, Eloquent models) have no Go
@@ -92,6 +92,9 @@ by unexported fields.
 - Test fakes (`tests/Core/Fakes`) -> `internal/fakes` (shared) or
   `*_test.go` helpers (used by one package). `internal/fakes` is library code
   for the coverage gate, so it must be covered too.
+- PHP string built-ins whose Go counterparts follow Unicode (`trim`,
+  `strtolower`) go through `internal/phpstr`, which reproduces PHP byte for
+  byte.
 
 ### Errors and exceptions
 
@@ -102,6 +105,15 @@ by unexported fields.
 | `RuntimeException` subclass (`AlertFailed`, `EdgeSyncFailed`, `UnreadableSecret`) | exported error type returned from the I/O call; wraps the cause (`Unwrap`) |
 | `?T` meaning "not found" | `(T, bool)` or a nil pointer, never an error |
 | exception message text | kept verbatim where tests or users see it; never contains secrets (tokens, keys, webhook URLs, CAPTCHA answers) |
+
+One convention for every package: an exported sentinel with a `pkg: ...`
+message (`ipnet.ErrInvalidRange`, `access.ErrInvalidPermission`,
+`auth.ErrNotBase32`, `dns.ErrInvalidTTL`) for `errors.Is`, wrapped by a
+typed error whose `Error()` is the PHP sentence. The typed error is
+unexported unless callers need its fields; then it is exported and matched
+with `errors.As` instead (`*branding.InvalidLogoError` with `Problem`, and
+`*enums.UnknownTrustedEdgeError` with `Name`, which has no sentinel because
+`enums` declares no variables).
 
 No panics for expected failures. A panic is allowed only on a path that
 cannot happen (marked `// unreachable:`), e.g. `crypto/rand` failing.
@@ -117,12 +129,12 @@ The one exception is `contracts.HTTPClient`, which has the shape of
 | PHP | Go |
 | --- | --- |
 | PSR-20 `ClockInterface` / `Contracts\Clock` | `contracts.Clock { Now() time.Time }`; `clock.System`, `clock.Frozen` |
-| PSR-14 `EventDispatcherInterface` | `contracts.EventDispatcher { Dispatch(ctx, event any) error }`; `dispatch.Dispatcher` |
-| PSR-16 `CacheInterface` | `contracts.Cache` (Get/Set/Delete with ctx and TTL) used by `storage/cachestore` |
+| PSR-14 `EventDispatcherInterface`, `StoppableEventInterface` | `contracts.EventDispatcher { Dispatch(ctx, event any) error }`, `contracts.StoppableEvent`; `dispatch.EventDispatcher` |
+| PSR-16 `CacheInterface` | `contracts.Cache` (Get/Set/Delete with ctx, `[]byte` values and a `time.Duration` TTL) used by `dns.CachedResolver` and `storage/cachestore`. TTL semantics follow PSR-16: a ttl of zero or less means already expired (the cache deletes the key); Core always passes a positive ttl, and `storage/cachestore` (stage 4) must never pass 0 for a live entry |
 | PSR-18 `ClientInterface` + PSR-17 factories | `contracts.HTTPClient { Do(*http.Request) (*http.Response, error) }`, satisfied by `*http.Client` |
 | PSR-7 `ServerRequestInterface` | `*http.Request` (`httpx.VisitorFactory.FromRequest`) |
 | PSR-3 logger (optional in PHP) | `*slog.Logger` (optional; nil means silent) |
-| `HostnameResolver` (DNS) | `contracts.HostnameResolver`; `dns.SystemResolver` wraps `*net.Resolver` |
+| `HostnameResolver` (DNS) | `contracts.HostnameResolver`; `dns.SystemResolver` uses `net.DefaultResolver` |
 | `CounterStore`, `SettingsRepository`, `FormPoster` | interfaces in `contracts` (they name no module types) |
 
 Go forbids import cycles, so `Contracts` interfaces that name module value
@@ -189,12 +201,12 @@ PHP files and every test under its test paths, and ends with
 | Stage | Scope (PHP) | Go packages |
 | --- | --- | --- |
 | 0 | Gates: `check.sh`, CI, architecture test, coverage gate, metadata, this file | root (placeholder `UserAgent`) |
-| 1 | `Enums`, the `Contracts` stage 1 needs (`Clock`, `CounterStore`, `HostnameResolver`), `Clock`, `Net`, `Dispatch`, `Auth` | `enums`, `contracts`, `clock`, `ipnet`, `dispatch`, `auth` |
-| 2 | `Dns`, `Http` (incl. `EdgeRanges` data, `VisitorFactory`), `Inspection` value types (`Visitor`, `Verdict`, `Stage`, `StageDescription`, `DescribedStage`, `Resettable`), `Rules`, `Probes`, `Honeypot`, `Components`, `Access` | `dns`, `httpx`, `inspection`, `rules`, `probes`, `honeypot`, `components`, `access` |
+| 1 | `Enums`, the `Contracts` that name no later module (`Clock`, `CounterStore`, `HostnameResolver`, `FormPoster`, `SettingsRepository`, plus the PSR-14/16/18 interfaces), `Clock`, `Net`, `Dns`, `Dispatch`, `Access`, `Auth`, `Branding`, and the `Events` that name no later module (`CountersReset`, `ExpiredPruned`, `SettingsUpdated`) | `enums`, `contracts`, `clock`, `ipnet`, `dns`, `dispatch`, `access`, `auth`, `branding`, `events`, `internal/fakes`, `internal/phpstr` |
+| 2 | `Http` (incl. `EdgeRanges` data, `VisitorFactory`), `Inspection` value types (`Visitor`, `Verdict`, `Stage`, `StageDescription`, `DescribedStage`, `Resettable`), `Rules`, `Probes`, `Honeypot`, `Components` | `httpx`, `inspection`, `rules`, `probes`, `honeypot`, `components` |
 | 3 | `Inspection/Rules`, `Inspection/Filters`, `InspectionPipeline`, `Tripwire`, `BanRequest`, `Pipeline` | `inspection/checks`, `inspection/filters`, `inspection`, `pipeline` |
 | 4 | `Storage` (in-memory, PDO, SimpleCache) with the shared store suites of `tests/Contracts`, `Settings`, `Logs`, `Queries` | `storage`, `storage/sqlstore`, `storage/cachestore`, `settings`, `logs`, `queries` |
-| 5 | `Events`, `Actions`, `Firewall` | `events`, `actions`, `shieldon` |
-| 6 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets), `Branding` | `captcha`, `branding` |
+| 5 | the other `Events` (they carry rules, visitors, verdicts), `Actions`, `Firewall` | `events`, `actions`, `shieldon` |
+| 6 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets) | `captcha` |
 | 7 | `Alerts` (Slack, Discord, Telegram, throttle, deferred), `Edge` (Cloudflare, AWS WAF, Azure WAF, Google Cloud Armor, sync) | `alerts`, `edge` |
 | 8 | net/http middleware, plain-PHP end-to-end tests (`PlainPhp*Test`), `ReleaseTest`, `CoverageEdgesTest` | `middleware`, root tests |
 
@@ -206,7 +218,7 @@ recorded here).
 
 | PHP file | Go target | Stage | Status |
 | --- | --- | --- | --- |
-| `src/Core/Access/Permissions.php` | `access/permissions.go` | 2 | todo |
+| `src/Core/Access/Permissions.php` | `access/permissions.go` | 1 | done |
 | `src/Core/Actions/AllowIp.php` | `actions/allow_ip.go` | 5 | todo |
 | `src/Core/Actions/ArrangePipeline.php` | `actions/arrange_pipeline.go` | 5 | todo |
 | `src/Core/Actions/BanIp.php` | `actions/ban_ip.go` | 5 | todo |
@@ -236,11 +248,11 @@ recorded here).
 | `src/Core/Alerts/ThrottleDecision.php` | `alerts/throttle_decision.go` | 7 | todo |
 | `src/Core/Alerts/Truncate.php` | `alerts/truncate.go` | 7 | todo |
 | `src/Core/Alerts/WebhookUrl.php` | `alerts/webhook_url.go` | 7 | todo |
-| `src/Core/Auth/Base32.php` | `auth/base32.go` | 1 | todo |
-| `src/Core/Auth/RecoveryCodes.php` | `auth/recovery_codes.go` | 1 | todo |
-| `src/Core/Auth/Totp.php` | `auth/totp.go` | 1 | todo |
-| `src/Core/Branding/InvalidLogo.php` | `branding/invalid_logo.go` | 6 | todo |
-| `src/Core/Branding/Logo.php` | `branding/logo.go` | 6 | todo |
+| `src/Core/Auth/Base32.php` | `auth/base32.go` | 1 | done |
+| `src/Core/Auth/RecoveryCodes.php` | `auth/recovery_codes.go` | 1 | done |
+| `src/Core/Auth/Totp.php` | `auth/totp.go` | 1 | done |
+| `src/Core/Branding/InvalidLogo.php` | `branding/invalid_logo.go` (`InvalidLogoError`) | 1 | done |
+| `src/Core/Branding/Logo.php` | `branding/logo.go` | 1 | done |
 | `src/Core/Captcha/CaptchaInterface.php` | `captcha/captcha_interface.go` | 6 | todo |
 | `src/Core/Captcha/FormOptions.php` | `captcha/form_options.go` | 6 | todo |
 | `src/Core/Captcha/HasStyles.php` | `captcha/has_styles.go` | 6 | todo |
@@ -258,9 +270,9 @@ recorded here).
 | `src/Core/Captcha/scripts/proof-of-work.js` | `captcha/assets/scripts/proof-of-work.js` (go:embed, copied verbatim) | 6 | todo |
 | `src/Core/Captcha/scripts/slider.js` | `captcha/assets/scripts/slider.js` (go:embed, copied verbatim) | 6 | todo |
 | `src/Core/Captcha/styles/slider.css` | `captcha/assets/styles/slider.css` (go:embed, copied verbatim) | 6 | todo |
-| `src/Core/Clock/FrozenClock.php` | `clock/frozen_clock.go` | 1 | todo |
-| `src/Core/Clock/SystemClock.php` | `clock/system_clock.go` | 1 | todo |
-| `src/Core/Clock/Timestamp.php` | `clock/timestamp.go` | 1 | todo |
+| `src/Core/Clock/FrozenClock.php` | `clock/frozen_clock.go` | 1 | done |
+| `src/Core/Clock/SystemClock.php` | `clock/system_clock.go` | 1 | done |
+| `src/Core/Clock/Timestamp.php` | `clock/timestamp.go` (`clock.At`, `Truncate`, `Nullable`) | 1 | done |
 | `src/Core/Components/Component.php` | `components/component.go` | 2 | todo |
 | `src/Core/Components/ComponentStage.php` | `components/component_stage.go` | 2 | todo |
 | `src/Core/Components/Condition.php` | `components/condition.go` | 2 | todo |
@@ -269,23 +281,23 @@ recorded here).
 | `src/Core/Contracts/AlertSender.php` | `alerts/sender.go` (interface AlertSender) | 7 | todo |
 | `src/Core/Contracts/AlertWriter.php` | `alerts/writer.go` (interface AlertWriter) | 7 | todo |
 | `src/Core/Contracts/AppRoutes.php` | `probes/app_routes.go` (interface AppRoutes) | 2 | todo |
-| `src/Core/Contracts/Clock.php` | `contracts/clock.go` | 1 | todo |
+| `src/Core/Contracts/Clock.php` | `contracts/clock.go` | 1 | done |
 | `src/Core/Contracts/ComponentRepository.php` | `components/repository.go` (interface ComponentRepository) | 2 | todo |
-| `src/Core/Contracts/CounterStore.php` | `contracts/counter_store.go` | 1 | todo |
+| `src/Core/Contracts/CounterStore.php` | `contracts/counter_store.go` | 1 | done |
 | `src/Core/Contracts/EdgeBlocklist.php` | `edge/blocklist.go` (interface EdgeBlocklist) | 7 | todo |
 | `src/Core/Contracts/EdgeHttp.php` | `edge/edge_http.go` (interface EdgeHTTP) | 7 | todo |
 | `src/Core/Contracts/EdgeStateRepository.php` | `edge/state_repository.go` (interface EdgeStateRepository) | 7 | todo |
-| `src/Core/Contracts/FormPoster.php` | `contracts/form_poster.go` | 6 | todo |
-| `src/Core/Contracts/HostnameResolver.php` | `contracts/hostname_resolver.go` | 1 | todo |
+| `src/Core/Contracts/FormPoster.php` | `contracts/form_poster.go` | 1 | done |
+| `src/Core/Contracts/HostnameResolver.php` | `contracts/hostname_resolver.go` | 1 | done |
 | `src/Core/Contracts/LogRepository.php` | `logs/repository.go` (interface LogRepository) | 4 | todo |
 | `src/Core/Contracts/RuleRepository.php` | `rules/repository.go` (interface RuleRepository) | 2 | todo |
 | `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface SecretBox) | 4 | todo |
-| `src/Core/Contracts/SettingsRepository.php` | `contracts/settings_repository.go` | 4 | todo |
+| `src/Core/Contracts/SettingsRepository.php` | `contracts/settings_repository.go` | 1 | done |
 | `src/Core/Contracts/WebhookPoster.php` | `alerts/webhook_poster.go` (interface WebhookPoster) | 7 | todo |
-| `src/Core/Dispatch/EventDispatcher.php` | `dispatch/event_dispatcher.go` | 1 | todo |
-| `src/Core/Dns/CachedResolver.php` | `dns/cached_resolver.go` | 2 | todo |
-| `src/Core/Dns/ForwardConfirmation.php` | `dns/forward_confirmation.go` | 2 | todo |
-| `src/Core/Dns/SystemResolver.php` | `dns/system_resolver.go` | 2 | todo |
+| `src/Core/Dispatch/EventDispatcher.php` | `dispatch/event_dispatcher.go` | 1 | done |
+| `src/Core/Dns/CachedResolver.php` | `dns/cached_resolver.go` | 1 | done |
+| `src/Core/Dns/ForwardConfirmation.php` | `dns/forward_confirmation.go` (`dns.PointsBack`) | 1 | done |
+| `src/Core/Dns/SystemResolver.php` | `dns/system_resolver.go` | 1 | done |
 | `src/Core/Edge/AccessToken.php` | `edge/access_token.go` | 7 | todo |
 | `src/Core/Edge/AwsSigV4.php` | `edge/aws_sig_v4.go` | 7 | todo |
 | `src/Core/Edge/AwsWafIpSets.php` | `edge/aws_waf_ip_sets.go` | 7 | todo |
@@ -309,44 +321,44 @@ recorded here).
 | `src/Core/Edge/GoogleServiceAccount.php` | `edge/google_service_account.go` | 7 | todo |
 | `src/Core/Edge/InvalidEdgeSetting.php` | `edge/invalid_edge_setting.go` | 7 | todo |
 | `src/Core/Edge/Psr18EdgeHttp.php` | `edge/http_edge_client.go` | 7 | todo |
-| `src/Core/Enums/AccessAction.php` | `enums/access_action.go` | 1 | todo |
-| `src/Core/Enums/AccessResource.php` | `enums/access_resource.go` | 1 | todo |
-| `src/Core/Enums/Action.php` | `enums/action.go` | 1 | todo |
-| `src/Core/Enums/AlertKind.php` | `enums/alert_kind.go` | 1 | todo |
-| `src/Core/Enums/AwsWafScope.php` | `enums/aws_waf_scope.go` | 1 | todo |
-| `src/Core/Enums/AzureMatchVariable.php` | `enums/azure_match_variable.go` | 1 | todo |
-| `src/Core/Enums/AzureWafPolicyType.php` | `enums/azure_waf_policy_type.go` | 1 | todo |
-| `src/Core/Enums/ChallengeOutcome.php` | `enums/challenge_outcome.go` | 1 | todo |
-| `src/Core/Enums/ComponentAction.php` | `enums/component_action.go` | 1 | todo |
-| `src/Core/Enums/ComponentMatch.php` | `enums/component_match.go` | 1 | todo |
-| `src/Core/Enums/ConditionField.php` | `enums/condition_field.go` | 1 | todo |
-| `src/Core/Enums/ConditionOperator.php` | `enums/condition_operator.go` | 1 | todo |
-| `src/Core/Enums/Dialect.php` | `enums/dialect.go` | 1 | todo |
-| `src/Core/Enums/EdgeExclusion.php` | `enums/edge_exclusion.go` | 1 | todo |
-| `src/Core/Enums/FindingSeverity.php` | `enums/finding_severity.go` | 1 | todo |
-| `src/Core/Enums/IpFamily.php` | `enums/ip_family.go` | 1 | todo |
-| `src/Core/Enums/LogoFormat.php` | `enums/logo_format.go` | 1 | todo |
-| `src/Core/Enums/LogoProblem.php` | `enums/logo_problem.go` | 1 | todo |
-| `src/Core/Enums/OrderProblem.php` | `enums/order_problem.go` | 1 | todo |
-| `src/Core/Enums/Reason.php` | `enums/reason.go` | 1 | todo |
-| `src/Core/Enums/Role.php` | `enums/role.go` | 1 | todo |
-| `src/Core/Enums/RuleType.php` | `enums/rule_type.go` | 1 | todo |
-| `src/Core/Enums/SettingType.php` | `enums/setting_type.go` | 1 | todo |
-| `src/Core/Enums/StageCost.php` | `enums/stage_cost.go` | 1 | todo |
-| `src/Core/Enums/StageKind.php` | `enums/stage_kind.go` | 1 | todo |
-| `src/Core/Enums/StageSource.php` | `enums/stage_source.go` | 1 | todo |
-| `src/Core/Enums/TrialOutcome.php` | `enums/trial_outcome.go` | 1 | todo |
-| `src/Core/Enums/TrustedEdge.php` | `enums/trusted_edge.go` | 1 | todo |
+| `src/Core/Enums/AccessAction.php` | `enums/access_action.go` | 1 | done |
+| `src/Core/Enums/AccessResource.php` | `enums/access_resource.go` | 1 | done |
+| `src/Core/Enums/Action.php` | `enums/action.go` | 1 | done |
+| `src/Core/Enums/AlertKind.php` | `enums/alert_kind.go`; `fromEvent()` -> package `alerts` (stage 7), since it names the events | 1 | done |
+| `src/Core/Enums/AwsWafScope.php` | `enums/aws_waf_scope.go` | 1 | done |
+| `src/Core/Enums/AzureMatchVariable.php` | `enums/azure_match_variable.go` | 1 | done |
+| `src/Core/Enums/AzureWafPolicyType.php` | `enums/azure_waf_policy_type.go` | 1 | done |
+| `src/Core/Enums/ChallengeOutcome.php` | `enums/challenge_outcome.go` | 1 | done |
+| `src/Core/Enums/ComponentAction.php` | `enums/component_action.go` | 1 | done |
+| `src/Core/Enums/ComponentMatch.php` | `enums/component_match.go` | 1 | done |
+| `src/Core/Enums/ConditionField.php` | `enums/condition_field.go` | 1 | done |
+| `src/Core/Enums/ConditionOperator.php` | `enums/condition_operator.go` | 1 | done |
+| `src/Core/Enums/Dialect.php` | `enums/dialect.go`; `of(PDO)` -> `storage/sqlstore` (stage 4), since it reads a database handle | 1 | done |
+| `src/Core/Enums/EdgeExclusion.php` | `enums/edge_exclusion.go` | 1 | done |
+| `src/Core/Enums/FindingSeverity.php` | `enums/finding_severity.go` | 1 | done |
+| `src/Core/Enums/IpFamily.php` | `enums/ip_family.go` | 1 | done |
+| `src/Core/Enums/LogoFormat.php` | `enums/logo_format.go` | 1 | done |
+| `src/Core/Enums/LogoProblem.php` | `enums/logo_problem.go` | 1 | done |
+| `src/Core/Enums/OrderProblem.php` | `enums/order_problem.go` | 1 | done |
+| `src/Core/Enums/Reason.php` | `enums/reason.go` | 1 | done |
+| `src/Core/Enums/Role.php` | `enums/role.go`; `preset()`, `grant()` -> `access/role.go` (`access.Preset`, `access.Grant`) | 1 | done |
+| `src/Core/Enums/RuleType.php` | `enums/rule_type.go` | 1 | done |
+| `src/Core/Enums/SettingType.php` | `enums/setting_type.go` | 1 | done |
+| `src/Core/Enums/StageCost.php` | `enums/stage_cost.go` | 1 | done |
+| `src/Core/Enums/StageKind.php` | `enums/stage_kind.go` | 1 | done |
+| `src/Core/Enums/StageSource.php` | `enums/stage_source.go` | 1 | done |
+| `src/Core/Enums/TrialOutcome.php` | `enums/trial_outcome.go` | 1 | done |
+| `src/Core/Enums/TrustedEdge.php` | `enums/trusted_edge.go` | 1 | done |
 | `src/Core/Events/AllowRevoked.php` | `events/allow_revoked.go` | 5 | todo |
 | `src/Core/Events/BanEscalated.php` | `events/ban_escalated.go` | 5 | todo |
 | `src/Core/Events/CaptchaPassed.php` | `events/captcha_passed.go` | 5 | todo |
-| `src/Core/Events/CountersReset.php` | `events/counters_reset.go` | 5 | todo |
+| `src/Core/Events/CountersReset.php` | `events/counters_reset.go` | 1 | done |
 | `src/Core/Events/EdgeSynced.php` | `events/edge_synced.go` | 5 | todo |
-| `src/Core/Events/ExpiredPruned.php` | `events/expired_pruned.go` | 5 | todo |
+| `src/Core/Events/ExpiredPruned.php` | `events/expired_pruned.go` | 1 | done |
 | `src/Core/Events/IpAllowed.php` | `events/ip_allowed.go` | 5 | todo |
 | `src/Core/Events/IpBanned.php` | `events/ip_banned.go` | 5 | todo |
 | `src/Core/Events/IpUnbanned.php` | `events/ip_unbanned.go` | 5 | todo |
-| `src/Core/Events/SettingsUpdated.php` | `events/settings_updated.go` | 5 | todo |
+| `src/Core/Events/SettingsUpdated.php` | `events/settings_updated.go` | 1 | done |
 | `src/Core/Events/VisitorBlocked.php` | `events/visitor_blocked.go` | 5 | todo |
 | `src/Core/Firewall.php` | `firewall.go` | 5 | todo |
 | `src/Core/Honeypot/InvalidTrapFile.php` | `honeypot/invalid_trap_file.go` | 2 | todo |
@@ -389,10 +401,10 @@ recorded here).
 | `src/Core/Inspection/Visitor.php` | `inspection/visitor.go` | 2 | todo |
 | `src/Core/Logs/LogEntry.php` | `logs/log_entry.go` | 4 | todo |
 | `src/Core/Logs/LogQuery.php` | `logs/log_query.go` | 4 | todo |
-| `src/Core/Net/Hostname.php` | `ipnet/hostname.go` | 1 | todo |
-| `src/Core/Net/IpAddress.php` | `ipnet/ip_address.go` | 1 | todo |
-| `src/Core/Net/IpRange.php` | `ipnet/ip_range.go` | 1 | todo |
-| `src/Core/Net/IpSet.php` | `ipnet/ip_set.go` | 1 | todo |
+| `src/Core/Net/Hostname.php` | `ipnet/hostname.go` (`NormalizeHostname`, `HostnameWithin`) | 1 | done |
+| `src/Core/Net/IpAddress.php` | `ipnet/ip_address.go` | 1 | done |
+| `src/Core/Net/IpRange.php` | `ipnet/ip_range.go` | 1 | done |
+| `src/Core/Net/IpSet.php` | `ipnet/ip_set.go` | 1 | done |
 | `src/Core/Pipeline/BuiltinStages.php` | `pipeline/builtin_stages.go` | 3 | todo |
 | `src/Core/Pipeline/OrderFinding.php` | `pipeline/order_finding.go` | 3 | todo |
 | `src/Core/Pipeline/OrderJudge.php` | `pipeline/order_judge.go` | 3 | todo |
@@ -443,7 +455,7 @@ recorded here).
 | `tests/Contracts/LogRepositoryContract.php` (6 cases) | `internal/storetest/log_repository.go` (`storetest.LogRepository`) | 4 | todo |
 | `tests/Contracts/RuleRepositoryContract.php` (18 cases) | `internal/storetest/rule_repository.go` (`storetest.RuleRepository`) | 4 | todo |
 | `tests/Contracts/SettingsRepositoryContract.php` (10 cases) | `internal/storetest/settings_repository.go` (`storetest.SettingsRepository`) | 4 | todo |
-| `tests/Core/Access/PermissionsTest.php` | `access/permissions_test.go` | 2 | todo |
+| `tests/Core/Access/PermissionsTest.php` | `access/permissions_test.go` | 1 | done |
 | `tests/Core/Actions/AllowIpTest.php` | `actions/allow_ip_test.go` | 5 | todo |
 | `tests/Core/Actions/ArrangePipelineTest.php` | `actions/arrange_pipeline_test.go` | 5 | todo |
 | `tests/Core/Actions/BanIpTest.php` | `actions/ban_ip_test.go` | 5 | todo |
@@ -460,20 +472,20 @@ recorded here).
 | `tests/Core/Alerts/SendBanAlertsTest.php` | `alerts/send_ban_alerts_test.go` | 7 | todo |
 | `tests/Core/Alerts/SendersTest.php` | `alerts/senders_test.go` | 7 | todo |
 | `tests/Core/Alerts/TruncateTest.php` | `alerts/truncate_test.go` | 7 | todo |
-| `tests/Core/Auth/TotpTest.php` | `auth/totp_test.go` | 1 | todo |
-| `tests/Core/Branding/LogoTest.php` | `branding/logo_test.go` | 6 | todo |
+| `tests/Core/Auth/TotpTest.php` | `auth/totp_test.go` | 1 | done |
+| `tests/Core/Branding/LogoTest.php` | `branding/logo_test.go` (plus `branding/raster_test.go`, header parsing checked against PHP 8.4) | 1 | done |
 | `tests/Core/Captcha/HtmlTest.php` | `captcha/html_test.go` | 6 | todo |
 | `tests/Core/Captcha/ImageCaptchaTest.php` | `captcha/image_captcha_test.go` | 6 | todo |
 | `tests/Core/Captcha/ProofOfWorkCaptchaTest.php` | `captcha/proof_of_work_captcha_test.go` | 6 | todo |
 | `tests/Core/Captcha/Psr18FormPosterTest.php` | `captcha/http_form_poster_test.go` | 6 | todo |
 | `tests/Core/Captcha/ReCaptchaTest.php` | `captcha/recaptcha_test.go` | 6 | todo |
 | `tests/Core/Captcha/SliderCaptchaTest.php` | `captcha/slider_captcha_test.go` | 6 | todo |
-| `tests/Core/Clock/FrozenClockTest.php` | `clock/frozen_clock_test.go` | 1 | todo |
+| `tests/Core/Clock/FrozenClockTest.php` | `clock/frozen_clock_test.go` | 1 | done |
 | `tests/Core/Components/ComponentTest.php` | `components/component_test.go` | 2 | todo |
 | `tests/Core/CoverageEdgesTest.php` | `(spread over the packages it covers; see notes)` | 8 | todo |
-| `tests/Core/Dispatch/EventDispatcherTest.php` | `dispatch/event_dispatcher_test.go` | 1 | todo |
-| `tests/Core/Dns/CachedResolverTest.php` | `dns/cached_resolver_test.go` | 2 | todo |
-| `tests/Core/Dns/SystemResolverTest.php` | `dns/system_resolver_test.go` | 2 | todo |
+| `tests/Core/Dispatch/EventDispatcherTest.php` | `dispatch/event_dispatcher_test.go` | 1 | done |
+| `tests/Core/Dns/CachedResolverTest.php` | `dns/cached_resolver_test.go` | 1 | done |
+| `tests/Core/Dns/SystemResolverTest.php` | `dns/system_resolver_test.go` | 1 | done |
 | `tests/Core/Edge/AwsSigV4Test.php` | `edge/aws_sig_v4_test.go` | 7 | todo |
 | `tests/Core/Edge/AwsWafIpSetsTest.php` | `edge/aws_waf_ip_sets_test.go` | 7 | todo |
 | `tests/Core/Edge/AzureWafPolicyTest.php` | `edge/azure_waf_policy_test.go` | 7 | todo |
@@ -484,7 +496,7 @@ recorded here).
 | `tests/Core/Edge/EdgeValuesTest.php` | `edge/edge_values_test.go` | 7 | todo |
 | `tests/Core/Edge/GoogleAddressGroupsTest.php` | `edge/google_address_groups_test.go` | 7 | todo |
 | `tests/Core/Edge/Psr18EdgeHttpTest.php` | `edge/http_edge_client_test.go` | 7 | todo |
-| `tests/Core/Fakes/ArrayCache.php` | `internal/fakes/array_cache.go` | 4 | todo |
+| `tests/Core/Fakes/ArrayCache.php` | `internal/fakes/array_cache.go` | 1 | done |
 | `tests/Core/Fakes/FakeAwsWaf.php` | `internal/fakes/fake_aws_waf.go` | 7 | todo |
 | `tests/Core/Fakes/FakeAzure.php` | `internal/fakes/fake_azure.go` | 7 | todo |
 | `tests/Core/Fakes/FakeCaptcha.php` | `internal/fakes/fake_captcha.go` | 5 | todo |
@@ -493,11 +505,11 @@ recorded here).
 | `tests/Core/Fakes/FakeFormPoster.php` | `internal/fakes/fake_form_poster.go` | 6 | todo |
 | `tests/Core/Fakes/FakeGoogleCloud.php` | `internal/fakes/fake_google_cloud.go` | 7 | todo |
 | `tests/Core/Fakes/FakeHttpClient.php` | `internal/fakes/fake_http_client.go` | 6 | todo |
-| `tests/Core/Fakes/FakeResolver.php` | `internal/fakes/fake_resolver.go` | 2 | todo |
-| `tests/Core/Fakes/LogoFiles.php` | `internal/fakes/logo_files.go` | 6 | todo |
+| `tests/Core/Fakes/FakeResolver.php` | `internal/fakes/fake_resolver.go` (`fakes.Resolver`) | 1 | done |
+| `tests/Core/Fakes/LogoFiles.php` | `branding/logo_files_test.go` (used by the logo tests only) | 1 | done |
 | `tests/Core/Fakes/Pipelines.php` | `internal/fakes/pipelines.go` | 3 | todo |
 | `tests/Core/Fakes/ReadCountingRules.php` | `internal/fakes/read_counting_rules.go` | 3 | todo |
-| `tests/Core/Fakes/RecordingDispatcher.php` | `internal/fakes/recording_dispatcher.go` | 1 | todo |
+| `tests/Core/Fakes/RecordingDispatcher.php` | `internal/fakes/recording_dispatcher.go` | 1 | done |
 | `tests/Core/Fakes/RecordingSender.php` | `internal/fakes/recording_sender.go` | 7 | todo |
 | `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 4 | todo |
 | `tests/Core/Fakes/ScriptedEdgeHttp.php` | `internal/fakes/scripted_edge_http.go` | 7 | todo |
@@ -515,10 +527,10 @@ recorded here).
 | `tests/Core/Http/RequestPathTest.php` | `httpx/request_path_test.go` | 2 | todo |
 | `tests/Core/Http/VisitorFactoryTest.php` | `httpx/visitor_factory_test.go` | 2 | todo |
 | `tests/Core/Logs/LogEntryTest.php` | `logs/log_entry_test.go` | 4 | todo |
-| `tests/Core/Net/HostnameTest.php` | `ipnet/hostname_test.go` | 1 | todo |
-| `tests/Core/Net/IpAddressTest.php` | `ipnet/ip_address_test.go` | 1 | todo |
-| `tests/Core/Net/IpRangeTest.php` | `ipnet/ip_range_test.go` | 1 | todo |
-| `tests/Core/Net/IpSetTest.php` | `ipnet/ip_set_test.go` | 1 | todo |
+| `tests/Core/Net/HostnameTest.php` | `ipnet/hostname_test.go` | 1 | done |
+| `tests/Core/Net/IpAddressTest.php` | `ipnet/ip_address_test.go` | 1 | done |
+| `tests/Core/Net/IpRangeTest.php` | `ipnet/ip_range_test.go` | 1 | done |
+| `tests/Core/Net/IpSetTest.php` | `ipnet/ip_set_test.go` | 1 | done |
 | `tests/Core/Pipeline/OrderJudgeTest.php` | `pipeline/order_judge_test.go` | 3 | todo |
 | `tests/Core/Pipeline/PipelineLayoutTest.php` | `pipeline/pipeline_layout_test.go` | 3 | todo |
 | `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | todo |
@@ -567,6 +579,13 @@ Notes on the checklist:
   only when the suites it pulls in are done as well. `internal/storetest` is
   library code for the coverage gate and is covered by those store tests.
 
+- Test cases about enum methods that sit in later stages' PHP test files are
+  ported with the enums, in `enums/enums_test.go`: "quotes identifiers per
+  dialect" and "builds an upsert per dialect" (`DatabaseTest`, stage 4),
+  "names the edges, Google also as gcp" and "refuses an unknown edge"
+  (`EdgeRangesTest`, stage 2), "StageCost::rank orders costs from cheapest
+  to dearest" (`CoverageEdgesTest`, stage 8). Those files' rows stay `todo`
+  until the rest of their cases are ported.
 - `tests/Core/CoverageEdgesTest.php` covers corner cases of many classes; its
   cases are ported into the test file of each class they exercise, and the
   row is marked done once all of them are.
@@ -588,3 +607,17 @@ Intentional differences, kept up to date as stages land.
 | Package names | `Shieldon\Core\Net`, `Http`, `Inspection\Rules` | `ipnet`, `httpx`, `inspection/checks` | avoid shadowing stdlib `net`, `net/http`, and a second `rules` package |
 | Contracts location | all interfaces in `Shieldon\Core\Contracts` | interfaces that name module types live with those types | Go forbids import cycles |
 | Architecture rules | `strict_types`, `final`, `readonly`, invokable actions | not applicable | no Go equivalent |
+| Error messages | exception messages are sentences ("Not a base32 string.") | kept verbatim; `staticcheck.conf` turns off ST1005 (lower-case, unpunctuated error strings) for that reason | users and tests see the PHP text |
+| Errors as values | `InvalidArgumentException` from `IpRange::parse`, `IpSet::from`, `IpAddress::assertIpv6Prefix`, `Permissions::of`, `Base32::decode`, `CachedResolver::__construct`; `InvalidLogo` | errors wrapping `ipnet.ErrInvalidRange`, `ipnet.ErrInvalidListEntry`, `ipnet.ErrInvalidIPv6Prefix`, `access.ErrInvalidPermission`, `auth.ErrNotBase32`, `dns.ErrInvalidTTL`; `*branding.InvalidLogoError` (with `Problem`), `*enums.UnknownTrustedEdgeError` (with `Name`) for `TrustedEdge::fromName`. The message is the PHP sentence; see "Errors and exceptions" | Go reports failures as values; `errors.Is` / `errors.As` replace `catch` |
+| Mixed-typed input | `IpSet::from(iterable<mixed>)`, `Permissions::of/lenient(iterable<mixed>)` reject or drop non-strings | `ipnet.NewIPSet([]string)` and `access.Of(...string)` take strings; `ipnet.IPSetFromValues([]any)` and `access.LenientValues([]any)` take decoded values with the PHP behaviour: entries are checked and parsed one by one in list order, so the first bad entry decides the error (`["bad", 5]` is the range error), and a non-string names its type like `get_debug_type()` ("IP lists must contain strings, int given."). PHP's `json_decode()` keeps `1` an int and `1.0` a float; decode with `json.Decoder.UseNumber` for exactly that (a `json.Number` is an int when it parses as an int64), otherwise an integral `float64` is reported as an int | Go is typed; the `[]any` forms serve decoded settings |
+| Default arguments | `clientKey($ip, $ipv6Prefix = 64)`, `RecoveryCodes::generate($count = 10)`, `Logo::fromBytes($bytes, $max = MAX_BYTES)`, `Role::grant(?Permissions $chosen = null)`, `new FrozenClock(0)`, `new CachedResolver(..., ttl: 3600, prefix: ..., negativeTtl: 300)` | `ipnet.DefaultIPv6Prefix`, `auth.RecoveryCodeCount`, `branding.ParseLogo` / `ParseLogoLimit`, `access.Grant(role, nil)`, `clock.NewFrozenAt(0)`, functional options `dns.WithTTL`, `WithNegativeTTL`, `WithPrefix` | Go has no default arguments; an explicit 0 TTL is still refused |
+| IPv6 text form | `inet_ntop()`, whose output for IPv4-compatible addresses depends on the C library (glibc writes `::1.2.3.4`, musl `::102:304`) | `netip.Addr.String()`, RFC 5952 (`::102:304`); IPv4-mapped addresses print as `::ffff:1.2.3.4` in both | one answer on every platform; validation itself was checked equal against PHP 8.4 (`filter_var` + `inet_pton`) on edge cases |
+| Clock | `FrozenClock::set(DateTimeImmutable\|int)`, `advance(int $seconds)`; times keep their time zone | `Set(time.Time)`, `SetUnix(int64)`, `Advance(time.Duration)`; `clock.At` / `Truncate` return UTC; PHP `null` times are the zero `time.Time` (`clock.Nullable`) | idiomatic Go time API |
+| Contracts | `HostnameResolver` never throws; `FormPoster::post` returns `null` on failure; `SettingsRepository::get($key, $default)` and `all()` sorted by key; PSR-16 values are any PHP value | every I/O method takes `ctx` and returns an error. A resolver returns an error only when ctx is done or its cache fails (a failed lookup is still "no record"); `FormPoster.Post` returns an error instead of null; `SettingsRepository.Get` returns a found flag, `All` a map (callers sort); `contracts.Cache` stores `[]byte` | Go I/O conventions; the cache backend chooses no encoding |
+| `SystemResolver` | `gethostbyaddr()` and `dns_get_record(DNS_A \| DNS_AAAA)`, replaceable by callables returning PHP's record arrays; warnings silenced around the lookup | `net.DefaultResolver.LookupAddr` (first name) and `LookupIPAddr` (which also reads the hosts file), replaceable with `dns.WithReverse` / `WithForward` returning plain strings. The PHP test about silencing warnings becomes "reports only a done context as an error" | Go lookups return errors, not warnings |
+| `CachedResolver` | answers stored as PHP values; a cache exception propagates | answers stored as JSON (a string, or a list of strings); a corrupt entry is a miss (for a PTR key, anything but a JSON string, `null` included, as PHP's `is_string()`); an inner resolver error (a done ctx) is returned and not cached; a cache error is returned | `contracts.Cache` holds bytes; a cancelled request must not cache "no record" |
+| `EventDispatcher` | listeners per class name, matched with `instanceof` (subclasses and interfaces); several maps; `dispatch()` returns the event; a listener's exception propagates | `dispatch.On[T](fn)` listeners matched by Go type (a concrete type, or any type implementing an interface `T`). Events are dispatched by pointer, so listeners register the pointer type (`On(func(ctx, e *events.CountersReset) error)`); `On[events.CountersReset]` compiles but never fires, which `On`'s docs and `ExampleOn` spell out; one list (concatenate the alerts' and yours); `Dispatch(ctx, event) error`, the first listener error stops the dispatch; ordering rules unchanged | Go has no classes; errors are values |
+| Enum behaviour that names other packages | `Role::preset()`, `Role::grant()`, `AlertKind::fromEvent()`, `Dialect::of(PDO)` | `access.Preset`, `access.Grant`; `fromEvent` in `alerts` (stage 7); `of` in `storage/sqlstore` (stage 4) | `enums` must stay a leaf |
+| Auth API | static methods of `Totp`, `Base32`, `RecoveryCodes`; `verify()` returns `?int`; `redeem()` returns `?list` | `auth.TOTPSecret`, `TOTPStep`, `TOTPAt`, `TOTPCode`, `VerifyTOTP(secret, code, unix, lastStep *int64) (step, ok, err)`, `TOTPURI`, `EncodeBase32`, `DecodeBase32`, `GenerateRecoveryCodes`, `HashRecoveryCode(s)`, `RedeemRecoveryCode(hashes, code) ([]string, bool)`. Codes, hashes, alphabets and comparisons (constant time) are the same; random characters are drawn by rejection sampling over `crypto/rand` bytes instead of `random_int` | Go naming; same CSPRNG guarantees |
+| Case folding and trimming | `strtolower`, `strtoupper` and PCRE `/i` fold ASCII letters only; `trim()` strips only `" \t\n\r\0\x0B"` | the port folds ASCII only and trims that set only, everywhere (`internal/phpstr.Lower` / `Trim`, used by `ipnet`, `auth` and `enums.TrustedEdgeFromName`): `strings.ToLower` would turn the Kelvin sign into "k" and the dotless "ı" into "I", and `strings.TrimSpace` would strip U+00A0, U+0085 and `\f` but keep NUL; the logo's unsafe-SVG patterns run on an ASCII-lower-cased copy instead of RE2's Unicode `(?i)` | parity |
+| `Logo` | `getimagesizefromstring()` (header readers in `ext/standard`) and PCRE look-aheads | header readers for PNG, JPEG and WebP ported from PHP's `ext/standard/image.c` (checked against PHP 8.4 on crafted headers in `branding/raster_test.go`); the look-aheads `<!(?!--\|\[CDATA\[)` and `<\?(?!xml\s)` are code (`hasDeclaration`, `hasProcessingInstruction`); `\s` is spelled `[\t\n\v\f\r ]`, PCRE's ASCII set | the stdlib has no WebP decoder and RE2 has no look-around |

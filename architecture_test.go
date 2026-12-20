@@ -258,6 +258,81 @@ func checkEnums(tr tree) []string {
 	return v
 }
 
+// enumKinds are the underlying types a Go enum is declared with.
+var enumKinds = map[string]bool{
+	"string": true, "int": true, "int8": true, "int16": true, "int32": true, "int64": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true,
+}
+
+// Enums live only in package enums (the PHP "enums live only in the enums
+// folder" rule): outside it, no package declares a type over a string or
+// integer together with constants of that type.
+func checkStrayEnums(tr tree) []string {
+	type declared struct {
+		pos  token.Pos
+		file string
+	}
+	types := map[string]map[string]declared{} // dir -> type name -> declaration
+	consts := map[string]map[string]bool{}    // dir -> type names with constants
+	for _, f := range tr.libraryFiles() {
+		if f.dir == "enums" {
+			continue
+		}
+		for _, decl := range f.file.Decls {
+			gd, ok := decl.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			switch gd.Tok {
+			case token.TYPE:
+				for _, spec := range gd.Specs {
+					ts := spec.(*ast.TypeSpec)
+					if id, ok := ts.Type.(*ast.Ident); ok && enumKinds[id.Name] && ts.Assign == 0 {
+						if types[f.dir] == nil {
+							types[f.dir] = map[string]declared{}
+						}
+						types[f.dir][ts.Name.Name] = declared{ts.Pos(), f.path}
+					}
+				}
+			case token.CONST:
+				// A spec without a type or value repeats the one before it.
+				var last string
+				for _, spec := range gd.Specs {
+					vs := spec.(*ast.ValueSpec)
+					if vs.Type != nil || len(vs.Values) > 0 {
+						last = ""
+						if id, ok := vs.Type.(*ast.Ident); ok {
+							last = id.Name
+						} else if vs.Type == nil {
+							// A conversion, Level(1), gives the constant its type.
+							if call, ok := vs.Values[0].(*ast.CallExpr); ok {
+								if id, ok := call.Fun.(*ast.Ident); ok {
+									last = id.Name
+								}
+							}
+						}
+					}
+					if last != "" {
+						if consts[f.dir] == nil {
+							consts[f.dir] = map[string]bool{}
+						}
+						consts[f.dir][last] = true
+					}
+				}
+			}
+		}
+	}
+	var v []string
+	for dir, names := range types {
+		for name, d := range names {
+			if consts[dir][name] {
+				v = append(v, fmt.Sprintf("%s: type %s has constants; enums belong in package enums", tr.pos(d.pos), name))
+			}
+		}
+	}
+	return v
+}
+
 // The contracts package holds only interfaces (the PHP "contracts are
 // interfaces" rule): no structs, functions, variables or constants.
 func checkContracts(tr tree) []string {
@@ -294,9 +369,20 @@ func checkContracts(tr tree) []string {
 // may import any module package; Go itself rejects cycles. This keeps the
 // leaves leaves, so later stages cannot create a cycle through them.
 var moduleImportsAllowed = map[string][]string{
-	"enums":     {},
-	"contracts": {},
-	"ipnet":     {"enums"},
+	"internal/phpstr": {},
+	"enums":           {"internal/phpstr"},
+	"contracts":       {},
+	"ipnet":           {"enums", "internal/phpstr"},
+	"clock":           {},
+	"auth":            {"internal/phpstr"},
+	"access":          {"enums"},
+	"branding":        {"enums"},
+	"dispatch":        {"contracts"},
+	"dns":             {"contracts", "ipnet"},
+	// events is a leaf until stage 5 adds the events that carry rules,
+	// visitors and verdicts; widen it then, deliberately.
+	"events":         {},
+	"internal/fakes": {"contracts"},
 }
 
 func checkDependencyDirection(tr tree) []string {
@@ -380,6 +466,7 @@ func checkers(porting string) []checker {
 		{"package names", checkPackageNames},
 		{"debugging", checkDebugging},
 		{"enums", checkEnums},
+		{"stray enums", checkStrayEnums},
 		{"contracts", checkContracts},
 		{"dependency direction", checkDependencyDirection},
 		{"panics", checkPanics},
@@ -432,6 +519,11 @@ func TestArchRulesCatchViolations(t *testing.T) {
 		},
 		"enums": {
 			"enums/enums.go:13: the enums package must not declare variables",
+		},
+		"stray enums": {
+			"strayenum/size.go:3: type Size has constants; enums belong in package enums",
+			"strayenum/strayenum.go:23: type Level has constants; enums belong in package enums",
+			"strayenum/strayenum.go:3: type Color has constants; enums belong in package enums",
 		},
 		"contracts": {
 			"contracts/contracts.go:10: the contracts package must declare only interfaces, found type Impl",
