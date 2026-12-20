@@ -6,9 +6,15 @@ rules, CAPTCHA challenges, alerts and edge firewall sync.
 
 > **Work in progress.** The foundations (stage 1) are ported: `enums`,
 > `contracts`, `clock`, `ipnet`, `dns`, `dispatch`, `access`, `auth`,
-> `branding` and `events`. The firewall itself and the middleware come in
-> later stages. See [PORTING.md](PORTING.md) for the plan and the status of
-> every PHP file.
+> `branding` and `events`. So is detection (stage 2): `httpx` (building a
+> visitor from a request, trusted proxies and edge ranges), `inspection`
+> (visitor, verdict, stages), `inspection/checks` (IP, header, user agent,
+> rDNS, trusted bot, probe, honeypot and rule list rules),
+> `inspection/filters` (frequency, cookie, referer and session filters),
+> `rules` (stored rules and bans), `probes`, `honeypot`, and the in-memory
+> stores of `storage`. The firewall itself and the middleware come in later
+> stages. See [PORTING.md](PORTING.md) for the plan and the status of every
+> PHP file.
 
 - Module: `github.com/terrylinooo/shieldon.go`
 - Go: 1.24 or newer

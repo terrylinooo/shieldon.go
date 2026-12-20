@@ -65,3 +65,38 @@ func TestRecordingDispatcherKeepsEveryEvent(t *testing.T) {
 		t.Errorf("Events = %v", d.Events)
 	}
 }
+
+type zeroCounters struct{}
+
+func (zeroCounters) Increment(context.Context, string, int) (int, error)     { return 1, nil }
+func (zeroCounters) Get(context.Context, string) (int, error)                { return 2, nil }
+func (zeroCounters) Forget(context.Context, string) error                    { return nil }
+func (zeroCounters) Touch(context.Context, string, string, int) (int, error) { return 3, nil }
+func (zeroCounters) ForgetPool(context.Context, string) error                { return nil }
+
+func TestFlakyCountersFailsTheChosenCallOnly(t *testing.T) {
+	ctx := context.Background()
+	for fail := 1; fail <= 5; fail++ {
+		s := &FlakyCounters{Inner: zeroCounters{}, FailAt: fail}
+		_, e1 := s.Increment(ctx, "k", 1)
+		_, e2 := s.Get(ctx, "k")
+		e3 := s.Forget(ctx, "k")
+		_, e4 := s.Touch(ctx, "p", "m", 1)
+		e5 := s.ForgetPool(ctx, "p")
+		for i, err := range []error{e1, e2, e3, e4, e5} {
+			if (i+1 == fail) != errors.Is(err, ErrFlaky) {
+				t.Fatalf("fail at %d: call %d gave %v", fail, i+1, err)
+			}
+		}
+	}
+	s := &FlakyCounters{Inner: zeroCounters{}}
+	if n, _ := s.Increment(ctx, "k", 1); n != 1 || s.Calls != 1 {
+		t.Fatal("passes calls on")
+	}
+	if n, _ := s.Get(ctx, "k"); n != 2 {
+		t.Fatal("Get")
+	}
+	if n, _ := s.Touch(ctx, "p", "m", 1); n != 3 {
+		t.Fatal("Touch")
+	}
+}

@@ -55,7 +55,7 @@ the stage that adds the code they govern:
 
 | PHP rule | Go enforcement | Stage |
 | --- | --- | --- |
-| rules are stages, filters are stages | a compile-time assertion `var _ inspection.Stage = (*X)(nil)` per check and filter, next to its type | 3 |
+| rules are stages, filters are stages | a compile-time assertion `var _ inspection.DescribedStage = (*X)(nil)` per check and filter, next to its type | 2 |
 | the shared rule SQL stays inside the storage layer (`RuleSql`) | `ruleSQL` is unexported in `storage/sqlstore` | 4 |
 
 PHP architecture rules that are about PHP itself (`declare(strict_types=1)`,
@@ -150,7 +150,7 @@ types move next to those types: `RuleRepository` -> `rules`,
 - `Inspection\BanRequest`, `Inspection\Rules\HoneypotRule` (Go
   `inspection/checks`) and `Settings\SettingsSchema` use
   `Actions\BanIp::MAX_SECONDS` (and `AllowIp::MAX_SECONDS` aliases it) ->
-  `rules.MaxBanSeconds`.
+  `inspection.MaxBanSeconds`, which `rules` reads too.
 - `Events\EdgeSynced` (needs `Edge\EdgeSyncResult`) while `Edge` emits
   alerts that read events -> the sync result type moves to a leaf package
   or the event moves into `edge`; decided in stage 7.
@@ -174,7 +174,7 @@ types move next to those types: `RuleRepository` -> `rules`,
 | `random_bytes`, `random_int` | `crypto/rand` only (CSPRNG for all randomness) |
 | `hash_equals` | `crypto/subtle.ConstantTimeCompare` / `hmac.Equal` for every secret, token and answer comparison |
 | Captcha `scripts/*.js`, `styles/*.css` | copied verbatim into `captcha/assets/`, loaded with `go:embed` |
-| `Http/EdgeRanges/*.php` (generated range data) | `httpx/edge_ranges_*.go`, same data and order |
+| `Http/EdgeRanges/*.php` (generated range data) | `httpx/edge_ranges_*.go`, same data and order; `edge_ranges_test.go` checks each file is written as its `goSource` writes it. A refreshed copy is JSON (`<edge>.json`), see Deviations |
 
 ### Sync and async
 
@@ -202,8 +202,8 @@ PHP files and every test under its test paths, and ends with
 | --- | --- | --- |
 | 0 | Gates: `check.sh`, CI, architecture test, coverage gate, metadata, this file | root (placeholder `UserAgent`) |
 | 1 | `Enums`, the `Contracts` that name no later module (`Clock`, `CounterStore`, `HostnameResolver`, `FormPoster`, `SettingsRepository`, plus the PSR-14/16/18 interfaces), `Clock`, `Net`, `Dns`, `Dispatch`, `Access`, `Auth`, `Branding`, and the `Events` that name no later module (`CountersReset`, `ExpiredPruned`, `SettingsUpdated`) | `enums`, `contracts`, `clock`, `ipnet`, `dns`, `dispatch`, `access`, `auth`, `branding`, `events`, `internal/fakes`, `internal/phpstr` |
-| 2 | `Http` (incl. `EdgeRanges` data, `VisitorFactory`), `Inspection` value types (`Visitor`, `Verdict`, `Stage`, `StageDescription`, `DescribedStage`, `Resettable`), `Rules`, `Probes`, `Honeypot`, `Components` | `httpx`, `inspection`, `rules`, `probes`, `honeypot`, `components` |
-| 3 | `Inspection/Rules`, `Inspection/Filters`, `InspectionPipeline`, `Tripwire`, `BanRequest`, `Pipeline` | `inspection/checks`, `inspection/filters`, `inspection`, `pipeline` |
+| 2 | `Http` (incl. `EdgeRanges` data, `VisitorFactory`), `Inspection` (`Visitor`, `Verdict`, `Stage`, `StageDescription`, `DescribedStage`, `Resettable`, `BanRequest`, `Tripwire`, `InspectionPipeline`, `Rules`, `Filters`), `Rules`, `Probes`, `Honeypot`; the in-memory counter store and rule repository the tests run on | `httpx`, `inspection`, `inspection/checks`, `inspection/filters`, `rules`, `probes`, `honeypot`, `storage` (partial), `internal/glob`, `internal/requestpath`, `internal/atomicfile` |
+| 3 | `Components`, `Pipeline` | `components`, `pipeline` |
 | 4 | `Storage` (in-memory, PDO, SimpleCache) with the shared store suites of `tests/Contracts`, `Settings`, `Logs`, `Queries` | `storage`, `storage/sqlstore`, `storage/cachestore`, `settings`, `logs`, `queries` |
 | 5 | the other `Events` (they carry rules, visitors, verdicts), `Actions`, `Firewall` | `events`, `actions`, `shieldon` |
 | 6 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets) | `captcha` |
@@ -273,16 +273,16 @@ recorded here).
 | `src/Core/Clock/FrozenClock.php` | `clock/frozen_clock.go` | 1 | done |
 | `src/Core/Clock/SystemClock.php` | `clock/system_clock.go` | 1 | done |
 | `src/Core/Clock/Timestamp.php` | `clock/timestamp.go` (`clock.At`, `Truncate`, `Nullable`) | 1 | done |
-| `src/Core/Components/Component.php` | `components/component.go` | 2 | todo |
-| `src/Core/Components/ComponentStage.php` | `components/component_stage.go` | 2 | todo |
-| `src/Core/Components/Condition.php` | `components/condition.go` | 2 | todo |
-| `src/Core/Components/Glob.php` | `components/glob.go` | 2 | todo |
-| `src/Core/Components/InvalidComponent.php` | `components/invalid_component.go` | 2 | todo |
+| `src/Core/Components/Component.php` | `components/component.go` | 3 | todo |
+| `src/Core/Components/ComponentStage.php` | `components/component_stage.go` | 3 | todo |
+| `src/Core/Components/Condition.php` | `components/condition.go` | 3 | todo |
+| `src/Core/Components/Glob.php` | `internal/glob/glob.go` (shared by `probes` and, later, `components`) | 2 | done |
+| `src/Core/Components/InvalidComponent.php` | `components/invalid_component.go` | 3 | todo |
 | `src/Core/Contracts/AlertSender.php` | `alerts/sender.go` (interface AlertSender) | 7 | todo |
 | `src/Core/Contracts/AlertWriter.php` | `alerts/writer.go` (interface AlertWriter) | 7 | todo |
-| `src/Core/Contracts/AppRoutes.php` | `probes/app_routes.go` (interface AppRoutes) | 2 | todo |
+| `src/Core/Contracts/AppRoutes.php` | `probes/app_routes.go` (interface AppRoutes) | 2 | done |
 | `src/Core/Contracts/Clock.php` | `contracts/clock.go` | 1 | done |
-| `src/Core/Contracts/ComponentRepository.php` | `components/repository.go` (interface ComponentRepository) | 2 | todo |
+| `src/Core/Contracts/ComponentRepository.php` | `components/repository.go` (interface ComponentRepository) | 3 | todo |
 | `src/Core/Contracts/CounterStore.php` | `contracts/counter_store.go` | 1 | done |
 | `src/Core/Contracts/EdgeBlocklist.php` | `edge/blocklist.go` (interface EdgeBlocklist) | 7 | todo |
 | `src/Core/Contracts/EdgeHttp.php` | `edge/edge_http.go` (interface EdgeHTTP) | 7 | todo |
@@ -290,7 +290,7 @@ recorded here).
 | `src/Core/Contracts/FormPoster.php` | `contracts/form_poster.go` | 1 | done |
 | `src/Core/Contracts/HostnameResolver.php` | `contracts/hostname_resolver.go` | 1 | done |
 | `src/Core/Contracts/LogRepository.php` | `logs/repository.go` (interface LogRepository) | 4 | todo |
-| `src/Core/Contracts/RuleRepository.php` | `rules/repository.go` (interface RuleRepository) | 2 | todo |
+| `src/Core/Contracts/RuleRepository.php` | `rules/repository.go` (interface RuleRepository) | 2 | done |
 | `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface SecretBox) | 4 | todo |
 | `src/Core/Contracts/SettingsRepository.php` | `contracts/settings_repository.go` | 1 | done |
 | `src/Core/Contracts/WebhookPoster.php` | `alerts/webhook_poster.go` (interface WebhookPoster) | 7 | todo |
@@ -361,44 +361,44 @@ recorded here).
 | `src/Core/Events/SettingsUpdated.php` | `events/settings_updated.go` | 1 | done |
 | `src/Core/Events/VisitorBlocked.php` | `events/visitor_blocked.go` | 5 | todo |
 | `src/Core/Firewall.php` | `firewall.go` | 5 | todo |
-| `src/Core/Honeypot/InvalidTrapFile.php` | `honeypot/invalid_trap_file.go` | 2 | todo |
-| `src/Core/Honeypot/Trap.php` | `honeypot/trap.go` | 2 | todo |
-| `src/Core/Honeypot/TrapFile.php` | `honeypot/trap_file.go` | 2 | todo |
-| `src/Core/Honeypot/TrapGenerator.php` | `honeypot/trap_generator.go` | 2 | todo |
-| `src/Core/Honeypot/TrapSet.php` | `honeypot/trap_set.go` | 2 | todo |
-| `src/Core/Http/EdgeRanges.php` | `httpx/edge_ranges.go` | 2 | todo |
-| `src/Core/Http/EdgeRanges/aws.php` | `httpx/edge_ranges_aws.go` (generated data) | 2 | todo |
-| `src/Core/Http/EdgeRanges/azure.php` | `httpx/edge_ranges_azure.go` (generated data) | 2 | todo |
-| `src/Core/Http/EdgeRanges/cloudflare.php` | `httpx/edge_ranges_cloudflare.go` (generated data) | 2 | todo |
-| `src/Core/Http/EdgeRanges/google.php` | `httpx/edge_ranges_google.go` (generated data) | 2 | todo |
-| `src/Core/Http/ProxyRanges.php` | `httpx/proxy_ranges.go` | 2 | todo |
-| `src/Core/Http/RequestPath.php` | `httpx/request_path.go` | 2 | todo |
-| `src/Core/Http/VisitorFactory.php` | `httpx/visitor_factory.go` | 2 | todo |
-| `src/Core/Inspection/BanRequest.php` | `inspection/ban_request.go` | 3 | todo |
-| `src/Core/Inspection/DescribedStage.php` | `inspection/described_stage.go` | 2 | todo |
-| `src/Core/Inspection/Filters/CookieFilter.php` | `inspection/filters/cookie_filter.go` | 3 | todo |
-| `src/Core/Inspection/Filters/FrequencyFilter.php` | `inspection/filters/frequency_filter.go` | 3 | todo |
-| `src/Core/Inspection/Filters/MultiSessionFilter.php` | `inspection/filters/multi_session_filter.go` | 3 | todo |
-| `src/Core/Inspection/Filters/RefererFilter.php` | `inspection/filters/referer_filter.go` | 3 | todo |
-| `src/Core/Inspection/Filters/SessionLimitFilter.php` | `inspection/filters/session_limit_filter.go` | 3 | todo |
-| `src/Core/Inspection/Filters/Window.php` | `inspection/filters/window.go` | 3 | todo |
-| `src/Core/Inspection/InspectionPipeline.php` | `inspection/inspection_pipeline.go` | 3 | todo |
-| `src/Core/Inspection/Resettable.php` | `inspection/resettable.go` | 2 | todo |
-| `src/Core/Inspection/Rules/Fragments.php` | `inspection/checks/fragments.go` | 3 | todo |
-| `src/Core/Inspection/Rules/HeaderRule.php` | `inspection/checks/header_rule.go` | 3 | todo |
-| `src/Core/Inspection/Rules/HoneypotRule.php` | `inspection/checks/honeypot_rule.go` | 3 | todo |
-| `src/Core/Inspection/Rules/IpRule.php` | `inspection/checks/ip_rule.go` | 3 | todo |
-| `src/Core/Inspection/Rules/ProbeRule.php` | `inspection/checks/probe_rule.go` | 3 | todo |
-| `src/Core/Inspection/Rules/RdnsRule.php` | `inspection/checks/rdns_rule.go` | 3 | todo |
-| `src/Core/Inspection/Rules/RuleListRule.php` | `inspection/checks/rule_list_rule.go` | 3 | todo |
-| `src/Core/Inspection/Rules/TrustedBot.php` | `inspection/checks/trusted_bot.go` | 3 | todo |
-| `src/Core/Inspection/Rules/TrustedBotRule.php` | `inspection/checks/trusted_bot_rule.go` | 3 | todo |
-| `src/Core/Inspection/Rules/UserAgentRule.php` | `inspection/checks/user_agent_rule.go` | 3 | todo |
-| `src/Core/Inspection/Stage.php` | `inspection/stage.go` | 2 | todo |
-| `src/Core/Inspection/StageDescription.php` | `inspection/stage_description.go` | 2 | todo |
-| `src/Core/Inspection/Tripwire.php` | `inspection/tripwire.go` | 3 | todo |
-| `src/Core/Inspection/Verdict.php` | `inspection/verdict.go` | 2 | todo |
-| `src/Core/Inspection/Visitor.php` | `inspection/visitor.go` | 2 | todo |
+| `src/Core/Honeypot/InvalidTrapFile.php` | `honeypot/honeypot.go` (`InvalidTrapFileError`, `ErrInvalidTrapFile`) | 2 | done |
+| `src/Core/Honeypot/Trap.php` | `honeypot/trap.go` | 2 | done |
+| `src/Core/Honeypot/TrapFile.php` | `honeypot/trap_file.go` (`change_time_*.go` per platform) | 2 | done |
+| `src/Core/Honeypot/TrapGenerator.php` | `honeypot/trap_generator.go` | 2 | done |
+| `src/Core/Honeypot/TrapSet.php` | `honeypot/trap_set.go` | 2 | done |
+| `src/Core/Http/EdgeRanges.php` | `httpx/edge_ranges.go` | 2 | done |
+| `src/Core/Http/EdgeRanges/aws.php` | `httpx/edge_ranges_aws.go` (generated data) | 2 | done |
+| `src/Core/Http/EdgeRanges/azure.php` | `httpx/edge_ranges_azure.go` (generated data) | 2 | done |
+| `src/Core/Http/EdgeRanges/cloudflare.php` | `httpx/edge_ranges_cloudflare.go` (generated data) | 2 | done |
+| `src/Core/Http/EdgeRanges/google.php` | `httpx/edge_ranges_google.go` (generated data) | 2 | done |
+| `src/Core/Http/ProxyRanges.php` | `httpx/proxy_ranges.go` | 2 | done |
+| `src/Core/Http/RequestPath.php` | `internal/requestpath/requestpath.go`, wrapped by `httpx/request_path.go` (`RoutedPath`, `NormalizePath`) | 2 | done |
+| `src/Core/Http/VisitorFactory.php` | `httpx/visitor_factory.go` | 2 | done |
+| `src/Core/Inspection/BanRequest.php` | `inspection/ban_request.go` | 2 | done |
+| `src/Core/Inspection/DescribedStage.php` | `inspection/stage.go` (interface DescribedStage) | 2 | done |
+| `src/Core/Inspection/Filters/CookieFilter.php` | `inspection/filters/cookie_filter.go` | 2 | done |
+| `src/Core/Inspection/Filters/FrequencyFilter.php` | `inspection/filters/frequency_filter.go` | 2 | done |
+| `src/Core/Inspection/Filters/MultiSessionFilter.php` | `inspection/filters/multi_session_filter.go` | 2 | done |
+| `src/Core/Inspection/Filters/RefererFilter.php` | `inspection/filters/referer_filter.go` | 2 | done |
+| `src/Core/Inspection/Filters/SessionLimitFilter.php` | `inspection/filters/session_limit_filter.go` | 2 | done |
+| `src/Core/Inspection/Filters/Window.php` | `inspection/filters/window.go` (exported `Window`, used by `checks.TrustedBotRule`) | 2 | done |
+| `src/Core/Inspection/InspectionPipeline.php` | `inspection/inspection_pipeline.go` | 2 | done |
+| `src/Core/Inspection/Resettable.php` | `inspection/stage.go` (interface Resettable) | 2 | done |
+| `src/Core/Inspection/Rules/Fragments.php` | `inspection/checks/checks.go` (`fragmentsFrom`, `findFragment`) | 2 | done |
+| `src/Core/Inspection/Rules/HeaderRule.php` | `inspection/checks/header_rule.go` | 2 | done |
+| `src/Core/Inspection/Rules/HoneypotRule.php` | `inspection/checks/honeypot_rule.go` | 2 | done |
+| `src/Core/Inspection/Rules/IpRule.php` | `inspection/checks/ip_rule.go` | 2 | done |
+| `src/Core/Inspection/Rules/ProbeRule.php` | `inspection/checks/probe_rule.go` | 2 | done |
+| `src/Core/Inspection/Rules/RdnsRule.php` | `inspection/checks/rdns_rule.go` | 2 | done |
+| `src/Core/Inspection/Rules/RuleListRule.php` | `inspection/checks/rule_list_rule.go` | 2 | done |
+| `src/Core/Inspection/Rules/TrustedBot.php` | `inspection/checks/trusted_bot.go` | 2 | done |
+| `src/Core/Inspection/Rules/TrustedBotRule.php` | `inspection/checks/trusted_bot_rule.go` | 2 | done |
+| `src/Core/Inspection/Rules/UserAgentRule.php` | `inspection/checks/user_agent_rule.go` | 2 | done |
+| `src/Core/Inspection/Stage.php` | `inspection/stage.go` | 2 | done |
+| `src/Core/Inspection/StageDescription.php` | `inspection/stage_description.go` | 2 | done |
+| `src/Core/Inspection/Tripwire.php` | `inspection/checks/tripwire.go` | 2 | done |
+| `src/Core/Inspection/Verdict.php` | `inspection/verdict.go` | 2 | done |
+| `src/Core/Inspection/Visitor.php` | `inspection/visitor.go` | 2 | done |
 | `src/Core/Logs/LogEntry.php` | `logs/log_entry.go` | 4 | todo |
 | `src/Core/Logs/LogQuery.php` | `logs/log_query.go` | 4 | todo |
 | `src/Core/Net/Hostname.php` | `ipnet/hostname.go` (`NormalizeHostname`, `HostnameWithin`) | 1 | done |
@@ -413,31 +413,31 @@ recorded here).
 | `src/Core/Pipeline/PipelineRefused.php` | `pipeline/pipeline_refused.go` | 3 | todo |
 | `src/Core/Pipeline/PipelineTrial.php` | `pipeline/pipeline_trial.go` | 3 | todo |
 | `src/Core/Pipeline/TrialStep.php` | `pipeline/trial_step.go` | 3 | todo |
-| `src/Core/Probes/DefaultCatalogue.php` | `probes/default_catalogue.go` | 2 | todo |
-| `src/Core/Probes/InvalidProbePattern.php` | `probes/invalid_probe_pattern.go` | 2 | todo |
-| `src/Core/Probes/ProbeCatalogue.php` | `probes/probe_catalogue.go` | 2 | todo |
-| `src/Core/Probes/ProbeMatch.php` | `probes/probe_match.go` | 2 | todo |
-| `src/Core/Probes/ProbePattern.php` | `probes/probe_pattern.go` | 2 | todo |
-| `src/Core/Probes/StaticAppRoutes.php` | `probes/static_app_routes.go` | 2 | todo |
+| `src/Core/Probes/DefaultCatalogue.php` | `probes/default_catalogue.go` | 2 | done |
+| `src/Core/Probes/InvalidProbePattern.php` | `probes/probes.go` (`InvalidProbePatternError`, `ErrInvalidProbePattern`) | 2 | done |
+| `src/Core/Probes/ProbeCatalogue.php` | `probes/probe_catalogue.go` | 2 | done |
+| `src/Core/Probes/ProbeMatch.php` | `probes/probe_match.go` | 2 | done |
+| `src/Core/Probes/ProbePattern.php` | `probes/probe_pattern.go` | 2 | done |
+| `src/Core/Probes/StaticAppRoutes.php` | `probes/app_routes.go` (`StaticAppRoutes`) | 2 | done |
 | `src/Core/Queries/DailyCount.php` | `queries/daily_count.go` | 4 | todo |
 | `src/Core/Queries/Dashboard.php` | `queries/dashboard.go` | 4 | todo |
 | `src/Core/Queries/DashboardStats.php` | `queries/dashboard_stats.go` | 4 | todo |
-| `src/Core/Rules/Escalation.php` | `rules/escalation.go` | 2 | todo |
-| `src/Core/Rules/RequestedBans.php` | `rules/requested_bans.go` | 2 | todo |
-| `src/Core/Rules/Rule.php` | `rules/rule.go` | 2 | todo |
-| `src/Core/Rules/TemporaryBans.php` | `rules/temporary_bans.go` | 2 | todo |
+| `src/Core/Rules/Escalation.php` | `rules/escalation.go` | 2 | done |
+| `src/Core/Rules/RequestedBans.php` | `rules/requested_bans.go` | 2 | done |
+| `src/Core/Rules/Rule.php` | `rules/rule.go` | 2 | done |
+| `src/Core/Rules/TemporaryBans.php` | `rules/temporary_bans.go` | 2 | done |
 | `src/Core/Settings/InvalidSetting.php` | `settings/invalid_setting.go` | 4 | todo |
 | `src/Core/Settings/Setting.php` | `settings/setting.go` | 4 | todo |
 | `src/Core/Settings/Settings.php` | `settings/settings.go` | 4 | todo |
 | `src/Core/Settings/SettingsSchema.php` | `settings/settings_schema.go` | 4 | todo |
 | `src/Core/Settings/UnreadableSecret.php` | `settings/unreadable_secret.go` | 4 | todo |
 | `src/Core/Storage/EdgeStateValues.php` | `storage/edge_state_values.go` | 4 | todo |
-| `src/Core/Storage/InMemoryCounterStore.php` | `storage/in_memory_counter_store.go` | 4 | todo |
+| `src/Core/Storage/InMemoryCounterStore.php` | `storage/in_memory_counter_store.go` | 4 | partial: written in stage 2 for the stage 2 tests; done with the `CounterStoreContract` suite |
 | `src/Core/Storage/InMemoryEdgeStateRepository.php` | `storage/in_memory_edge_state_repository.go` | 4 | todo |
 | `src/Core/Storage/InMemoryLogRepository.php` | `storage/in_memory_log_repository.go` | 4 | todo |
-| `src/Core/Storage/InMemoryRuleRepository.php` | `storage/in_memory_rule_repository.go` | 4 | todo |
+| `src/Core/Storage/InMemoryRuleRepository.php` | `storage/in_memory_rule_repository.go` | 4 | partial: written in stage 2 for the stage 2 tests; done with the `RuleRepositoryContract` suite |
 | `src/Core/Storage/InMemorySettingsRepository.php` | `storage/in_memory_settings_repository.go` | 4 | todo |
-| `src/Core/Storage/Paging.php` | `storage/paging.go` | 4 | todo |
+| `src/Core/Storage/Paging.php` | `storage/paging.go` | 4 | partial: written in stage 2 (in-memory rules); done with the contract suites |
 | `src/Core/Storage/Pdo/Database.php` | `storage/sqlstore/database.go` | 4 | todo |
 | `src/Core/Storage/Pdo/PdoCounterStore.php` | `storage/sqlstore/pdo_counter_store.go` | 4 | todo |
 | `src/Core/Storage/Pdo/PdoEdgeStateRepository.php` | `storage/sqlstore/pdo_edge_state_repository.go` | 4 | todo |
@@ -446,7 +446,7 @@ recorded here).
 | `src/Core/Storage/Pdo/PdoSchema.php` | `storage/sqlstore/pdo_schema.go` | 4 | todo |
 | `src/Core/Storage/Pdo/PdoSettingsRepository.php` | `storage/sqlstore/pdo_settings_repository.go` | 4 | todo |
 | `src/Core/Storage/Pdo/RuleSql.php` | `storage/sqlstore/rule_sql.go` | 4 | todo |
-| `src/Core/Storage/Pool.php` | `storage/pool.go` | 4 | todo |
+| `src/Core/Storage/Pool.php` | `storage/pool.go` | 4 | partial: written in stage 2 (in-memory counters); done with the contract suites |
 | `src/Core/Storage/SettingValues.php` | `storage/setting_values.go` | 4 | todo |
 | `src/Core/Storage/SimpleCache/SimpleCacheCounterStore.php` | `storage/cachestore/counter_store.go` | 4 | todo |
 | `tests/ArchTest.php` | `architecture_test.go` (`TestArch*`) | 0 | done |
@@ -481,7 +481,7 @@ recorded here).
 | `tests/Core/Captcha/ReCaptchaTest.php` | `captcha/recaptcha_test.go` | 6 | todo |
 | `tests/Core/Captcha/SliderCaptchaTest.php` | `captcha/slider_captcha_test.go` | 6 | todo |
 | `tests/Core/Clock/FrozenClockTest.php` | `clock/frozen_clock_test.go` | 1 | done |
-| `tests/Core/Components/ComponentTest.php` | `components/component_test.go` | 2 | todo |
+| `tests/Core/Components/ComponentTest.php` | `components/component_test.go` | 3 | todo |
 | `tests/Core/CoverageEdgesTest.php` | `(spread over the packages it covers; see notes)` | 8 | todo |
 | `tests/Core/Dispatch/EventDispatcherTest.php` | `dispatch/event_dispatcher_test.go` | 1 | done |
 | `tests/Core/Dns/CachedResolverTest.php` | `dns/cached_resolver_test.go` | 1 | done |
@@ -514,18 +514,18 @@ recorded here).
 | `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 4 | todo |
 | `tests/Core/Fakes/ScriptedEdgeHttp.php` | `internal/fakes/scripted_edge_http.go` | 7 | todo |
 | `tests/Core/Fakes/TestDatabases.php` | `storage/sqlstore/test_databases_test.go` | 4 | todo |
-| `tests/Core/Filters/CookieFilterTest.php` | `inspection/filters/cookie_filter_test.go` | 3 | todo |
-| `tests/Core/Filters/FrequencyFilterTest.php` | `inspection/filters/frequency_filter_test.go` | 3 | todo |
-| `tests/Core/Filters/MultiSessionFilterTest.php` | `inspection/filters/multi_session_filter_test.go` | 3 | todo |
-| `tests/Core/Filters/RefererFilterTest.php` | `inspection/filters/referer_filter_test.go` | 3 | todo |
-| `tests/Core/Filters/SessionLimitFilterTest.php` | `inspection/filters/session_limit_filter_test.go` | 3 | todo |
+| `tests/Core/Filters/CookieFilterTest.php` | `inspection/filters/cookie_filter_test.go` | 2 | done |
+| `tests/Core/Filters/FrequencyFilterTest.php` | `inspection/filters/frequency_filter_test.go` | 2 | done |
+| `tests/Core/Filters/MultiSessionFilterTest.php` | `inspection/filters/session_filters_test.go` | 2 | done |
+| `tests/Core/Filters/RefererFilterTest.php` | `inspection/filters/session_filters_test.go` | 2 | done |
+| `tests/Core/Filters/SessionLimitFilterTest.php` | `inspection/filters/session_filters_test.go` | 2 | done |
 | `tests/Core/FirewallTest.php` | `firewall_test.go` | 5 | todo |
-| `tests/Core/Honeypot/TrapFileTest.php` | `honeypot/trap_file_test.go` | 2 | todo |
-| `tests/Core/Honeypot/TrapGeneratorTest.php` | `honeypot/trap_generator_test.go` | 2 | todo |
-| `tests/Core/Honeypot/TrapSetTest.php` | `honeypot/trap_set_test.go` | 2 | todo |
-| `tests/Core/Http/EdgeRangesTest.php` | `httpx/edge_ranges_test.go` | 2 | todo |
-| `tests/Core/Http/RequestPathTest.php` | `httpx/request_path_test.go` | 2 | todo |
-| `tests/Core/Http/VisitorFactoryTest.php` | `httpx/visitor_factory_test.go` | 2 | todo |
+| `tests/Core/Honeypot/TrapFileTest.php` | `honeypot/trap_file_test.go` | 2 | done |
+| `tests/Core/Honeypot/TrapGeneratorTest.php` | `honeypot/trap_generator_test.go` | 2 | done |
+| `tests/Core/Honeypot/TrapSetTest.php` | `honeypot/trap_set_test.go` | 2 | done |
+| `tests/Core/Http/EdgeRangesTest.php` | `httpx/edge_ranges_test.go` (the edge enum cases in `enums/enums_test.go`) | 2 | done |
+| `tests/Core/Http/RequestPathTest.php` | `httpx/request_path_test.go` (and `internal/requestpath/requestpath_test.go`) | 2 | done |
+| `tests/Core/Http/VisitorFactoryTest.php` | `httpx/visitor_factory_test.go` | 2 | done |
 | `tests/Core/Logs/LogEntryTest.php` | `logs/log_entry_test.go` | 4 | todo |
 | `tests/Core/Net/HostnameTest.php` | `ipnet/hostname_test.go` | 1 | done |
 | `tests/Core/Net/IpAddressTest.php` | `ipnet/ip_address_test.go` | 1 | done |
@@ -534,27 +534,27 @@ recorded here).
 | `tests/Core/Pipeline/OrderJudgeTest.php` | `pipeline/order_judge_test.go` | 3 | todo |
 | `tests/Core/Pipeline/PipelineLayoutTest.php` | `pipeline/pipeline_layout_test.go` | 3 | todo |
 | `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | todo |
-| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go` | 2 | todo |
+| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 4) and `BuiltinStages` (stage 3) |
 | `tests/Core/PlainPhpAlertsTest.php` | `plain_go_alerts_test.go` | 8 | todo |
 | `tests/Core/PlainPhpEdgeTest.php` | `plain_go_edge_test.go` | 8 | todo |
 | `tests/Core/PlainPhpSetupTest.php` | `plain_go_setup_test.go` | 8 | todo |
-| `tests/Core/Probes/ProbeCatalogueTest.php` | `probes/probe_catalogue_test.go` | 2 | todo |
-| `tests/Core/Probes/ProbePatternTest.php` | `probes/probe_pattern_test.go` | 2 | todo |
-| `tests/Core/Probes/StaticAppRoutesTest.php` | `probes/static_app_routes_test.go` | 2 | todo |
+| `tests/Core/Probes/ProbeCatalogueTest.php` | `probes/probe_catalogue_test.go` | 2 | done |
+| `tests/Core/Probes/ProbePatternTest.php` | `probes/probe_pattern_test.go` | 2 | done |
+| `tests/Core/Probes/StaticAppRoutesTest.php` | `probes/probe_catalogue_test.go`; the probes-stage case in `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Queries/DashboardTest.php` | `queries/dashboard_test.go` | 4 | todo |
 | `tests/Core/ReleaseTest.php` | `release_test.go` | 8 | todo |
-| `tests/Core/Rules/HeaderRuleTest.php` | `inspection/checks/header_rule_test.go` | 3 | todo |
-| `tests/Core/Rules/HoneypotRuleTest.php` | `inspection/checks/honeypot_rule_test.go` | 3 | todo |
-| `tests/Core/Rules/IpRuleTest.php` | `inspection/checks/ip_rule_test.go` | 3 | todo |
-| `tests/Core/Rules/ProbeRuleTest.php` | `inspection/checks/probe_rule_test.go` | 3 | todo |
-| `tests/Core/Rules/RdnsRuleTest.php` | `inspection/checks/rdns_rule_test.go` | 3 | todo |
-| `tests/Core/Rules/RequestedBansTest.php` | `rules/requested_bans_test.go` | 2 | todo |
-| `tests/Core/Rules/RuleListRuleTest.php` | `inspection/checks/rule_list_rule_test.go` | 3 | todo |
-| `tests/Core/Rules/RuleTest.php` | `rules/rule_test.go` | 2 | todo |
-| `tests/Core/Rules/TemporaryBansTest.php` | `rules/temporary_bans_test.go` | 2 | todo |
-| `tests/Core/Rules/TripwireTest.php` | `inspection/tripwire_test.go` | 3 | todo |
-| `tests/Core/Rules/TrustedBotRuleTest.php` | `inspection/checks/trusted_bot_rule_test.go` | 3 | todo |
-| `tests/Core/Rules/UserAgentRuleTest.php` | `inspection/checks/user_agent_rule_test.go` | 3 | todo |
+| `tests/Core/Rules/HeaderRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
+| `tests/Core/Rules/HoneypotRuleTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
+| `tests/Core/Rules/IpRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
+| `tests/Core/Rules/ProbeRuleTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
+| `tests/Core/Rules/RdnsRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
+| `tests/Core/Rules/RequestedBansTest.php` | `rules/requested_bans_test.go` | 2 | partial: the "through the firewall" cases wait for the `Firewall` (stage 5) |
+| `tests/Core/Rules/RuleListRuleTest.php` | `inspection/checks/rule_list_rule_test.go` | 2 | done |
+| `tests/Core/Rules/RuleTest.php` | `rules/rule_test.go` | 2 | done |
+| `tests/Core/Rules/TemporaryBansTest.php` | `rules/temporary_bans_test.go` (the Firewall case run through an `InspectionPipeline`) | 2 | done |
+| `tests/Core/Rules/TripwireTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
+| `tests/Core/Rules/TrustedBotRuleTest.php` | `inspection/checks/trusted_bot_rule_test.go` | 2 | done |
+| `tests/Core/Rules/UserAgentRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
 | `tests/Core/Settings/SettingsTest.php` | `settings/settings_test.go` | 4 | todo |
 | `tests/Core/Storage/DatabaseTest.php` | `storage/sqlstore/database_test.go` | 4 | todo |
 | `tests/Core/Storage/EdgeStateValuesTest.php` | `storage/edge_state_values_test.go` | 4 | todo |
@@ -562,7 +562,7 @@ recorded here).
 | `tests/Core/Storage/InMemoryStoresTest.php` | `storage/in_memory_stores_test.go` | 4 | todo |
 | `tests/Core/Storage/PdoStoresTest.php` | `storage/sqlstore/stores_test.go` | 4 | todo |
 | `tests/Core/Storage/SimpleCacheCounterStoreTest.php` | `storage/cachestore/counter_store_test.go` | 4 | todo |
-| `tests/Core/VisitorTest.php` | `inspection/visitor_test.go` | 2 | todo |
+| `tests/Core/VisitorTest.php` | `inspection/visitor_test.go` | 2 | done |
 | `tests/Pest.php` | none: it binds the Laravel `TestCase` (out of scope) and `require_once`s `tests/Contracts`; Go imports `internal/storetest` instead | 4 | todo |
 
 Notes on the checklist:
@@ -619,5 +619,29 @@ Intentional differences, kept up to date as stages land.
 | `EventDispatcher` | listeners per class name, matched with `instanceof` (subclasses and interfaces); several maps; `dispatch()` returns the event; a listener's exception propagates | `dispatch.On[T](fn)` listeners matched by Go type (a concrete type, or any type implementing an interface `T`). Events are dispatched by pointer, so listeners register the pointer type (`On(func(ctx, e *events.CountersReset) error)`); `On[events.CountersReset]` compiles but never fires, which `On`'s docs and `ExampleOn` spell out; one list (concatenate the alerts' and yours); `Dispatch(ctx, event) error`, the first listener error stops the dispatch; ordering rules unchanged | Go has no classes; errors are values |
 | Enum behaviour that names other packages | `Role::preset()`, `Role::grant()`, `AlertKind::fromEvent()`, `Dialect::of(PDO)` | `access.Preset`, `access.Grant`; `fromEvent` in `alerts` (stage 7); `of` in `storage/sqlstore` (stage 4) | `enums` must stay a leaf |
 | Auth API | static methods of `Totp`, `Base32`, `RecoveryCodes`; `verify()` returns `?int`; `redeem()` returns `?list` | `auth.TOTPSecret`, `TOTPStep`, `TOTPAt`, `TOTPCode`, `VerifyTOTP(secret, code, unix, lastStep *int64) (step, ok, err)`, `TOTPURI`, `EncodeBase32`, `DecodeBase32`, `GenerateRecoveryCodes`, `HashRecoveryCode(s)`, `RedeemRecoveryCode(hashes, code) ([]string, bool)`. Codes, hashes, alphabets and comparisons (constant time) are the same; random characters are drawn by rejection sampling over `crypto/rand` bytes instead of `random_int` | Go naming; same CSPRNG guarantees |
-| Case folding and trimming | `strtolower`, `strtoupper` and PCRE `/i` fold ASCII letters only; `trim()` strips only `" \t\n\r\0\x0B"` | the port folds ASCII only and trims that set only, everywhere (`internal/phpstr.Lower` / `Trim`, used by `ipnet`, `auth` and `enums.TrustedEdgeFromName`): `strings.ToLower` would turn the Kelvin sign into "k" and the dotless "ı" into "I", and `strings.TrimSpace` would strip U+00A0, U+0085 and `\f` but keep NUL; the logo's unsafe-SVG patterns run on an ASCII-lower-cased copy instead of RE2's Unicode `(?i)` | parity |
+| Case folding and trimming | `strtolower`, `strtoupper` and PCRE `/i` fold ASCII letters only; `trim()` strips only `" \t\n\r\0\x0B"` | the port folds ASCII only and trims that set only, everywhere (`internal/phpstr.Lower` / `Upper` / `Trim`, used by `ipnet`, `auth`, `enums.TrustedEdgeFromName`, `inspection`, `httpx` (the request method) and the stage 2 checks): `strings.ToLower` would turn the Kelvin sign into "k" and the dotless "ı" into "I", and `strings.TrimSpace` would strip U+00A0, U+0085 and `\f` but keep NUL; the logo's unsafe-SVG patterns run on an ASCII-lower-cased copy instead of RE2's Unicode `(?i)` | parity |
 | `Logo` | `getimagesizefromstring()` (header readers in `ext/standard`) and PCRE look-aheads | header readers for PNG, JPEG and WebP ported from PHP's `ext/standard/image.c` (checked against PHP 8.4 on crafted headers in `branding/raster_test.go`); the look-aheads `<!(?!--\|\[CDATA\[)` and `<\?(?!xml\s)` are code (`hasDeclaration`, `hasProcessingInstruction`); `\s` is spelled `[\t\n\v\f\r ]`, PCRE's ASCII set | the stdlib has no WebP decoder and RE2 has no look-around |
+| Package moves (stage 2) | `Inspection\Tripwire`; `Http\RequestPath`; `Components\Glob`; `Inspection\Filters\Window` (internal); `Actions\BanIp::MAX_SECONDS`; the verdict context keys (`retry_after`, `stored_rule`, ...) as strings | `inspection/checks.Tripwire` (it names `TrustedBot`); `internal/requestpath`, re-exported as `httpx.RoutedPath` / `NormalizePath` (`inspection.Visitor` needs it and `httpx` imports `inspection`); `internal/glob` (shared by `probes` and the stage 3 `components`); exported `filters.Window` (`checks.TrustedBotRule` counts lookups with it); `inspection.MaxBanSeconds`; `inspection.Context*` constants | Go forbids import cycles; a Go package sees only exported names of another |
+| Settings structs | named and default arguments (`new ProbeRule($catalogue, banSeconds: 3600, crawlers: [...])`), `?int` for "none" or "for good" | a `XConfig` struct with `DefaultXConfig()` holding PHP's defaults (`FrequencyConfig`, `CookieConfig`, `ProbeConfig`, `HoneypotConfig`, `TrustedBotConfig`, ...). A nullable int is a pointer (`nil` = PHP `null`): `BanSeconds *int64` (nil for good), `LookupsTotal *int`, the frequency limits; `httpx.NewVisitorFactory(proxies, WithForwardedHeader(...), WithTrailingHops(...))` | Go has no named or default arguments |
+| Null strings and times | `?string` (`ProxyRanges::$problem`, `$edited`, `Visitor::$sessionId`), `?DateTimeImmutable` | `""` and the zero `time.Time` mean `null` | idiomatic zero values; no PHP case tells `""` from `null` there |
+| Values PHP checks at run time | "not a TrustedBot", "a pattern that is not a string", "non-string required name", `REMOTE_ADDR` not a string, `new IpRule(deny: generator())` | the Go types allow only the right values, so those test cases have no Go counterpart; each is named in a comment where its neighbours are ported | Go is statically typed |
+| Errors from the stages | `inspect()` returns `?Verdict`; a store or resolver failure throws | `Inspect(ctx, visitor) (*Verdict, error)`: a counter store, rule repository or resolver error stops the stage and is returned; `TrustedBotRule.IsVerified(ctx, ip) (bool, error)` likewise | Go I/O conventions |
+| `RuleRepository` | methods without ctx; `list(?RuleType)` | every method takes ctx and returns an error; `List` takes `""` for any type | Go I/O conventions |
+| `HeaderRule` deny list | `array<string, string\|list<string>>` keyed by header name | `[]checks.HeaderFragments{Name, Fragments}`: a name given twice (in any letter case) keeps its first place and its last fragments, as a PHP array key does | Go maps are unordered and PHP's order decides which header is reported |
+| `HoneypotRule` traps | `TrapSet\|TrapFile` union type | interface `checks.TrapSource { Load() *honeypot.TrapSet }`, met by both (`TrapSet.Load` returns itself) | Go has no union types |
+| `TrapFile` | `stat()` cache cleared, file read when its inode, size, mtime or ctime change; `file_put_contents` + `rename` | same cache key (`os.SameFile`, size, mtime, and the change time from `syscall.Stat_t` on Linux and macOS, 0 elsewhere, so other systems notice size and mtime changes only); written through `internal/atomicfile` (a temporary `.shieldon-honeypot-*` file renamed into place, mode 0640). Local file I/O takes no ctx. | the file is local and small |
+| Trap file JSON | `json_decode(..., MAX_DEPTH, JSON_THROW_ON_ERROR)` messages ("Syntax error", "Maximum stack depth exceeded"); `generated_at` read by `new DateTimeImmutable` after a pattern check | the same two messages (any decode error or trailing data is "Syntax error"; nesting is counted as PHP counts it, so depth 8 passes and 9 fails); `generated_at` must parse as RFC 3339 with an offset (`time.RFC3339Nano`), which refuses what PHP's pattern refuses (relative words, a date alone, no offset); written with `time.RFC3339`'s `+00:00` form, four-space indent, no escaped slashes, a trailing newline, as `toJson()` | `encoding/json` reports other messages; Go has no `DateTimeImmutable` parser |
+| `TrapGenerator` randomness | `Random\Randomizer` (seedable with `Mt19937` in tests) | `NewTrapGenerator(io.Reader)`; nil is `crypto/rand`. Picks and shuffles draw by rejection sampling over the reader's bytes; tests seed `math/rand/v2.ChaCha8`, so a seed gives the same set every run, but not PHP's set. A failing reader returns its error | CSPRNG by default; Go has no Mt19937 |
+| `ProbePattern` syntax | PCRE with a look-ahead `(?=.{2,200}\z)` | an RE2 pattern plus a length check (2 to 200) in code | RE2 has no look-around |
+| `DefaultCatalogue` | PHP constant arrays | `probes/default_catalogue.go`, generated from the PHP file (same groups, patterns and order); `DefaultGroups()` returns a fresh copy | Go has no constant slices |
+| Edge range files | a refreshed list is a PHP file returning an array (`<edge>.php`, read with `include`); `EdgeRanges::export()` writes PHP | a refreshed list is JSON (`<edge>.json`, `httpx.EdgeRangesData`, four-space indent); `LoadEdgeRanges`, `WriteEdgeRanges` (atomic, mode 0640, through `internal/atomicfile`), `ExportEdgeRanges(ranges, updated, source)` (no edge argument: PHP uses it only for the comment heading the PHP file, and JSON has no comments), `EdgeRangesToData` / `EdgeRangesFromData` (which also takes the map a store decodes from JSON). The shipped ranges are Go data (see Types) | Go cannot `include` a PHP file |
+| `VisitorFactory` input | `fromServerParams(array $server)`, `fromGlobals()` (`$_SERVER`), `fromServerRequest(PSR-7)`; `clientIpFrom($remote, $headers)` | `Build(httpx.Request{Method, Target, RemoteAddr, Header, SessionID})` and `FromRequest(*http.Request, sessionID)` (the `Host` header, which net/http moves to `r.Host`, is put back); `RemoteAddr` may carry a port; `ClientIPFrom(remote, headers)` takes lower-case names. `fromGlobals` has no Go counterpart: its test builds from a `net/http` request instead | Go servers hand over an `*http.Request`, not a parameter array |
+| Plain stage ids | `StageDescription::forClass()`: the class name (`App\Firewall\GeoRule`), short name after the last `\` | `inspection.ForType(TypeName(stage))`: the Go type's import path and name (`example.com/app/firewall.GeoRule`); `ShortName` cuts after the last `\`, `/` or `.`. Neither `ForType` nor a `DescribedStage`'s `Describe()` validates (PHP checks in the constructor): a generic or anonymous type name, or an id over 191 characters, falls outside the id pattern, so the stage 3 pipeline and order judge must pass every description through `NewStageDescription` and reject what fails | Go types are named by import path; a struct literal cannot validate itself |
+| Request path of a target not starting with "/" | `parse_url($path, PHP_URL_PATH)`, `/` when it fails or gives none | `requestPath` models `parse_url` by hand, without `net/url`: a scheme (`http:`, `mailto:`) is cut, then a `//authority`; `host:80/x` is a host and port; a bracketed IPv6 host must be closed and a port must be digits up to 65535, or the path is `/`. The path is kept byte for byte (`http://h/.env%zz` gives `/.env%zz`), never decoded or re-escaped. Other malformed forms `parse_url` rejects are not modelled | `net/url` rejects bad percent-escapes that PHP keeps, and probes must see the path asked for |
+| Header names differing only in case | `array_change_key_case`: the later in insertion order wins (`VisitorFactory` joins repeated headers first) | `inspection.NewVisitor` (and `httpx.Build` joining them) walks names in sorted order: the one that sorts last wins, and `Build` joins values in that order | Go maps have no insertion order; sorting keeps it deterministic |
+| Trap file `traps` and `generated_at` | `array_is_list()` after `json_decode(assoc)`: an object keyed `"0"` .. `"n-1"` in order counts as a list; any date `DateTimeImmutable` parses, including `0001-01-01T00:00:00Z` | only a JSON array, or an empty object, is a list; `0001-01-01T00:00:00Z` is refused, since the zero `time.Time` means "no time" | a decoded Go map loses key order, so the PHP rule cannot be checked; neither form is written by Shieldon or the Vite plugin |
+| `Translation` fallback | `$translation['name'] ?? $this->name`: only a missing (null) field falls back | an empty string falls back too | Go strings have no null; an empty name or description is never meant |
+| `TrapGenerator::generate()` time | `new DateTimeImmutable` when no time is given | `Generate(..., now)` uses `time.Now()` when `now` is zero, not an injected `contracts.Clock`; callers that need a fixed time pass it | the generator is a CLI and panel helper, not on the request path; passing `now` keeps it testable without a clock field |
+| `TemporaryBans` expiry | `$now->modify('+N seconds')`, no upper bound on N | the expiry is computed in Unix seconds, so bans longer than a `time.Duration` (about 292 years) work; an expiry beyond `int64` seconds returns `ErrInvalidArgument` from `Ban` and stores nothing | PHP integers overflow to floats there; Go returns the error instead of storing a broken rule |
+| In-memory counter store | sweeps expired keys every 1000 writes | same; `NewInMemoryCounterStore(nil)` uses `clock.System`; safe for concurrent use (a mutex) | a Go server shares one store across goroutines |
+| `RequestedBans` | `new RequestedBans($rules, $clock, ?CounterStore $counters = null, ...)` | `NewRequestedBans(rules, clock, counters, ipv6Prefix)`, `counters` may be nil (then a ban that waits for more requests is stored at the first, as in PHP); the "through the firewall" test cases wait for the `Firewall` (stage 5) | Go has no default arguments |

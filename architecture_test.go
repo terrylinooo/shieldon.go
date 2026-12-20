@@ -383,6 +383,18 @@ var moduleImportsAllowed = map[string][]string{
 	// visitors and verdicts; widen it then, deliberately.
 	"events":         {},
 	"internal/fakes": {"contracts"},
+	// Stage 2: the detection stages and what they stand on.
+	"internal/glob":        {},
+	"internal/requestpath": {},
+	"internal/atomicfile":  {},
+	"inspection":           {"enums", "internal/phpstr", "internal/requestpath", "ipnet"},
+	"inspection/filters":   {"contracts", "enums", "inspection", "internal/phpstr", "ipnet"},
+	"rules":                {"clock", "contracts", "enums", "inspection", "ipnet"},
+	"probes":               {"inspection", "internal/glob", "internal/phpstr"},
+	"honeypot":             {"inspection", "internal/atomicfile", "internal/phpstr"},
+	"httpx":                {"enums", "inspection", "internal/atomicfile", "internal/phpstr", "internal/requestpath", "ipnet"},
+	"inspection/checks":    {"contracts", "dns", "enums", "honeypot", "inspection", "inspection/filters", "internal/phpstr", "ipnet", "probes", "rules"},
+	"storage":              {"clock", "contracts", "enums", "rules"},
 }
 
 func checkDependencyDirection(tr tree) []string {
@@ -404,6 +416,99 @@ func checkDependencyDirection(tr tree) []string {
 		}
 	}
 	return v
+}
+
+// stagePackages are the packages whose types with an Inspect method are
+// pipeline stages (PHP ArchTest: "rules are stages", "filters are stages").
+var stagePackages = []string{"inspection/checks", "inspection/filters"}
+
+// Every exported type of a stage package with an Inspect method asserts at
+// compile time that it is a stage: var _ inspection.Stage = (*T)(nil), or
+// inspection.DescribedStage. A type that drifts from the interface then
+// fails to build instead of being skipped by the pipeline.
+func checkStagesAreStages(tr tree) []string {
+	type site struct {
+		pos  token.Pos
+		name string
+	}
+	inspects := map[string][]site{} // package dir -> types with Inspect
+	asserted := map[string]map[string]bool{}
+	for _, f := range tr.libraryFiles() {
+		if !slices.Contains(stagePackages, f.dir) {
+			continue
+		}
+		if asserted[f.dir] == nil {
+			asserted[f.dir] = map[string]bool{}
+		}
+		for _, decl := range f.file.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Recv == nil || d.Name.Name != "Inspect" || len(d.Recv.List) != 1 {
+					continue
+				}
+				if name := receiverName(d.Recv.List[0].Type); ast.IsExported(name) {
+					inspects[f.dir] = append(inspects[f.dir], site{d.Pos(), name})
+				}
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					vs, ok := spec.(*ast.ValueSpec)
+					if !ok || len(vs.Names) != 1 || vs.Names[0].Name != "_" || !isStageInterface(vs.Type) || len(vs.Values) != 1 {
+						continue
+					}
+					if name := assertedType(vs.Values[0]); name != "" {
+						asserted[f.dir][name] = true
+					}
+				}
+			}
+		}
+	}
+	var v []string
+	for dir, sites := range inspects {
+		for _, s := range sites {
+			if !asserted[dir][s.name] {
+				v = append(v, fmt.Sprintf("%s: type %s has Inspect but no var _ inspection.Stage (or DescribedStage) assertion", tr.pos(s.pos), s.name))
+			}
+		}
+	}
+	return v
+}
+
+// receiverName returns T for a receiver of type T or *T.
+func receiverName(e ast.Expr) string {
+	if star, ok := e.(*ast.StarExpr); ok {
+		e = star.X
+	}
+	if id, ok := e.(*ast.Ident); ok {
+		return id.Name
+	}
+	return ""
+}
+
+// isStageInterface reports whether e is inspection.Stage or
+// inspection.DescribedStage.
+func isStageInterface(e ast.Expr) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "inspection" && (sel.Sel.Name == "Stage" || sel.Sel.Name == "DescribedStage")
+}
+
+// assertedType returns T for (*T)(nil), T{} or &T{}.
+func assertedType(e ast.Expr) string {
+	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.AND {
+		e = u.X
+	}
+	switch x := e.(type) {
+	case *ast.CallExpr:
+		if paren, ok := x.Fun.(*ast.ParenExpr); ok {
+			return receiverName(paren.X)
+		}
+	case *ast.CompositeLit:
+		return receiverName(x.Type)
+	}
+	return ""
 }
 
 // Library code never panics for expected failures: a panic call outside
@@ -469,6 +574,7 @@ func checkers(porting string) []checker {
 		{"stray enums", checkStrayEnums},
 		{"contracts", checkContracts},
 		{"dependency direction", checkDependencyDirection},
+		{"stages are stages", checkStagesAreStages},
 		{"panics", checkPanics},
 		{"coverage markers", func(tr tree) []string { return checkCoverageMarkers(tr, porting) }},
 	}
@@ -535,6 +641,9 @@ func TestArchRulesCatchViolations(t *testing.T) {
 			"contracts/contracts.go:3: package contracts must not import github.com/terrylinooo/shieldon.go/enums",
 			"enums/enums.go:3: package enums must not import github.com/terrylinooo/shieldon.go/ipnet",
 			"ipnet/ipnet.go:4: package ipnet must not import github.com/terrylinooo/shieldon.go/contracts",
+		},
+		"stages are stages": {
+			"inspection/filters/filters.go:28: type Unasserted has Inspect but no var _ inspection.Stage (or DescribedStage) assertion",
 		},
 		"panics": {
 			"debug/debug.go:22: panic without an \"// unreachable:\" justification",

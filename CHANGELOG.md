@@ -24,5 +24,19 @@ uses [Semantic Versioning](https://semver.org/).
   permission matrix and role presets (`access`), TOTP, base32 and recovery
   codes (`auth`), custom logo checks (`branding`), the first events
   (`events`) and shared test fakes (`internal/fakes`).
+- Detection (stage 2): `httpx.VisitorFactory` (client address through
+  trusted proxies and forwarding headers) with the shipped edge ranges of
+  Cloudflare, AWS CloudFront, Google and Azure Front Door; `inspection`
+  (`Visitor`, `Verdict`, stage descriptions and the inspection pipeline
+  contract); the rules of `inspection/checks` (IP, header, user agent, rDNS,
+  trusted bot, probe, honeypot, rule list, tripwire) and the filters of
+  `inspection/filters` (frequency, cookie, referer, multi-session, session
+  limit); stored rules and bans in `rules` (`RequestedBans`,
+  `TemporaryBans`); the probe catalogue (`probes`); honeypot traps, trap
+  files and the trap generator (`honeypot`); and the in-memory counter store
+  and rule repository of `storage`.
+- Architecture rules: the stage 2 packages' dependency direction is fixed,
+  and every exported type with an `Inspect` method in `inspection/checks`
+  and `inspection/filters` asserts that it is an `inspection.Stage`.
 - Architecture rule: enum-like types (a string or integer type with
   constants) live only in package `enums`.

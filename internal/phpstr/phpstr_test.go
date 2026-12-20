@@ -30,3 +30,18 @@ func TestLower(t *testing.T) {
 		}
 	}
 }
+
+func TestUpper(t *testing.T) {
+	cases := map[string]string{
+		"get":          "GET",
+		"Mixed-Case.1": "MIXED-CASE.1",
+		"\u0131d":      "\u0131D", // dotless i stays: PHP folds ASCII only.
+		"äbc":          "äBC",
+		"g\xffet":      "G\xffET", // invalid UTF-8 is kept byte for byte.
+	}
+	for in, want := range cases {
+		if got := Upper(in); got != want {
+			t.Errorf("Upper(%q) = %q; want %q", in, got, want)
+		}
+	}
+}
