@@ -13,7 +13,11 @@
 // never appear in an error or a log line this package writes.
 package alerts
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/terrylinooo/shieldon.go/internal/vault"
+)
 
 // ErrInvalidSetting is wrapped by every *InvalidSettingError: an alert
 // setting is malformed.
@@ -30,4 +34,4 @@ var ErrInvalidArgument = errors.New("alerts: invalid argument")
 // ErrNotSerialized is returned by every encoding method of Secret: a
 // secret is never written out (PHP throws a LogicException from
 // __serialize).
-var ErrNotSerialized = errors.New("A secret (a webhook URL, bot token or API token) is not serialized; build its owner again from the configuration.")
+var ErrNotSerialized = vault.ErrNotSerialized

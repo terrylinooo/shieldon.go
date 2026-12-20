@@ -1,20 +1,20 @@
 package enums
 
-// AzureWafPolicyType is which Azure WAF policy the edge driver keeps its
+// AzureWAFPolicyType is which Azure WAF policy the edge driver keeps its
 // rules in: a Front Door policy or an Application Gateway policy.
-type AzureWafPolicyType string
+type AzureWAFPolicyType string
 
 const (
-	AzureWafPolicyTypeFrontDoor          AzureWafPolicyType = "front_door"
-	AzureWafPolicyTypeApplicationGateway AzureWafPolicyType = "application_gateway"
+	AzureWAFPolicyTypeFrontDoor          AzureWAFPolicyType = "front_door"
+	AzureWAFPolicyTypeApplicationGateway AzureWAFPolicyType = "application_gateway"
 )
 
-// AzureWafPolicyTypes returns every AzureWafPolicyType in declaration order.
-func AzureWafPolicyTypes() []AzureWafPolicyType {
-	return []AzureWafPolicyType{AzureWafPolicyTypeFrontDoor, AzureWafPolicyTypeApplicationGateway}
+// AzureWAFPolicyTypes returns every AzureWAFPolicyType in declaration order.
+func AzureWAFPolicyTypes() []AzureWAFPolicyType {
+	return []AzureWAFPolicyType{AzureWAFPolicyTypeFrontDoor, AzureWAFPolicyTypeApplicationGateway}
 }
 
-// ParseAzureWafPolicyType returns the AzureWafPolicyType whose value is s.
-func ParseAzureWafPolicyType(s string) (AzureWafPolicyType, bool) {
-	return parse(s, AzureWafPolicyTypes())
+// ParseAzureWAFPolicyType returns the AzureWAFPolicyType whose value is s.
+func ParseAzureWAFPolicyType(s string) (AzureWAFPolicyType, bool) {
+	return parse(s, AzureWAFPolicyTypes())
 }

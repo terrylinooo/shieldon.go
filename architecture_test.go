@@ -382,7 +382,7 @@ var moduleImportsAllowed = map[string][]string{
 	// events carries rules, visitors and verdicts since stage 3 (the
 	// Firewall's events); widen it again only deliberately.
 	"events":         {"enums", "inspection", "rules"},
-	"internal/fakes": {"alerts", "contracts"},
+	"internal/fakes": {"alerts", "contracts", "edge"},
 	// Stage 2: the detection stages and what they stand on.
 	"internal/glob":        {},
 	"internal/requestpath": {},
@@ -398,13 +398,13 @@ var moduleImportsAllowed = map[string][]string{
 	"components": {"enums", "inspection", "internal/glob", "internal/phpstr", "internal/requestpath", "ipnet"},
 	"pipeline":   {"components", "enums", "inspection", "inspection/checks", "inspection/filters"},
 	// Stage 4: storage, logs and the dashboard's queries. edge holds the
-	// edge values ported early for the edge state stores; stage 7 ports
-	// the providers and the sync into edge as well (see PORTING.md's
-	// checklist) and widens its allow-list then.
+	// edge values ported early for the edge state stores, and since stage
+	// 7 the providers and the sync; it must not import alerts or events,
+	// so that events.EdgeSynced can name edge.SyncResult.
 	"internal/paging":    {},
 	"internal/storeerr":  {},
 	"logs":               {"clock", "enums", "inspection", "internal/paging", "internal/phpstr", "ipnet"},
-	"edge":               {"clock", "enums", "ipnet", "rules"},
+	"edge":               {"clock", "contracts", "enums", "internal/errname", "internal/phpstr", "internal/textlimit", "internal/vault", "ipnet", "rules"},
 	"internal/edgestate": {"edge", "internal/phpstr", "ipnet"},
 	"storage":            {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/paging", "internal/storeerr", "logs", "rules"},
 	"storage/cachestore": {"clock", "contracts", "internal/storeerr", "storage"},
@@ -417,7 +417,13 @@ var moduleImportsAllowed = map[string][]string{
 	"captcha": {"contracts", "inspection", "internal/phpstr", "ipnet"},
 	// Stage 6: the alerts. They read the ban events and the shared counter
 	// store, and post through contracts.HTTPClient.
-	"alerts": {"clock", "contracts", "dispatch", "enums", "events", "internal/phpstr"},
+	"alerts": {"clock", "contracts", "dispatch", "enums", "events", "internal/errname", "internal/phpstr", "internal/textlimit", "internal/vault"},
+	// Stage 7: what the alerts and the edge drivers share (the secret
+	// holder, the truncation and the safe naming of errors), moved out of
+	// alerts so that edge needs nothing of it.
+	"internal/vault":     {},
+	"internal/textlimit": {},
+	"internal/errname":   {},
 }
 
 func checkDependencyDirection(tr tree) []string {

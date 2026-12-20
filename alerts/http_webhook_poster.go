@@ -3,17 +3,13 @@ package alerts
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/terrylinooo/shieldon.go/contracts"
+	"github.com/terrylinooo/shieldon.go/internal/errname"
 )
 
 // MaxErrorBodyBytes is the most of an error answer read, for the
@@ -103,42 +99,8 @@ func encodeJSON(payload any) ([]byte, error) {
 }
 
 // cause says what went wrong, without the client's message, which may
-// quote the URL: "network error" for a failure of the connection (a
-// net.Error, a timeout, a cancelled context, a cut answer, a TLS
-// certificate that does not verify, as Guzzle's ConnectException), "request
-// refused by the HTTP client" for any other error *http.Client reports (a
-// *url.Error), otherwise the error type's name, or "" for an unexported
-// type.
-func cause(err error) string {
-	var refused *url.Error
-	if errors.As(err, &refused) {
-		if isNetworkError(refused.Err) {
-			return "network error"
-		}
-		return "request refused by the HTTP client"
-	}
-	if isNetworkError(err) {
-		return "network error"
-	}
-	return typeName(err)
-}
-
-func isNetworkError(err error) bool {
-	var network net.Error
-	return errors.As(err, &network) ||
-		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
-		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
-		isCertificateError(err)
-}
-
-func isCertificateError(err error) bool {
-	var verification *tls.CertificateVerificationError
-	var authority x509.UnknownAuthorityError
-	var hostname x509.HostnameError
-	var invalid x509.CertificateInvalidError
-	return errors.As(err, &verification) || errors.As(err, &authority) ||
-		errors.As(err, &hostname) || errors.As(err, &invalid)
-}
+// quote the URL (errname.HTTPCause).
+func cause(err error) string { return errname.HTTPCause(err) }
 
 // errorBody returns the start of an error answer, or "" when it cannot be
 // read: an error page may be large, and the request that caused the alert

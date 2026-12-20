@@ -2,6 +2,7 @@ package fakes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -141,5 +142,43 @@ func TestRecordingSenderRecordsOrFails(t *testing.T) {
 	f := NewRecordingSender(failure)
 	if err := f.Send(ctx, alerts.Alert{}); err != failure || len(f.Subjects()) != 0 {
 		t.Errorf("Send() = %v", err)
+	}
+}
+
+func TestCloudflareKeepsItemsAndAnswersAsTheListsAPI(t *testing.T) {
+	ctx := context.Background()
+	c := NewCloudflare()
+	c.Seed("1.1.1.1", "1.1.1.1")
+	if got := c.IPs(); !slices.Equal(got, []string{"1.1.1.1"}) || c.Items[0].ID != MD5("1.1.1.1") {
+		t.Errorf("IPs() = %q", got)
+	}
+	auth := map[string]string{"Authorization": "Bearer " + CloudflareToken}
+	base := "https://api.cloudflare.com/client/v4/accounts/" + CloudflareAccount + "/rules/lists/"
+	if r, _ := c.Send(ctx, "Cloudflare", "PATCH", base+CloudflareList+"/items", auth, ""); r.Status != 404 {
+		t.Errorf("unknown route: %d", r.Status)
+	}
+	if r, _ := c.Send(ctx, "Cloudflare", "GET", base+"bulk_operations/missing", auth, ""); r.Status != 404 {
+		t.Errorf("unknown operation: %d", r.Status)
+	}
+	c.PendingPolls, c.FailWith = 0, "quota exceeded"
+	started, _ := c.Send(ctx, "Cloudflare", "POST", base+CloudflareList+"/items", auth, `[{"ip":"2.2.2.2","comment":"x"}]`)
+	var answer struct {
+		Result struct {
+			OperationID string `json:"operation_id"`
+		}
+	}
+	_ = json.Unmarshal([]byte(started.Body), &answer)
+	if r, _ := c.Send(ctx, "Cloudflare", "GET", base+"bulk_operations/"+answer.Result.OperationID, auth, ""); !strings.Contains(r.Body, `"status":"failed"`) {
+		t.Errorf("failed operation: %s", r.Body)
+	}
+	if got := c.Calls(); len(got) != 4 || got[0] != "PATCH /accounts/"+CloudflareAccount+"/rules/lists/"+CloudflareList+"/items" {
+		t.Errorf("Calls() = %q", got)
+	}
+	// As a contracts.HTTPClient, with and without a body.
+	request, _ := http.NewRequest("GET", base+CloudflareList+"/items?per_page=500", nil)
+	request.Header.Set("Authorization", "Bearer "+CloudflareToken)
+	response, err := c.Do(request)
+	if err != nil || response.StatusCode != 200 || response.Header.Get("Content-Type") != "application/json" {
+		t.Errorf("Do = %v, %v", response, err)
 	}
 }

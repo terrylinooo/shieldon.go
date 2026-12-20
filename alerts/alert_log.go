@@ -3,9 +3,8 @@ package alerts
 import (
 	"fmt"
 	"log/slog"
-	"reflect"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/terrylinooo/shieldon.go/internal/errname"
 )
 
 // ReportFunc receives a failure of the alerts and where it happened: the
@@ -55,18 +54,5 @@ func Describe(err error) string {
 }
 
 // typeName returns the package-qualified name of err's type ("url.Error"),
-// or "" when the type is unnamed or unexported (PHP: an anonymous class).
-func typeName(err error) string {
-	t := reflect.TypeOf(err)
-	if t == nil {
-		return ""
-	}
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	first, _ := utf8.DecodeRuneInString(t.Name())
-	if !unicode.IsUpper(first) {
-		return ""
-	}
-	return t.String()
-}
+// or "" when the type is unnamed or unexported (errname.TypeName).
+func typeName(err error) string { return errname.TypeName(err) }

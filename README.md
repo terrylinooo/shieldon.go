@@ -20,15 +20,19 @@ rules, CAPTCHA challenges, alerts and edge firewall sync.
 > stores), a counter store over any cache (`storage/cachestore`) and a
 > file-backed cache for it (`storage/filecache`); the action log (`logs`);
 > the dashboard's figures (`queries`); and the edge values the edge state
-> stores name (`edge`, the rest of it comes with edge sync). Stage 5 adds
+> stores name (`edge`). Stage 5 adds
 > the CAPTCHAs (`captcha`): image, slider and proof-of-work checks drawn
 > and verified on the server, reCAPTCHA v2/v3 and Turnstile. Stage 6
 > adds the ban alerts (`alerts`): Slack, Discord and Telegram senders that
 > post through an injectable `contracts.HTTPClient`, a throttle on the
 > shared counter store (one alert per kind and window, then a summary) and
-> deferred sending once the response is out. Settings, actions, edge sync
-> and the middleware come in later stages. See [PORTING.md](PORTING.md) for the plan and the status of every
-> PHP file.
+> deferred sending once the response is out. Stage 7 adds edge firewall
+> sync (`edge`): the site's permanent bans pushed to a Cloudflare IP list,
+> AWS WAF IP sets, Google Cloud Armor address groups or an Azure WAF
+> policy's custom rules by reconciliation (`Sync`, `DesiredBlocklist`,
+> `Safety`), with the drivers built from settings (`FromSettings`).
+> Settings, actions and the middleware come in later stages. See
+> [PORTING.md](PORTING.md) for the plan and the status of every PHP file.
 
 - Module: `github.com/terrylinooo/shieldon.go`
 - Go: 1.24 or newer

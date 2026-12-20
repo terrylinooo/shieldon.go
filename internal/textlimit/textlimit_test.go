@@ -1,4 +1,4 @@
-package alerts
+package textlimit
 
 import (
 	"strings"
@@ -13,7 +13,7 @@ func TestTruncatesToANumberOfCharactersNotBytes(t *testing.T) {
 		{strings.Repeat("封", 11), strings.Repeat("封", 9) + "…"},
 		{strings.Repeat("a", 11), strings.Repeat("a", 9) + "…"},
 	} {
-		if got := truncate(c.text, 10, false); got != c.want {
+		if got := Truncate(c.text, 10, false); got != c.want {
 			t.Errorf("truncate(%q) = %q, want %q", c.text, got, c.want)
 		}
 	}
@@ -32,7 +32,7 @@ func TestTruncateCountsCharactersOutsideTheBMPTwiceInUTF16Mode(t *testing.T) {
 		{fire(6), true, fire(4) + "…"},
 		{"a" + fire(5), true, "a" + fire(4) + "…"},
 	} {
-		if got := truncate(c.text, 10, c.utf16); got != c.want {
+		if got := Truncate(c.text, 10, c.utf16); got != c.want {
 			t.Errorf("truncate(%q, %v) = %q, want %q", c.text, c.utf16, got, c.want)
 		}
 	}
@@ -50,7 +50,7 @@ func TestTruncatesTextThatIsNotUTF8ByBytes(t *testing.T) {
 		{ff(10), 10, ff(10)},
 		{ff(5), 2, "..."},
 	} {
-		if got := truncate(c.text, c.limit, false); got != c.want {
+		if got := Truncate(c.text, c.limit, false); got != c.want {
 			t.Errorf("truncate(%q, %d) = %q, want %q", c.text, c.limit, got, c.want)
 		}
 	}

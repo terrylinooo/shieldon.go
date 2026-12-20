@@ -86,7 +86,9 @@ by unexported fields.
   (`pipeline/pipeline_layout.go`).
 - Identifiers follow Go initialisms: `IpAddress` -> `IPAddress`,
   `RdnsRule` -> `RDNSRule`, `EdgeHttp` -> `EdgeHTTP`, `Url` -> `URL`,
-  `Id` -> `ID`.
+  `Id` -> `ID`; the enums too (`AwsWafScope` -> `enums.AWSWAFScope`,
+  `AzureWafPolicyType` -> `enums.AzureWAFPolicyType`, renamed in stage 7
+  to match the edge drivers' `AWSWAFConfig`).
 - Enums are typed string constants in package `enums`
   (`type Reason string; const ReasonManualBan Reason = "manual_ban"`), using
   the PHP backing values verbatim. An `int`-backed PHP enum becomes a typed
@@ -159,9 +161,19 @@ types move next to those types: `RuleRepository` -> `rules`,
   `inspection/checks`) and `Settings\SettingsSchema` use
   `Actions\BanIp::MAX_SECONDS` (and `AllowIp::MAX_SECONDS` aliases it) ->
   `inspection.MaxBanSeconds`, which `rules` reads too.
-- `Events\EdgeSynced` (needs `Edge\EdgeSyncResult`) while `Edge` emits
-  alerts that read events -> the sync result type moves to a leaf package
-  or the event moves into `edge`; decided in stage 7.
+- `Events\EdgeSynced` (needs `Edge\EdgeSyncResult`) while the edge
+  drivers share code with `alerts`, which imports `events` -> decided in
+  stage 7: what they share (the secret holder, the truncation, the safe
+  naming of errors) moved from `alerts` to `internal/vault`,
+  `internal/textlimit` and `internal/errname`, so `edge` imports neither
+  `alerts` nor `events` (`TestArchModuleImports` holds it to that), and
+  `events.EdgeSynced` (stage 6, still `todo`) can name `edge.SyncResult`.
+  That unblocks the rest of stage 6's edge work, scheduled for when
+  `events` and `actions` are finished there: `events/edge_synced.go`
+  (`events` then needs `edge` in its `moduleImportsAllowed` entry of
+  `architecture_test.go`), and `actions/sync_edge.go` and
+  `actions/keep_off_edge.go` with their tests. Stage 6 cannot close
+  without them.
 
 ### Types
 
@@ -221,7 +233,7 @@ PHP files and every test under its test paths, and ends with
 | 4 | `Storage` (in-memory, PDO, SimpleCache) with the shared store suites of `tests/Contracts`, `Logs`, `Queries`, and the edge values and `Contracts\EdgeStateRepository` the edge state stores name | `storage`, `storage/sqlstore`, `storage/cachestore`, `storage/filecache`, `logs`, `queries`, `edge` (partial), `internal/edgestate`, `internal/paging`, `internal/storeerr`, `internal/storetest` |
 | 5 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets; moved from stage 6, see the notes) | `captcha`, `internal/fakes` (`FormPoster`) |
 | 6 | `Alerts` (Slack, Discord, Telegram, throttle, deferred; moved from stage 7, see the notes), `Settings` (with `Contracts\SecretBox`; moved from stage 4, see the notes), the other `Events` (they carry rules, visitors, verdicts), `Actions` | `alerts`, `settings`, `events`, `actions` |
-| 7 | `Edge` (Cloudflare, AWS WAF, Azure WAF, Google Cloud Armor, sync) | `edge` |
+| 7 | `Edge` (Cloudflare, AWS WAF, Azure WAF, Google Cloud Armor, sync), `PlainPhpEdgeTest` (moved from stage 8, see the notes) | `edge`, `internal/vault`, `internal/textlimit`, `internal/errname` (moved out of `alerts`) |
 | 8 | net/http middleware, plain-PHP end-to-end tests (`PlainPhp*Test`), `ReleaseTest`, `CoverageEdgesTest` | `middleware`, root tests |
 
 ## Checklist
@@ -254,13 +266,13 @@ recorded here).
 | `src/Core/Alerts/DiscordWebhookSender.php` | `alerts/discord_webhook_sender.go` (`DiscordPayload`) | 6 | done |
 | `src/Core/Alerts/InvalidAlertSetting.php` | `alerts/invalid_alert_setting.go` (`*InvalidSettingError`, sentinel `ErrInvalidSetting`) | 6 | done |
 | `src/Core/Alerts/Psr18WebhookPoster.php` | `alerts/http_webhook_poster.go` (`HTTPWebhookPoster`) | 6 | done |
-| `src/Core/Alerts/Secret.php` | `alerts/secret.go` | 6 | done |
+| `src/Core/Alerts/Secret.php` | `internal/vault/vault.go` (`vault.Secret`; moved there in stage 7 so `edge` shares it), aliased as `alerts.Secret` / `alerts.NewSecret` in `alerts/secret.go` | 6 | done |
 | `src/Core/Alerts/SendBanAlerts.php` | `alerts/send_ban_alerts.go` (`Throttled`, `Unthrottled`, `BanAlertsConfig`) | 6 | done |
 | `src/Core/Alerts/SlackWebhookSender.php` | `alerts/slack_webhook_sender.go` (`SlackPayload`) | 6 | done |
 | `src/Core/Alerts/Suppressed.php` | `alerts/suppressed.go` | 6 | done |
 | `src/Core/Alerts/TelegramBotSender.php` | `alerts/telegram_bot_sender.go` (`TelegramPayload`) | 6 | done |
 | `src/Core/Alerts/ThrottleDecision.php` | `alerts/throttle_decision.go` | 6 | done |
-| `src/Core/Alerts/Truncate.php` | `alerts/truncate.go` (unexported `truncate`) | 6 | done |
+| `src/Core/Alerts/Truncate.php` | `internal/textlimit/textlimit.go` (`textlimit.Truncate`; moved there in stage 7 so `edge` shares it), wrapped by the unexported `truncate` in `alerts/truncate.go` | 6 | done |
 | `src/Core/Alerts/WebhookUrl.php` | `alerts/webhook_url.go` (unexported `assertHTTPS`) | 6 | done |
 | `src/Core/Auth/Base32.php` | `auth/base32.go` | 1 | done |
 | `src/Core/Auth/RecoveryCodes.php` | `auth/recovery_codes.go` | 1 | done |
@@ -298,8 +310,8 @@ recorded here).
 | `src/Core/Contracts/Clock.php` | `contracts/clock.go` | 1 | done |
 | `src/Core/Contracts/ComponentRepository.php` | `components/repository.go` (interface `Repository`) | 3 | done |
 | `src/Core/Contracts/CounterStore.php` | `contracts/counter_store.go` | 1 | done |
-| `src/Core/Contracts/EdgeBlocklist.php` | `edge/blocklist.go` (interface EdgeBlocklist) | 7 | todo |
-| `src/Core/Contracts/EdgeHttp.php` | `edge/edge_http.go` (interface EdgeHTTP) | 7 | todo |
+| `src/Core/Contracts/EdgeBlocklist.php` | `edge/blocklist.go` (interface `edge.Blocklist`, with `PauseFunc`) | 7 | done |
+| `src/Core/Contracts/EdgeHttp.php` | `edge/blocklist.go` (interface `edge.HTTP`) | 7 | done |
 | `src/Core/Contracts/EdgeStateRepository.php` | `edge/state_repository.go` (`edge.StateRepository`; ported early for the edge state stores) | 4 | done |
 | `src/Core/Contracts/FormPoster.php` | `contracts/form_poster.go` | 1 | done |
 | `src/Core/Contracts/HostnameResolver.php` | `contracts/hostname_resolver.go` | 1 | done |
@@ -312,29 +324,29 @@ recorded here).
 | `src/Core/Dns/CachedResolver.php` | `dns/cached_resolver.go` | 1 | done |
 | `src/Core/Dns/ForwardConfirmation.php` | `dns/forward_confirmation.go` (`dns.PointsBack`) | 1 | done |
 | `src/Core/Dns/SystemResolver.php` | `dns/system_resolver.go` | 1 | done |
-| `src/Core/Edge/AccessToken.php` | `edge/access_token.go` | 7 | todo |
-| `src/Core/Edge/AwsSigV4.php` | `edge/aws_sig_v4.go` | 7 | todo |
-| `src/Core/Edge/AwsWafIpSets.php` | `edge/aws_waf_ip_sets.go` | 7 | todo |
-| `src/Core/Edge/AzureClientCredentials.php` | `edge/azure_client_credentials.go` | 7 | todo |
-| `src/Core/Edge/AzureWafPolicy.php` | `edge/azure_waf_policy.go` | 7 | todo |
-| `src/Core/Edge/CloudflareIpList.php` | `edge/cloudflare_ip_list.go` | 7 | todo |
-| `src/Core/Edge/DesiredBlocklist.php` | `edge/desired_blocklist.go` | 7 | todo |
-| `src/Core/Edge/DesiredSet.php` | `edge/desired_set.go` | 7 | todo |
+| `src/Core/Edge/AccessToken.php` | `edge/access_token.go` (unexported `accessToken`, `tokenFromResponse`) | 7 | done |
+| `src/Core/Edge/AwsSigV4.php` | `edge/aws_sig_v4.go` (`AWSSigV4`, `NewAWSSigV4`, `AWSCanonicalRequest`) | 7 | done |
+| `src/Core/Edge/AwsWafIpSets.php` | `edge/aws_waf_ip_sets.go` (`AWSWAFIPSets`, `AWSWAFConfig`, `DefaultAWSWAFConfig`) | 7 | done |
+| `src/Core/Edge/AzureClientCredentials.php` | `edge/azure_client_credentials.go` | 7 | done |
+| `src/Core/Edge/AzureWafPolicy.php` | `edge/azure_waf_policy.go` (`AzureWAFPolicy`, `AzureWAFConfig`, `DefaultAzureWAFConfig`) | 7 | done |
+| `src/Core/Edge/CloudflareIpList.php` | `edge/cloudflare_ip_list.go` (`CloudflareIPList`, `CloudflareConfig`, `DefaultCloudflareConfig`, `CloudflareComment`) | 7 | done |
+| `src/Core/Edge/DesiredBlocklist.php` | `edge/desired_blocklist.go` (`DesiredBlocklist`, `NewDesiredBlocklist`, `Pushes`) | 7 | done |
+| `src/Core/Edge/DesiredSet.php` | `edge/desired_set.go` | 7 | done |
 | `src/Core/Edge/EdgeEntry.php` | `edge/edge_entry.go` (ported early for the edge state stores) | 4 | done |
-| `src/Core/Edge/EdgeJson.php` | `edge/edge_json.go` | 7 | todo |
-| `src/Core/Edge/EdgeLog.php` | `edge/edge_log.go` | 7 | todo |
-| `src/Core/Edge/EdgeProviders.php` | `edge/edge_providers.go` | 7 | todo |
-| `src/Core/Edge/EdgeResponse.php` | `edge/edge_response.go` | 7 | todo |
-| `src/Core/Edge/EdgeSafety.php` | `edge/edge_safety.go` | 7 | todo |
-| `src/Core/Edge/EdgeSet.php` | `edge/edge_set.go` | 7 | todo |
-| `src/Core/Edge/EdgeSync.php` | `edge/edge_sync.go` | 7 | todo |
-| `src/Core/Edge/EdgeSyncFailed.php` | `edge/edge_sync_failed.go` | 7 | todo |
+| `src/Core/Edge/EdgeJson.php` | `edge/edge_json.go` (unexported; PHP-compatible decoding and an ordered `json_encode` writer) | 7 | done |
+| `src/Core/Edge/EdgeLog.php` | `edge/edge_log.go` (`ReportFunc`, `Describe`) | 7 | done |
+| `src/Core/Edge/EdgeProviders.php` | `edge/edge_providers.go` (`FromSettings`, `Build`, `ProviderFactory`) | 7 | done |
+| `src/Core/Edge/EdgeResponse.php` | `edge/edge_response.go` (`edge.Response`) | 7 | done |
+| `src/Core/Edge/EdgeSafety.php` | `edge/edge_safety.go` (`edge.Safety`, `NewSafety`, `TrustedBotFunc`; the reserved list from `ipnet.ReservedRanges`) | 7 | done |
+| `src/Core/Edge/EdgeSet.php` | `edge/edge_set.go` (`edge.Set`, `NewSet`) | 7 | done |
+| `src/Core/Edge/EdgeSync.php` | `edge/edge_sync.go` (`edge.Sync`, `NewSync`, `Provider`) | 7 | done |
+| `src/Core/Edge/EdgeSyncFailed.php` | `edge/edge_sync_failed.go` (`*SyncFailedError`, sentinel `ErrSyncFailed`; factories `InvalidRequest`, `Unreachable`, `Refused`, `SignInRefused`, `TooMany`, `Unexpected`, `OperationFailed`, `StillPending`) | 7 | done |
 | `src/Core/Edge/EdgeSyncRecord.php` | `edge/edge_sync_record.go` (ported early for the edge state stores) | 4 | done |
 | `src/Core/Edge/EdgeSyncResult.php` | `edge/edge_sync_result.go` (ported early for the edge state stores) | 4 | done |
-| `src/Core/Edge/GoogleAddressGroups.php` | `edge/google_address_groups.go` | 7 | todo |
-| `src/Core/Edge/GoogleServiceAccount.php` | `edge/google_service_account.go` | 7 | todo |
-| `src/Core/Edge/InvalidEdgeSetting.php` | `edge/invalid_edge_setting.go` | 7 | todo |
-| `src/Core/Edge/Psr18EdgeHttp.php` | `edge/http_edge_client.go` | 7 | todo |
+| `src/Core/Edge/GoogleAddressGroups.php` | `edge/google_address_groups.go` (`GoogleAddressGroups`, `GoogleConfig`, `DefaultGoogleConfig`) | 7 | done |
+| `src/Core/Edge/GoogleServiceAccount.php` | `edge/google_service_account.go` | 7 | done |
+| `src/Core/Edge/InvalidEdgeSetting.php` | `edge/invalid_edge_setting.go` (`*InvalidSettingError`, sentinel `ErrInvalidSetting`, `NewInvalidSetting`) | 7 | done |
+| `src/Core/Edge/Psr18EdgeHttp.php` | `edge/http_edge_client.go` (`ClientHTTP`, `NewClientHTTP`) | 7 | done |
 | `src/Core/Enums/AccessAction.php` | `enums/access_action.go` | 1 | done |
 | `src/Core/Enums/AccessResource.php` | `enums/access_resource.go` | 1 | done |
 | `src/Core/Enums/Action.php` | `enums/action.go` | 1 | done |
@@ -485,7 +497,7 @@ recorded here).
 | `tests/Core/Alerts/DeferredAlertsTest.php` | `alerts/deferred_alerts_test.go` | 6 | done |
 | `tests/Core/Alerts/SendBanAlertsTest.php` | `alerts/send_ban_alerts_test.go` | 6 | done |
 | `tests/Core/Alerts/SendersTest.php` | `alerts/senders_test.go` | 6 | done |
-| `tests/Core/Alerts/TruncateTest.php` | `alerts/truncate_test.go` | 6 | done |
+| `tests/Core/Alerts/TruncateTest.php` | `internal/textlimit/textlimit_test.go` (moved with `Truncate` in stage 7) | 6 | done |
 | `tests/Core/Auth/TotpTest.php` | `auth/totp_test.go` | 1 | done |
 | `tests/Core/Branding/LogoTest.php` | `branding/logo_test.go` (plus `branding/raster_test.go`, header parsing checked against PHP 8.4) | 1 | done |
 | `tests/Core/Captcha/HtmlTest.php` | `captcha/html_test.go` | 5 | done |
@@ -500,33 +512,33 @@ recorded here).
 | `tests/Core/Dispatch/EventDispatcherTest.php` | `dispatch/event_dispatcher_test.go` | 1 | done |
 | `tests/Core/Dns/CachedResolverTest.php` | `dns/cached_resolver_test.go` | 1 | done |
 | `tests/Core/Dns/SystemResolverTest.php` | `dns/system_resolver_test.go` | 1 | done |
-| `tests/Core/Edge/AwsSigV4Test.php` | `edge/aws_sig_v4_test.go` | 7 | todo |
-| `tests/Core/Edge/AwsWafIpSetsTest.php` | `edge/aws_waf_ip_sets_test.go` | 7 | todo |
-| `tests/Core/Edge/AzureWafPolicyTest.php` | `edge/azure_waf_policy_test.go` | 7 | todo |
-| `tests/Core/Edge/CloudflareIpListTest.php` | `edge/cloudflare_ip_list_test.go` | 7 | todo |
-| `tests/Core/Edge/DesiredBlocklistTest.php` | `edge/desired_blocklist_test.go` | 7 | todo |
-| `tests/Core/Edge/EdgeProvidersTest.php` | `edge/edge_providers_test.go` | 7 | todo |
-| `tests/Core/Edge/EdgeSyncTest.php` | `edge/edge_sync_test.go` | 7 | todo |
-| `tests/Core/Edge/EdgeValuesTest.php` | `edge/edge_test.go` | 7 | partial: the three `EdgeEntry` cases (stage 4); the `EdgeSet`, `EdgeResponse`, `EdgeSyncFailed` and `EdgeLog` cases come with those classes |
-| `tests/Core/Edge/GoogleAddressGroupsTest.php` | `edge/google_address_groups_test.go` | 7 | todo |
-| `tests/Core/Edge/Psr18EdgeHttpTest.php` | `edge/http_edge_client_test.go` | 7 | todo |
+| `tests/Core/Edge/AwsSigV4Test.php` | `edge/aws_sig_v4_test.go` | 7 | done |
+| `tests/Core/Edge/AwsWafIpSetsTest.php` | `edge/aws_waf_ip_sets_test.go` | 7 | done |
+| `tests/Core/Edge/AzureWafPolicyTest.php` | `edge/azure_waf_policy_test.go` | 7 | done |
+| `tests/Core/Edge/CloudflareIpListTest.php` | `edge/cloudflare_ip_list_test.go` | 7 | done |
+| `tests/Core/Edge/DesiredBlocklistTest.php` | `edge/desired_blocklist_test.go` | 7 | done |
+| `tests/Core/Edge/EdgeProvidersTest.php` | `edge/edge_providers_test.go` | 7 | done |
+| `tests/Core/Edge/EdgeSyncTest.php` | `edge/edge_sync_test.go` | 7 | done |
+| `tests/Core/Edge/EdgeValuesTest.php` | `edge/edge_test.go` (the three `EdgeEntry` cases since stage 4; the `EdgeLog` case through `edge.Build`, which reports) | 7 | done |
+| `tests/Core/Edge/GoogleAddressGroupsTest.php` | `edge/google_address_groups_test.go` | 7 | done |
+| `tests/Core/Edge/Psr18EdgeHttpTest.php` | `edge/http_edge_client_test.go` | 7 | done |
 | `tests/Core/Fakes/ArrayCache.php` | `internal/fakes/array_cache.go` | 1 | done |
-| `tests/Core/Fakes/FakeAwsWaf.php` | `internal/fakes/fake_aws_waf.go` | 7 | todo |
-| `tests/Core/Fakes/FakeAzure.php` | `internal/fakes/fake_azure.go` | 7 | todo |
+| `tests/Core/Fakes/FakeAwsWaf.php` | `edge/fakes_test.go` (`fakeAWSWAF`; used by the edge tests only) | 7 | done |
+| `tests/Core/Fakes/FakeAzure.php` | `edge/fakes_test.go` (`fakeAzure`; used by the edge tests only) | 7 | done |
 | `tests/Core/Fakes/FakeCaptcha.php` | `internal/fakes/fake_captcha.go` (with `ResolveChallenge`, which is what it serves; `internal/fakes` may then import `captcha` and `inspection`) | 6 | todo |
-| `tests/Core/Fakes/FakeCloudflare.php` | `internal/fakes/fake_cloudflare.go` | 7 | todo |
-| `tests/Core/Fakes/FakeEdge.php` | `internal/fakes/fake_edge.go` | 7 | todo |
+| `tests/Core/Fakes/FakeCloudflare.php` | `internal/fakes/fake_cloudflare.go` (`fakes.Cloudflare`, also a `contracts.HTTPClient` for `plain_go_edge_test.go`; `internal/fakes` may import `edge`) | 7 | done |
+| `tests/Core/Fakes/FakeEdge.php` | `edge/fakes_test.go` (`fakeEdge`; used by the edge tests only) | 7 | done |
 | `tests/Core/Fakes/FakeFormPoster.php` | `internal/fakes/fake_form_poster.go` (`fakes.FormPoster`) | 5 | done |
-| `tests/Core/Fakes/FakeGoogleCloud.php` | `internal/fakes/fake_google_cloud.go` | 7 | todo |
+| `tests/Core/Fakes/FakeGoogleCloud.php` | `edge/fakes_test.go` (`fakeGoogleCloud`; used by the edge tests only) | 7 | done |
 | `tests/Core/Fakes/FakeHttpClient.php` | `internal/fakes/fake_http_client.go` (`fakes.HTTPClient`; the edge tests use it too) | 6 | done |
 | `tests/Core/Fakes/FakeResolver.php` | `internal/fakes/fake_resolver.go` (`fakes.Resolver`) | 1 | done |
 | `tests/Core/Fakes/LogoFiles.php` | `branding/logo_files_test.go` (used by the logo tests only) | 1 | done |
 | `tests/Core/Fakes/Pipelines.php` | `pipeline/pipelines_test.go` (`layout`, `entry`, `component`; used by the pipeline tests only so far: `internal/fakes` must not import the stages, whose internal tests import it) | 3 | done |
-| `tests/Core/Fakes/ReadCountingRules.php` | `internal/fakes/read_counting_rules.go` (used only by `DesiredBlocklistTest`) | 7 | todo |
+| `tests/Core/Fakes/ReadCountingRules.php` | `edge/fakes_test.go` (`readCountingRules`; used only by the desired blocklist tests) | 7 | done |
 | `tests/Core/Fakes/RecordingDispatcher.php` | `internal/fakes/recording_dispatcher.go` | 1 | done |
 | `tests/Core/Fakes/RecordingSender.php` | `internal/fakes/recording_sender.go` (`fakes.RecordingSender`; `internal/fakes` may import `alerts`) | 6 | done |
 | `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 6 | todo |
-| `tests/Core/Fakes/ScriptedEdgeHttp.php` | `internal/fakes/scripted_edge_http.go` | 7 | todo |
+| `tests/Core/Fakes/ScriptedEdgeHttp.php` | `edge/fakes_test.go` (`scriptedHTTP`; used by the edge tests only) | 7 | done |
 | `tests/Core/Fakes/TestDatabases.php` | `storage/sqlstore/helpers_test.go` (`newDatabase`, `onDB`) over `sqlitecli_test.go` (a test-only driver for the `sqlite3` shell); MySQL through `fakes_test.go` | 4 | done |
 | `tests/Core/Filters/CookieFilterTest.php` | `inspection/filters/cookie_filter_test.go` | 2 | done |
 | `tests/Core/Filters/FrequencyFilterTest.php` | `inspection/filters/frequency_filter_test.go` | 2 | done |
@@ -550,7 +562,7 @@ recorded here).
 | `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | done |
 | `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 6) |
 | `tests/Core/PlainPhpAlertsTest.php` | `plain_go_alerts_test.go` (in-memory stores instead of SQLite, `BanIp` inlined until the actions are ported; see Deviations) | 6 | done |
-| `tests/Core/PlainPhpEdgeTest.php` | `plain_go_edge_test.go` | 8 | todo |
+| `tests/Core/PlainPhpEdgeTest.php` | `plain_go_edge_test.go` (in-memory rule store instead of SQLite, the example written in Go; see Deviations) | 7 | done |
 | `tests/Core/PlainPhpSetupTest.php` | `plain_go_setup_test.go` | 8 | todo |
 | `tests/Core/Probes/ProbeCatalogueTest.php` | `probes/probe_catalogue_test.go` | 2 | done |
 | `tests/Core/Probes/ProbePatternTest.php` | `probes/probe_pattern_test.go` | 2 | done |
@@ -632,6 +644,13 @@ Notes on the checklist:
 - The edge values the edge state stores name (`EdgeEntry`, `EdgeSyncResult`,
   `EdgeSyncRecord`, `Contracts\EdgeStateRepository`) were ported in stage 4,
   ahead of the rest of `Edge` (stage 7).
+- `PlainPhpEdgeTest` (planned for stage 8) came with `Edge` in stage 7, as
+  `PlainPhpAlertsTest` came with `Alerts`: it needs nothing of stage 8.
+- The edge test doubles other than `FakeCloudflare` live in
+  `edge/fakes_test.go`, not `internal/fakes`: only the edge tests use them,
+  and `internal/fakes` is library code under the coverage gate.
+  `FakeCloudflare` is shared with `plain_go_edge_test.go`, so it is
+  `fakes.Cloudflare`.
 
 ## Deviations from PHP
 
@@ -748,3 +767,16 @@ Intentional differences, kept up to date as stages land.
 | `Secret` | `__debugInfo()` shows `[redacted]`; `serialize()` throws a `LogicException`; `var_export()` and `(array)` cannot be refused | `alerts.Secret` keeps the value behind a pointer: `fmt` (`%v`, `%+v`, `%#v`, `%s`, `%q`, `%x`) and `log/slog` show `[redacted]`, and printing a sender (whose `Secret` sits in an unexported field `fmt` cannot ask) shows an address; `encoding/json`, `encoding.TextMarshaler` and `encoding/gob` are refused with `alerts.ErrNotSerialized` (PHP's message); a sender has no exported fields, so `json.Marshal` gives `{}` and `gob` refuses it | Go's equivalents of PHP's dump and serialize hooks; reflection could still read it, as PHP's `(array)` cast can |
 | `PlainPhpAlertsTest` | SQLite through PDO (`PdoCounterStore`, `PdoRuleRepository`); `new BanIp(...)('198.51.100.7')`; `VisitorFactory::fromServerParams` | `plain_go_alerts_test.go` runs on the in-memory stores, inlines `BanIp` (store the deny, dispatch `IPBanned{Manual: true}`) until `actions` is ported, and builds visitors with `httpx.VisitorFactory.FromRequest` | the module's SQLite driver is test-only in `storage/sqlstore`; the actions are not ported yet |
 | `SendBanAlertsTest` events | "sends an alert for the kinds it is told to" also sends an `IpUnbanned` | sends an `events.CountersReset` instead | `IpUnbanned` comes with the other events in stage 6; any non-ban event checks the same thing |
+| Edge interfaces | `Contracts\EdgeBlocklist`, `Contracts\EdgeHttp`, `Psr18EdgeHttp` over PSR-18 and PSR-17; `normalize()` returns `?EdgeEntry`; `read()` / `apply()` / `send()` throw `EdgeSyncFailed` | `edge.Blocklist` (`Normalize(Entry) (Entry, bool)`, `Read(ctx)`, `Apply(ctx, ...)`), `edge.HTTP` (`Send(ctx, provider, method, url, headers, body)`), `edge.ClientHTTP` over `contracts.HTTPClient` (`NewClientHTTP(nil)` builds an `*http.Client` with a 10 s timeout that follows no redirect); errors are returned. A URL or header Go refuses is "the request could not be built"; a body is read until an empty read or EOF, at most `MaxBody` bytes | `Contracts` keeps only dependency-free interfaces; Go names drop the package's prefix |
+| Edge driver settings | named constructor arguments with defaults; `null` for an optional set, group, session token or project | `CloudflareConfig`, `AWSWAFConfig`, `AzureWAFConfig`, `GoogleConfig`, each with a `Default*Config()` holding PHP's defaults; `""` stands for `null`; `AzureWAFConfig.ValuesPerRule` 0 means the type's default (`FromSettings` still refuses a given 0, as PHP); a nil `Pause` sleeps and a nil `Clock` is the system clock | no named arguments in Go |
+| Edge waits | `pause: Closure(int $millis)`, `usleep()` by default | `PauseFunc func(ctx, millis) error`; the default sleeps on a timer and returns `ctx.Err()` when the context is done first, which stops the driver | a cancelled sync must not wait out its polls |
+| `EdgeSync` providers | `array<string, EdgeBlocklist>` keyed by name; integer keys refused; `run()` returns `array<string, EdgeSyncResult>` | `NewSync(desired, []Provider)` with `Provider{Name, Blocklist}`: names that PHP would key as integers, empty names, a name given twice and a nil `Blocklist` are refused (`*InvalidSettingError`, empty key); `Run(ctx, dryRun)` returns `[]SyncResult` in order. `EdgeProviders::build()` is `Build([]ProviderFactory, ReportFunc, *slog.Logger)`, which reports those refusals like a factory's error | Go maps are unordered; a slice keeps PHP's order |
+| `EdgeProviders::fromSettings()` | `array<string, mixed>`; strings trimmed; ints taken for Azure's numbers, `true` for `azure_ipv6` | `FromSettings(http, map[string]any, ReportFunc, *slog.Logger)` with the same rules: a value that is not a string (a number for the three Azure numbers, `true` for `azure_ipv6`) counts as empty. A number is an `int`, and also (Go only) an `int64`, a `float64` or a `json.Number`, as `encoding/json` decodes one; a `float64` or `json.Number` that is not a whole number is refused as "must be a whole number", as a negative one is | settings come from a decoded configuration; `encoding/json` decodes `20` as `float64(20)`, which PHP's `json_decode` gives as `int` |
+| `EdgeSafety` entries | `iterable<mixed>`; a non-string entry is refused as "int given" | `NewSafety([]string, []string, TrustedBotFunc)`: entries are strings, so the "not a string" case has no Go counterpart; `TrustedBotFunc` takes ctx and returns an error, which `DesiredBlocklist.For` returns | Go's types rule the case out |
+| Edge JSON | `json_decode(..., true)`; `json_encode(JSON_UNESCAPED_SLASHES)` writes arrays in insertion order | decoded with `UseNumber` (a body that is not valid UTF-8 is not JSON, as `json_decode` fails on it); written by an ordered writer (`object`) with PHP's escapes (`\u00e9`, surrogate pairs, `\/` left as `/`). A decoded object written back (Azure's policy) has its keys sorted, where PHP keeps their order; values read from an object (Cloudflare's `errors` sent as an object) come in key order too | Go maps are unordered; Azure reads the policy by key |
+| Edge failures | `EdgeSyncFailed` (`RuntimeException`, `$provider`) with static factories; `InvalidEdgeSetting` (`$key`, null for a provider's name); `EdgeLog::describe()` names a foreign exception by its short class name | `*edge.SyncFailedError` (`Provider`) wrapping `edge.ErrSyncFailed`, built by `InvalidRequest`, `Unreachable`, `Refused`, `SignInRefused`, `TooMany`, `Unexpected`, `OperationFailed`, `StillPending`; `*edge.InvalidSettingError` (`Key`, `""` for none) wrapping `ErrInvalidSetting`. `Describe` quotes the module's own errors and `context.Canceled` / `DeadlineExceeded` (Go only), and names any other error by its package-qualified type (`url.Error`), or "an error" for an unexported one | errors are values; a cancelled sync says so: `ClientHTTP.Send` words a request the context ended as `Cloudflare could not be reached (context canceled).` (or `deadline exceeded`) rather than `(network error)`, and a pause or the rule store returns the context's error itself, which `Describe` quotes |
+| Edge credentials | `AzureClientCredentials::accessToken(EdgeHttp, Clock, string $provider)`; `GoogleServiceAccount` reads any private key OpenSSL reads; `AccessToken` is a class | `AccessToken(ctx, http, clock)` always names the provider it belongs to ("Azure WAF", "Google Cloud Armor"); a Google key must be RSA, PEM-encoded PKCS #8 or PKCS #1 (what Google hands out), signed with `crypto/rsa` (RS256); the token is the unexported `accessToken`, kept in a `vault.Secret`; both credentials lock a mutex around the sign-in | each credential type serves one driver; stdlib crypto |
+| Edge secrets | `Secret` for tokens and keys, `__debugInfo()` redacted, `serialize()` refused | `internal/vault.Secret` (shared with `alerts`): printing a driver or a credential with `fmt` shows no token, secret key, session token or private key (the RSA key and the token sit behind pointers). `ErrNotSerialized` keeps PHP's message verbatim ("A secret (a webhook URL, bot token or API token) ..."), which PHP's edge drivers throw too. Go only: `CloudflareConfig` and `AWSWAFConfig`, which hold the credentials in clear until the driver is built, print and log them redacted (`String`, `GoString`, `LogValue`); encoding them is documented as unsafe | stage 7 moved the type out of `alerts`; a config is a plain struct, often printed while debugging |
+| Edge dependencies | the types rule out a null `EdgeHttp`, `GoogleServiceAccount`, `AzureClientCredentials` or `DesiredBlocklist` | refused at construction, as the alerts do: `NewSync` with a nil `*DesiredBlocklist` (empty key), `NewGoogleAddressGroups` with a nil account (key `google_credentials`), `NewAzureWAFPolicy` with nil credentials (empty key); a nil `HTTP` in any driver means `NewClientHTTP(nil)` | a nil would panic later inside `Run`, which never fails |
+| Azure resource group | `/^[-\w.()]{0,89}[-\w()]\z/u` | `\w` as PCRE2 10.44's UCP `\w` (PHP 8.4): `[\p{L}\p{N}\p{Mn}\p{Pc}]` | RE2's `\w` is ASCII |
+| `PlainPhpEdgeTest` | runs the edge example of `docs/3.x/without-laravel.md` with `eval()`, over SQLite through PDO and a PSR-18 client answering as Cloudflare | `plain_go_edge_test.go` writes the example in Go (`runEdgeExample`) over the in-memory rule store and `edge.NewClientHTTP(fakes.Cloudflare)`; settings from the environment through `t.Setenv` | Go has no `eval`; the SQLite driver is test-only (as `plain_go_alerts_test.go`) |

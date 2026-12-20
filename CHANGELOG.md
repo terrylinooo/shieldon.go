@@ -92,3 +92,27 @@ uses [Semantic Versioning](https://semver.org/).
   `DeferredAlerts` keeps each request's events apart (`Begin`).
 - Architecture rule: `captcha` imports only `contracts`, `inspection`,
   `internal/phpstr` and `ipnet`.
+- Edge firewalls (stage 7, `edge`): `Sync` makes each provider's list hold
+  the site's permanent bans and nothing else (reconciliation in batches,
+  duplicates removed first, a dry run, one `SyncResult` per provider that
+  never fails the run); `DesiredBlocklist` reads the bans, capped at
+  `max_entries`, and `Safety` keeps the reserved ranges, your own ranges
+  and trusted bots off the edge. Drivers: a Cloudflare IP list (Lists API,
+  bulk operations polled), AWS WAF IP sets (WAFV2, signed by the module's
+  own SigV4 signer, `AWSSigV4`), Google Cloud Armor address groups (a
+  service account's JWT signed RS256 with `crypto/rsa`) and an Azure WAF
+  policy's custom rules (Front Door or Application Gateway, client
+  credentials, ETag-guarded writes). `FromSettings` and `Build` build the
+  drivers from settings and report, without quoting a secret, the ones
+  that cannot be built. `ClientHTTP` sends over any
+  `contracts.HTTPClient`; by default an `*http.Client` with a 10 s timeout
+  that follows no redirects, reading at most `MaxBody` bytes. Failures are
+  `*SyncFailedError` and `*InvalidSettingError`, safe to log (`Describe`).
+- The secret holder, the truncation and the safe naming of errors moved
+  from `alerts` to `internal/vault`, `internal/textlimit` and
+  `internal/errname`, shared by `alerts` and `edge` (`alerts.Secret` is
+  now an alias of `vault.Secret`).
+- Renamed `enums.AwsWafScope` to `enums.AWSWAFScope` and
+  `enums.AzureWafPolicyType` to `enums.AzureWAFPolicyType` (Go
+  initialisms, as the rest of the API).
+- Architecture rule: `edge` imports neither `alerts` nor `events`.
