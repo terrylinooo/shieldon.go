@@ -27,12 +27,20 @@ type Rule struct {
 
 // NewRule returns a rule. A zero expiresAt never expires; a zero
 // lastAttemptAt means no attempt was counted yet. It returns an error
-// wrapping ErrInvalidArgument when the IP is not valid, the expiry is not
-// after the creation time or attempts is negative.
+// wrapping ErrInvalidArgument when the IP is not valid, the type or the
+// reason is not one of enums.RuleTypes or enums.Reasons (PHP's enum types
+// cannot hold such a value), the expiry is not after the creation time or
+// attempts is negative.
 func NewRule(ip string, ruleType enums.RuleType, reason enums.Reason, createdAt, expiresAt time.Time, attempts int, lastAttemptAt time.Time) (Rule, error) {
 	canonical, ok := ipnet.Canonical(ip)
 	if !ok {
 		return Rule{}, invalid(`"%s" is not a valid IP address.`, ip)
+	}
+	if _, ok := enums.ParseRuleType(string(ruleType)); !ok {
+		return Rule{}, invalid(`"%s" is not a valid rule type.`, ruleType)
+	}
+	if _, ok := enums.ParseReason(string(reason)); !ok {
+		return Rule{}, invalid(`"%s" is not a valid reason.`, reason)
 	}
 	r := Rule{
 		ip:            canonical,
@@ -66,6 +74,10 @@ func Deny(ip string, reason enums.Reason, now, expiresAt time.Time) (Rule, error
 func TemporaryDeny(ip string, reason enums.Reason, now, expiresAt time.Time) (Rule, error) {
 	return NewRule(ip, enums.RuleTypeTemporaryDeny, reason, now, expiresAt, 0, time.Time{})
 }
+
+// IsZero reports whether r is the zero Rule, which NewRule never returns;
+// repositories refuse to store it.
+func (r Rule) IsZero() bool { return r.ip == "" }
 
 // IP returns the address in canonical form (ipnet.Canonical).
 func (r Rule) IP() string { return r.ip }

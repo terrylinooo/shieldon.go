@@ -1,8 +1,8 @@
 package storage_test
 
-// Stage 2 ports the in-memory stores the detection stages' tests run on.
-// The contract suites every store passes (PHP tests/Core/Storage) come with
-// stage 4; these cover the in-memory stores directly until then.
+// Stage 2 ported the in-memory stores the detection stages' tests run on,
+// with these direct tests; stage 4 runs the contract suites every store
+// passes on them too (contracts_test.go).
 
 import (
 	"context"
@@ -57,6 +57,24 @@ func TestPoolKeepsArrivalOrderAndDropsIdleMembers(t *testing.T) {
 	// b was last seen at 110: idle for 61 seconds at 171.
 	members, position = storage.TouchPool(members, "c", 171, 60)
 	if position != 2 || len(members) != 2 {
+		t.Fatalf("%v %d", members, position)
+	}
+}
+
+// A corrupt cache entry may list a member twice; PHP's array keys cannot,
+// so the pool keeps each member once and positions match PHP's.
+func TestPoolKeepsADuplicatedMemberOnce(t *testing.T) {
+	a, _ := storage.TouchPool(nil, "a", 100, 60)
+	b, _ := storage.TouchPool(nil, "b", 100, 60)
+	corrupt := []storage.PoolMember{a[0], a[0], b[0], a[0]}
+	members, position := storage.TouchPool(corrupt, "b", 110, 60)
+	if position != 2 || len(members) != 2 || members[0].ID != a[0].ID || members[1].Seen != 110 {
+		t.Fatalf("%v %d", members, position)
+	}
+	// An idle first copy is dropped; the live copy keeps its place.
+	idle := storage.PoolMember{ID: a[0].ID, Seen: 0}
+	members, position = storage.TouchPool([]storage.PoolMember{idle, b[0], a[0]}, "c", 110, 60)
+	if position != 3 || len(members) != 3 || members[1].ID != a[0].ID {
 		t.Fatalf("%v %d", members, position)
 	}
 }

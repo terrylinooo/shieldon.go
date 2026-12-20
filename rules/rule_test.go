@@ -48,6 +48,9 @@ func TestRuleRejectsAnInvalidRule(t *testing.T) {
 		{second(rules.Allow("example.com", at(0), time.Time{})), `"example.com" is not a valid IP address.`},
 		{second(rules.TemporaryDeny("192.0.2.1", enums.ReasonManualBan, at(10), at(10))), "A rule must expire after it is created."},
 		{second(rules.NewRule("192.0.2.1", enums.RuleTypeDeny, enums.ReasonManualBan, at(0), time.Time{}, -1, time.Time{})), "Attempts cannot be negative, -1 given."},
+		// Go only: PHP's enum types cannot hold these values.
+		{second(rules.NewRule("192.0.2.1", "bogus", enums.ReasonManualBan, at(0), time.Time{}, 0, time.Time{})), `"bogus" is not a valid rule type.`},
+		{second(rules.Deny("192.0.2.1", "", at(0), time.Time{})), `"" is not a valid reason.`},
 	} {
 		if !errors.Is(c.err, rules.ErrInvalidArgument) || c.err.Error() != c.message {
 			t.Errorf("%v", c.err)
@@ -56,6 +59,12 @@ func TestRuleRejectsAnInvalidRule(t *testing.T) {
 }
 
 func second(_ rules.Rule, err error) error { return err }
+
+func TestRuleIsZeroOnlyWhenNotBuilt(t *testing.T) {
+	if !(rules.Rule{}).IsZero() || mustRule(t)(rules.Allow("192.0.2.1", at(0), time.Time{})).IsZero() {
+		t.Fatal("IsZero is wrong")
+	}
+}
 
 // PHP RuleTest: "is active until the second it expires"
 func TestRuleIsActiveUntilTheSecondItExpires(t *testing.T) {

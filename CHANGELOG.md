@@ -50,3 +50,21 @@ uses [Semantic Versioning](https://semver.org/).
 - Architecture rule: `components.Stage` asserts that it is an
   `inspection.Stage`, as the stages of `inspection/checks` and
   `inspection/filters` do.
+- Storage, logs and queries (stage 4): the in-memory counter store, rule,
+  log, settings and edge state repositories (`storage`), with the pool
+  arithmetic and settings encoding a store of one's own needs; the SQL
+  stores for MySQL, PostgreSQL and SQLite with PHP's schema and statements
+  (`storage/sqlstore`; bring your own `database/sql` driver, for SQLite
+  too); a counter store over any `contracts.Cache` (`storage/cachestore`)
+  and a file-backed cache (`storage/filecache`); log entries, queries and
+  the log repository contract (`logs`); the dashboard's figures
+  (`queries`); the edge values and `edge.StateRepository` the edge state
+  stores name (`edge`); and the shared store suites every store passes
+  (`internal/storetest`). Log entries, log queries and rules refuse an
+  unknown action, reason or rule type, and every repository refuses a zero
+  entry or rule.
+- Architecture rules: the stage 4 packages' dependency direction is fixed
+  (`storage`, `storage/sqlstore`, `storage/cachestore`,
+  `storage/filecache`, `logs`, `queries`, `edge`, `internal/paging`,
+  `internal/storeerr`, `internal/edgestate`, `internal/storetest`); CI
+  installs `sqlite3` for the SQL store tests.

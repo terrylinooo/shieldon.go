@@ -56,7 +56,7 @@ the stage that adds the code they govern:
 | PHP rule | Go enforcement | Stage |
 | --- | --- | --- |
 | rules are stages, filters are stages | a compile-time assertion `var _ inspection.DescribedStage = (*X)(nil)` per check and filter, next to its type | 2 |
-| the shared rule SQL stays inside the storage layer (`RuleSql`) | `ruleSQL` is unexported in `storage/sqlstore` | 4 |
+| the shared rule SQL stays inside the storage layer (`RuleSql`) | the rule SQL (`ruleSQLActive`, `ruleSQLRecordAttempt`, `ruleSQLEscalate`) is unexported in `storage/sqlstore` | 4 |
 
 PHP architecture rules that are about PHP itself (`declare(strict_types=1)`,
 `final`, `readonly`, invokable actions, Eloquent models) have no Go
@@ -212,8 +212,8 @@ PHP files and every test under its test paths, and ends with
 | 1 | `Enums`, the `Contracts` that name no later module (`Clock`, `CounterStore`, `HostnameResolver`, `FormPoster`, `SettingsRepository`, plus the PSR-14/16/18 interfaces), `Clock`, `Net`, `Dns`, `Dispatch`, `Access`, `Auth`, `Branding`, and the `Events` that name no later module (`CountersReset`, `ExpiredPruned`, `SettingsUpdated`) | `enums`, `contracts`, `clock`, `ipnet`, `dns`, `dispatch`, `access`, `auth`, `branding`, `events`, `internal/fakes`, `internal/phpstr` |
 | 2 | `Http` (incl. `EdgeRanges` data, `VisitorFactory`), `Inspection` (`Visitor`, `Verdict`, `Stage`, `StageDescription`, `DescribedStage`, `Resettable`, `BanRequest`, `Tripwire`, `InspectionPipeline`, `Rules`, `Filters`), `Rules`, `Probes`, `Honeypot`; the in-memory counter store and rule repository the tests run on | `httpx`, `inspection`, `inspection/checks`, `inspection/filters`, `rules`, `probes`, `honeypot`, `storage` (partial), `internal/glob`, `internal/requestpath`, `internal/atomicfile` |
 | 3 | `Components` (with `Contracts\ComponentRepository`), `Pipeline`, `Firewall` and the three events it dispatches (`IpBanned`, `BanEscalated`, `VisitorBlocked`) | `components`, `pipeline`, `shieldon`, `events` (partial) |
-| 4 | `Storage` (in-memory, PDO, SimpleCache) with the shared store suites of `tests/Contracts`, `Settings`, `Logs`, `Queries` | `storage`, `storage/sqlstore`, `storage/cachestore`, `settings`, `logs`, `queries` |
-| 5 | the other `Events` (they carry rules, visitors, verdicts), `Actions` | `events`, `actions` |
+| 4 | `Storage` (in-memory, PDO, SimpleCache) with the shared store suites of `tests/Contracts`, `Logs`, `Queries`, and the edge values and `Contracts\EdgeStateRepository` the edge state stores name | `storage`, `storage/sqlstore`, `storage/cachestore`, `storage/filecache`, `logs`, `queries`, `edge` (partial), `internal/edgestate`, `internal/paging`, `internal/storeerr`, `internal/storetest` |
+| 5 | `Settings` (with `Contracts\SecretBox`; moved from stage 4, see the notes), the other `Events` (they carry rules, visitors, verdicts), `Actions` | `settings`, `events`, `actions` |
 | 6 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets) | `captcha` |
 | 7 | `Alerts` (Slack, Discord, Telegram, throttle, deferred), `Edge` (Cloudflare, AWS WAF, Azure WAF, Google Cloud Armor, sync) | `alerts`, `edge` |
 | 8 | net/http middleware, plain-PHP end-to-end tests (`PlainPhp*Test`), `ReleaseTest`, `CoverageEdgesTest` | `middleware`, root tests |
@@ -294,12 +294,12 @@ recorded here).
 | `src/Core/Contracts/CounterStore.php` | `contracts/counter_store.go` | 1 | done |
 | `src/Core/Contracts/EdgeBlocklist.php` | `edge/blocklist.go` (interface EdgeBlocklist) | 7 | todo |
 | `src/Core/Contracts/EdgeHttp.php` | `edge/edge_http.go` (interface EdgeHTTP) | 7 | todo |
-| `src/Core/Contracts/EdgeStateRepository.php` | `edge/state_repository.go` (interface EdgeStateRepository) | 7 | todo |
+| `src/Core/Contracts/EdgeStateRepository.php` | `edge/state_repository.go` (`edge.StateRepository`; ported early for the edge state stores) | 4 | done |
 | `src/Core/Contracts/FormPoster.php` | `contracts/form_poster.go` | 1 | done |
 | `src/Core/Contracts/HostnameResolver.php` | `contracts/hostname_resolver.go` | 1 | done |
-| `src/Core/Contracts/LogRepository.php` | `logs/repository.go` (interface LogRepository) | 4 | todo |
+| `src/Core/Contracts/LogRepository.php` | `logs/repository.go` (`logs.Repository`) | 4 | done |
 | `src/Core/Contracts/RuleRepository.php` | `rules/repository.go` (interface RuleRepository) | 2 | done |
-| `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface SecretBox) | 4 | todo |
+| `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface SecretBox) | 5 | todo |
 | `src/Core/Contracts/SettingsRepository.php` | `contracts/settings_repository.go` | 1 | done |
 | `src/Core/Contracts/WebhookPoster.php` | `alerts/webhook_poster.go` (interface WebhookPoster) | 7 | todo |
 | `src/Core/Dispatch/EventDispatcher.php` | `dispatch/event_dispatcher.go` | 1 | done |
@@ -314,7 +314,7 @@ recorded here).
 | `src/Core/Edge/CloudflareIpList.php` | `edge/cloudflare_ip_list.go` | 7 | todo |
 | `src/Core/Edge/DesiredBlocklist.php` | `edge/desired_blocklist.go` | 7 | todo |
 | `src/Core/Edge/DesiredSet.php` | `edge/desired_set.go` | 7 | todo |
-| `src/Core/Edge/EdgeEntry.php` | `edge/edge_entry.go` | 7 | todo |
+| `src/Core/Edge/EdgeEntry.php` | `edge/edge_entry.go` (ported early for the edge state stores) | 4 | done |
 | `src/Core/Edge/EdgeJson.php` | `edge/edge_json.go` | 7 | todo |
 | `src/Core/Edge/EdgeLog.php` | `edge/edge_log.go` | 7 | todo |
 | `src/Core/Edge/EdgeProviders.php` | `edge/edge_providers.go` | 7 | todo |
@@ -323,8 +323,8 @@ recorded here).
 | `src/Core/Edge/EdgeSet.php` | `edge/edge_set.go` | 7 | todo |
 | `src/Core/Edge/EdgeSync.php` | `edge/edge_sync.go` | 7 | todo |
 | `src/Core/Edge/EdgeSyncFailed.php` | `edge/edge_sync_failed.go` | 7 | todo |
-| `src/Core/Edge/EdgeSyncRecord.php` | `edge/edge_sync_record.go` | 7 | todo |
-| `src/Core/Edge/EdgeSyncResult.php` | `edge/edge_sync_result.go` | 7 | todo |
+| `src/Core/Edge/EdgeSyncRecord.php` | `edge/edge_sync_record.go` (ported early for the edge state stores) | 4 | done |
+| `src/Core/Edge/EdgeSyncResult.php` | `edge/edge_sync_result.go` (ported early for the edge state stores) | 4 | done |
 | `src/Core/Edge/GoogleAddressGroups.php` | `edge/google_address_groups.go` | 7 | todo |
 | `src/Core/Edge/GoogleServiceAccount.php` | `edge/google_service_account.go` | 7 | todo |
 | `src/Core/Edge/InvalidEdgeSetting.php` | `edge/invalid_edge_setting.go` | 7 | todo |
@@ -341,7 +341,7 @@ recorded here).
 | `src/Core/Enums/ComponentMatch.php` | `enums/component_match.go` | 1 | done |
 | `src/Core/Enums/ConditionField.php` | `enums/condition_field.go` | 1 | done |
 | `src/Core/Enums/ConditionOperator.php` | `enums/condition_operator.go` | 1 | done |
-| `src/Core/Enums/Dialect.php` | `enums/dialect.go`; `of(PDO)` -> `storage/sqlstore` (stage 4), since it reads a database handle | 1 | done |
+| `src/Core/Enums/Dialect.php` | `enums/dialect.go`; `of(PDO)` has no Go counterpart: `sqlstore.NewDatabase` takes the dialect (see Deviations) | 1 | done |
 | `src/Core/Enums/EdgeExclusion.php` | `enums/edge_exclusion.go` | 1 | done |
 | `src/Core/Enums/FindingSeverity.php` | `enums/finding_severity.go` | 1 | done |
 | `src/Core/Enums/IpFamily.php` | `enums/ip_family.go` | 1 | done |
@@ -407,8 +407,8 @@ recorded here).
 | `src/Core/Inspection/Tripwire.php` | `inspection/checks/tripwire.go` | 2 | done |
 | `src/Core/Inspection/Verdict.php` | `inspection/verdict.go` | 2 | done |
 | `src/Core/Inspection/Visitor.php` | `inspection/visitor.go` | 2 | done |
-| `src/Core/Logs/LogEntry.php` | `logs/log_entry.go` | 4 | todo |
-| `src/Core/Logs/LogQuery.php` | `logs/log_query.go` | 4 | todo |
+| `src/Core/Logs/LogEntry.php` | `logs/log_entry.go`, `logs/scrub.go` | 4 | done |
+| `src/Core/Logs/LogQuery.php` | `logs/log_query.go` | 4 | done |
 | `src/Core/Net/Hostname.php` | `ipnet/hostname.go` (`NormalizeHostname`, `HostnameWithin`) | 1 | done |
 | `src/Core/Net/IpAddress.php` | `ipnet/ip_address.go` | 1 | done |
 | `src/Core/Net/IpRange.php` | `ipnet/ip_range.go` | 1 | done |
@@ -427,42 +427,42 @@ recorded here).
 | `src/Core/Probes/ProbeMatch.php` | `probes/probe_match.go` | 2 | done |
 | `src/Core/Probes/ProbePattern.php` | `probes/probe_pattern.go` | 2 | done |
 | `src/Core/Probes/StaticAppRoutes.php` | `probes/app_routes.go` (`StaticAppRoutes`) | 2 | done |
-| `src/Core/Queries/DailyCount.php` | `queries/daily_count.go` | 4 | todo |
-| `src/Core/Queries/Dashboard.php` | `queries/dashboard.go` | 4 | todo |
-| `src/Core/Queries/DashboardStats.php` | `queries/dashboard_stats.go` | 4 | todo |
+| `src/Core/Queries/DailyCount.php` | `queries/daily_count.go` | 4 | done |
+| `src/Core/Queries/Dashboard.php` | `queries/dashboard.go` | 4 | done |
+| `src/Core/Queries/DashboardStats.php` | `queries/dashboard_stats.go` | 4 | done |
 | `src/Core/Rules/Escalation.php` | `rules/escalation.go` | 2 | done |
 | `src/Core/Rules/RequestedBans.php` | `rules/requested_bans.go` | 2 | done |
 | `src/Core/Rules/Rule.php` | `rules/rule.go` | 2 | done |
 | `src/Core/Rules/TemporaryBans.php` | `rules/temporary_bans.go` | 2 | done |
-| `src/Core/Settings/InvalidSetting.php` | `settings/invalid_setting.go` | 4 | todo |
-| `src/Core/Settings/Setting.php` | `settings/setting.go` | 4 | todo |
-| `src/Core/Settings/Settings.php` | `settings/settings.go` | 4 | todo |
-| `src/Core/Settings/SettingsSchema.php` | `settings/settings_schema.go` | 4 | todo |
-| `src/Core/Settings/UnreadableSecret.php` | `settings/unreadable_secret.go` | 4 | todo |
-| `src/Core/Storage/EdgeStateValues.php` | `storage/edge_state_values.go` | 4 | todo |
-| `src/Core/Storage/InMemoryCounterStore.php` | `storage/in_memory_counter_store.go` | 4 | partial: written in stage 2 for the stage 2 tests; done with the `CounterStoreContract` suite |
-| `src/Core/Storage/InMemoryEdgeStateRepository.php` | `storage/in_memory_edge_state_repository.go` | 4 | todo |
-| `src/Core/Storage/InMemoryLogRepository.php` | `storage/in_memory_log_repository.go` | 4 | todo |
-| `src/Core/Storage/InMemoryRuleRepository.php` | `storage/in_memory_rule_repository.go` | 4 | partial: written in stage 2 for the stage 2 tests; done with the `RuleRepositoryContract` suite |
-| `src/Core/Storage/InMemorySettingsRepository.php` | `storage/in_memory_settings_repository.go` | 4 | todo |
-| `src/Core/Storage/Paging.php` | `storage/paging.go` | 4 | partial: written in stage 2 (in-memory rules); done with the contract suites |
-| `src/Core/Storage/Pdo/Database.php` | `storage/sqlstore/database.go` | 4 | todo |
-| `src/Core/Storage/Pdo/PdoCounterStore.php` | `storage/sqlstore/pdo_counter_store.go` | 4 | todo |
-| `src/Core/Storage/Pdo/PdoEdgeStateRepository.php` | `storage/sqlstore/pdo_edge_state_repository.go` | 4 | todo |
-| `src/Core/Storage/Pdo/PdoLogRepository.php` | `storage/sqlstore/pdo_log_repository.go` | 4 | todo |
-| `src/Core/Storage/Pdo/PdoRuleRepository.php` | `storage/sqlstore/pdo_rule_repository.go` | 4 | todo |
-| `src/Core/Storage/Pdo/PdoSchema.php` | `storage/sqlstore/pdo_schema.go` | 4 | todo |
-| `src/Core/Storage/Pdo/PdoSettingsRepository.php` | `storage/sqlstore/pdo_settings_repository.go` | 4 | todo |
-| `src/Core/Storage/Pdo/RuleSql.php` | `storage/sqlstore/rule_sql.go` | 4 | todo |
-| `src/Core/Storage/Pool.php` | `storage/pool.go` | 4 | partial: written in stage 2 (in-memory counters); done with the contract suites |
-| `src/Core/Storage/SettingValues.php` | `storage/setting_values.go` | 4 | todo |
-| `src/Core/Storage/SimpleCache/SimpleCacheCounterStore.php` | `storage/cachestore/counter_store.go` | 4 | todo |
+| `src/Core/Settings/InvalidSetting.php` | `settings/invalid_setting.go` | 5 | todo |
+| `src/Core/Settings/Setting.php` | `settings/setting.go` | 5 | todo |
+| `src/Core/Settings/Settings.php` | `settings/settings.go` | 5 | todo |
+| `src/Core/Settings/SettingsSchema.php` | `settings/settings_schema.go` | 5 | todo |
+| `src/Core/Settings/UnreadableSecret.php` | `settings/unreadable_secret.go` | 5 | todo |
+| `src/Core/Storage/EdgeStateValues.php` | `internal/edgestate/edgestate.go` (shared by `storage` and `storage/sqlstore`) | 4 | done |
+| `src/Core/Storage/InMemoryCounterStore.php` | `storage/in_memory_counter_store.go` | 4 | done |
+| `src/Core/Storage/InMemoryEdgeStateRepository.php` | `storage/in_memory_edge_state_repository.go` | 4 | done |
+| `src/Core/Storage/InMemoryLogRepository.php` | `storage/in_memory_log_repository.go` | 4 | done |
+| `src/Core/Storage/InMemoryRuleRepository.php` | `storage/in_memory_rule_repository.go` | 4 | done |
+| `src/Core/Storage/InMemorySettingsRepository.php` | `storage/in_memory_settings_repository.go` | 4 | done |
+| `src/Core/Storage/Paging.php` | `internal/paging/paging.go`, wrapped by `storage/paging.go` (`logs` needs it and cannot import `storage`) | 4 | done |
+| `src/Core/Storage/Pdo/Database.php` | `storage/sqlstore/database.go` | 4 | done |
+| `src/Core/Storage/Pdo/PdoCounterStore.php` | `storage/sqlstore/pdo_counter_store.go` | 4 | done |
+| `src/Core/Storage/Pdo/PdoEdgeStateRepository.php` | `storage/sqlstore/pdo_edge_state_repository.go` | 4 | done |
+| `src/Core/Storage/Pdo/PdoLogRepository.php` | `storage/sqlstore/pdo_log_repository.go` | 4 | done |
+| `src/Core/Storage/Pdo/PdoRuleRepository.php` | `storage/sqlstore/pdo_rule_repository.go` | 4 | done |
+| `src/Core/Storage/Pdo/PdoSchema.php` | `storage/sqlstore/pdo_schema.go` | 4 | done |
+| `src/Core/Storage/Pdo/PdoSettingsRepository.php` | `storage/sqlstore/pdo_settings_repository.go` | 4 | done |
+| `src/Core/Storage/Pdo/RuleSql.php` | `storage/sqlstore/rule_sql.go` | 4 | done |
+| `src/Core/Storage/Pool.php` | `storage/pool.go` (a member listed twice in a corrupt entry is kept once, see Deviations) | 4 | done |
+| `src/Core/Storage/SettingValues.php` | `storage/setting_values.go` | 4 | done |
+| `src/Core/Storage/SimpleCache/SimpleCacheCounterStore.php` | `storage/cachestore/counter_store.go` | 4 | done |
 | `tests/ArchTest.php` | `architecture_test.go` (`TestArch*`) | 0 | done |
-| `tests/Contracts/CounterStoreContract.php` (18 cases) | `internal/storetest/counter_store.go` (`storetest.CounterStore(t, newStore)`) | 4 | todo |
-| `tests/Contracts/EdgeStateRepositoryContract.php` (10 cases) | `internal/storetest/edge_state_repository.go` (`storetest.EdgeStateRepository`) | 4 | todo |
-| `tests/Contracts/LogRepositoryContract.php` (6 cases) | `internal/storetest/log_repository.go` (`storetest.LogRepository`) | 4 | todo |
-| `tests/Contracts/RuleRepositoryContract.php` (18 cases) | `internal/storetest/rule_repository.go` (`storetest.RuleRepository`) | 4 | todo |
-| `tests/Contracts/SettingsRepositoryContract.php` (10 cases) | `internal/storetest/settings_repository.go` (`storetest.SettingsRepository`) | 4 | todo |
+| `tests/Contracts/CounterStoreContract.php` (13 cases) | `internal/storetest/counter_store.go` (`storetest.CounterStore(t, invalidArgument, newStore)`) | 4 | partial: 12 cases; "backs AlertThrottle: one first alert per window, one summary" comes with `AlertThrottle` (stage 7) |
+| `tests/Contracts/EdgeStateRepositoryContract.php` (10 cases) | `internal/storetest/edge_state_repository.go` (`storetest.EdgeStateRepository`) | 4 | done |
+| `tests/Contracts/LogRepositoryContract.php` (6 cases) | `internal/storetest/log_repository.go` (`storetest.LogRepository`) | 4 | done |
+| `tests/Contracts/RuleRepositoryContract.php` (18 cases) | `internal/storetest/rule_repository.go` (`storetest.RuleRepository`) | 4 | done |
+| `tests/Contracts/SettingsRepositoryContract.php` (10 cases) | `internal/storetest/settings_repository.go` (`storetest.SettingsRepository`) | 4 | done |
 | `tests/Core/Access/PermissionsTest.php` | `access/permissions_test.go` | 1 | done |
 | `tests/Core/Actions/AllowIpTest.php` | `actions/allow_ip_test.go` | 5 | todo |
 | `tests/Core/Actions/ArrangePipelineTest.php` | `actions/arrange_pipeline_test.go` | 5 | todo |
@@ -501,7 +501,7 @@ recorded here).
 | `tests/Core/Edge/DesiredBlocklistTest.php` | `edge/desired_blocklist_test.go` | 7 | todo |
 | `tests/Core/Edge/EdgeProvidersTest.php` | `edge/edge_providers_test.go` | 7 | todo |
 | `tests/Core/Edge/EdgeSyncTest.php` | `edge/edge_sync_test.go` | 7 | todo |
-| `tests/Core/Edge/EdgeValuesTest.php` | `edge/edge_values_test.go` | 7 | todo |
+| `tests/Core/Edge/EdgeValuesTest.php` | `edge/edge_test.go` | 7 | partial: the three `EdgeEntry` cases (stage 4); the `EdgeSet`, `EdgeResponse`, `EdgeSyncFailed` and `EdgeLog` cases come with those classes |
 | `tests/Core/Edge/GoogleAddressGroupsTest.php` | `edge/google_address_groups_test.go` | 7 | todo |
 | `tests/Core/Edge/Psr18EdgeHttpTest.php` | `edge/http_edge_client_test.go` | 7 | todo |
 | `tests/Core/Fakes/ArrayCache.php` | `internal/fakes/array_cache.go` | 1 | done |
@@ -519,9 +519,9 @@ recorded here).
 | `tests/Core/Fakes/ReadCountingRules.php` | `internal/fakes/read_counting_rules.go` (used only by `DesiredBlocklistTest`) | 7 | todo |
 | `tests/Core/Fakes/RecordingDispatcher.php` | `internal/fakes/recording_dispatcher.go` | 1 | done |
 | `tests/Core/Fakes/RecordingSender.php` | `internal/fakes/recording_sender.go` | 7 | todo |
-| `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 4 | todo |
+| `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 5 | todo |
 | `tests/Core/Fakes/ScriptedEdgeHttp.php` | `internal/fakes/scripted_edge_http.go` | 7 | todo |
-| `tests/Core/Fakes/TestDatabases.php` | `storage/sqlstore/test_databases_test.go` | 4 | todo |
+| `tests/Core/Fakes/TestDatabases.php` | `storage/sqlstore/helpers_test.go` (`newDatabase`, `onDB`) over `sqlitecli_test.go` (a test-only driver for the `sqlite3` shell); MySQL through `fakes_test.go` | 4 | done |
 | `tests/Core/Filters/CookieFilterTest.php` | `inspection/filters/cookie_filter_test.go` | 2 | done |
 | `tests/Core/Filters/FrequencyFilterTest.php` | `inspection/filters/frequency_filter_test.go` | 2 | done |
 | `tests/Core/Filters/MultiSessionFilterTest.php` | `inspection/filters/session_filters_test.go` | 2 | done |
@@ -534,7 +534,7 @@ recorded here).
 | `tests/Core/Http/EdgeRangesTest.php` | `httpx/edge_ranges_test.go` (the edge enum cases in `enums/enums_test.go`) | 2 | done |
 | `tests/Core/Http/RequestPathTest.php` | `httpx/request_path_test.go` (and `internal/requestpath/requestpath_test.go`) | 2 | done |
 | `tests/Core/Http/VisitorFactoryTest.php` | `httpx/visitor_factory_test.go` | 2 | done |
-| `tests/Core/Logs/LogEntryTest.php` | `logs/log_entry_test.go` | 4 | todo |
+| `tests/Core/Logs/LogEntryTest.php` | `logs/logs_test.go` | 4 | done |
 | `tests/Core/Net/HostnameTest.php` | `ipnet/hostname_test.go` | 1 | done |
 | `tests/Core/Net/IpAddressTest.php` | `ipnet/ip_address_test.go` | 1 | done |
 | `tests/Core/Net/IpRangeTest.php` | `ipnet/ip_range_test.go` | 1 | done |
@@ -542,14 +542,14 @@ recorded here).
 | `tests/Core/Pipeline/OrderJudgeTest.php` | `pipeline/order_judge_test.go` | 3 | done |
 | `tests/Core/Pipeline/PipelineLayoutTest.php` | `pipeline/pipeline_layout_test.go` | 3 | done |
 | `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | done |
-| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 4) |
+| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 5) |
 | `tests/Core/PlainPhpAlertsTest.php` | `plain_go_alerts_test.go` | 8 | todo |
 | `tests/Core/PlainPhpEdgeTest.php` | `plain_go_edge_test.go` | 8 | todo |
 | `tests/Core/PlainPhpSetupTest.php` | `plain_go_setup_test.go` | 8 | todo |
 | `tests/Core/Probes/ProbeCatalogueTest.php` | `probes/probe_catalogue_test.go` | 2 | done |
 | `tests/Core/Probes/ProbePatternTest.php` | `probes/probe_pattern_test.go` | 2 | done |
 | `tests/Core/Probes/StaticAppRoutesTest.php` | `probes/probe_catalogue_test.go`; the probes-stage case in `inspection/checks/tripwire_rules_test.go` | 2 | done |
-| `tests/Core/Queries/DashboardTest.php` | `queries/dashboard_test.go` | 4 | todo |
+| `tests/Core/Queries/DashboardTest.php` | `queries/dashboard_test.go` | 4 | done |
 | `tests/Core/ReleaseTest.php` | `release_test.go` | 8 | todo |
 | `tests/Core/Rules/HeaderRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
 | `tests/Core/Rules/HoneypotRuleTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
@@ -563,15 +563,15 @@ recorded here).
 | `tests/Core/Rules/TripwireTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Rules/TrustedBotRuleTest.php` | `inspection/checks/trusted_bot_rule_test.go` | 2 | done |
 | `tests/Core/Rules/UserAgentRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
-| `tests/Core/Settings/SettingsTest.php` | `settings/settings_test.go` | 4 | todo |
-| `tests/Core/Storage/DatabaseTest.php` | `storage/sqlstore/database_test.go` | 4 | todo |
-| `tests/Core/Storage/EdgeStateValuesTest.php` | `storage/edge_state_values_test.go` | 4 | todo |
-| `tests/Core/Storage/InMemoryCounterStoreTest.php` | `storage/in_memory_counter_store_test.go` | 4 | todo |
-| `tests/Core/Storage/InMemoryStoresTest.php` | `storage/in_memory_stores_test.go` | 4 | todo |
-| `tests/Core/Storage/PdoStoresTest.php` | `storage/sqlstore/stores_test.go` | 4 | todo |
-| `tests/Core/Storage/SimpleCacheCounterStoreTest.php` | `storage/cachestore/counter_store_test.go` | 4 | todo |
+| `tests/Core/Settings/SettingsTest.php` | `settings/settings_test.go` | 5 | todo |
+| `tests/Core/Storage/DatabaseTest.php` | `storage/sqlstore/database_test.go`; the two `Dialect` cases in `enums/enums_test.go` | 4 | done: "requires a connection that throws on errors" has no counterpart (database/sql always returns errors) |
+| `tests/Core/Storage/EdgeStateValuesTest.php` | `internal/edgestate/edgestate_test.go`; "builds a record from a result, to the second" in `edge/edge_test.go` | 4 | done |
+| `tests/Core/Storage/InMemoryCounterStoreTest.php` | `storage/in_memory_counter_store_internal_test.go`, the contract in `storage/contracts_test.go` | 4 | done |
+| `tests/Core/Storage/InMemoryStoresTest.php` | `storage/contracts_test.go` | 4 | done |
+| `tests/Core/Storage/PdoStoresTest.php` | `storage/sqlstore/contracts_test.go` (SQLite, and the PostgreSQL statements over SQLite), `mysql_test.go` (MySQL statements on a scripted driver), `faults_test.go` (every driver error) | 4 | done |
+| `tests/Core/Storage/SimpleCacheCounterStoreTest.php` | `storage/cachestore/counter_store_test.go` | 4 | done |
 | `tests/Core/VisitorTest.php` | `inspection/visitor_test.go` | 2 | done |
-| `tests/Pest.php` | none: it binds the Laravel `TestCase` (out of scope) and `require_once`s `tests/Contracts`; Go imports `internal/storetest` instead | 4 | todo |
+| `tests/Pest.php` | none: it binds the Laravel `TestCase` (out of scope) and `require_once`s `tests/Contracts`; Go imports `internal/storetest` instead | 4 | done |
 
 Notes on the checklist:
 
@@ -599,9 +599,16 @@ Notes on the checklist:
   row is marked done once all of them are.
 - `tests/Core/Storage/PdoStoresTest.php` runs against SQLite in PHP (and
   MySQL/PostgreSQL in CI). The stdlib has no SQL driver and the module takes
-  no dependencies, so stage 4 decides how the SQL stores are exercised (a
-  test-only `database/sql/driver` implementation in this module) and records
-  the decision under Deviations.
+  no dependencies; stage 4 settled it with a test-only `database/sql/driver`
+  that drives the `sqlite3` shell (see "SQL store tests" under Deviations).
+  CI installs `sqlite3` before the gates.
+- `Settings` (and `Contracts\SecretBox`, `ReversingSecretBox`,
+  `SettingsTest`) moved from stage 4 to stage 5: stage 4 ports the stores,
+  logs and queries; `Settings` sits on top of the settings stores and comes
+  with the `Actions` that change it.
+- The edge values the edge state stores name (`EdgeEntry`, `EdgeSyncResult`,
+  `EdgeSyncRecord`, `Contracts\EdgeStateRepository`) were ported in stage 4,
+  ahead of the rest of `Edge` (stage 7).
 
 ## Deviations from PHP
 
@@ -625,7 +632,7 @@ Intentional differences, kept up to date as stages land.
 | `SystemResolver` | `gethostbyaddr()` and `dns_get_record(DNS_A \| DNS_AAAA)`, replaceable by callables returning PHP's record arrays; warnings silenced around the lookup | `net.DefaultResolver.LookupAddr` (first name) and `LookupIPAddr` (which also reads the hosts file), replaceable with `dns.WithReverse` / `WithForward` returning plain strings. The PHP test about silencing warnings becomes "reports only a done context as an error" | Go lookups return errors, not warnings |
 | `CachedResolver` | answers stored as PHP values; a cache exception propagates | answers stored as JSON (a string, or a list of strings); a corrupt entry is a miss (for a PTR key, anything but a JSON string, `null` included, as PHP's `is_string()`); an inner resolver error (a done ctx) is returned and not cached; a cache error is returned | `contracts.Cache` holds bytes; a cancelled request must not cache "no record" |
 | `EventDispatcher` | listeners per class name, matched with `instanceof` (subclasses and interfaces); several maps; `dispatch()` returns the event; a listener's exception propagates | `dispatch.On[T](fn)` listeners matched by Go type (a concrete type, or any type implementing an interface `T`). Events are dispatched by pointer, so listeners register the pointer type (`On(func(ctx, e *events.CountersReset) error)`); `On[events.CountersReset]` compiles but never fires, which `On`'s docs and `ExampleOn` spell out; one list (concatenate the alerts' and yours); `Dispatch(ctx, event) error`, the first listener error stops the dispatch; ordering rules unchanged | Go has no classes; errors are values |
-| Enum behaviour that names other packages | `Role::preset()`, `Role::grant()`, `AlertKind::fromEvent()`, `Dialect::of(PDO)` | `access.Preset`, `access.Grant`; `fromEvent` in `alerts` (stage 7); `of` in `storage/sqlstore` (stage 4) | `enums` must stay a leaf |
+| Enum behaviour that names other packages | `Role::preset()`, `Role::grant()`, `AlertKind::fromEvent()`, `Dialect::of(PDO)` | `access.Preset`, `access.Grant`; `fromEvent` in `alerts` (stage 7); `of` is replaced by the dialect argument of `sqlstore.NewDatabase` | `enums` must stay a leaf |
 | Auth API | static methods of `Totp`, `Base32`, `RecoveryCodes`; `verify()` returns `?int`; `redeem()` returns `?list` | `auth.TOTPSecret`, `TOTPStep`, `TOTPAt`, `TOTPCode`, `VerifyTOTP(secret, code, unix, lastStep *int64) (step, ok, err)`, `TOTPURI`, `EncodeBase32`, `DecodeBase32`, `GenerateRecoveryCodes`, `HashRecoveryCode(s)`, `RedeemRecoveryCode(hashes, code) ([]string, bool)`. Codes, hashes, alphabets and comparisons (constant time) are the same; random characters are drawn by rejection sampling over `crypto/rand` bytes instead of `random_int` | Go naming; same CSPRNG guarantees |
 | Case folding and trimming | `strtolower`, `strtoupper` and PCRE `/i` fold ASCII letters only; `trim()` strips only `" \t\n\r\0\x0B"` | the port folds ASCII only and trims that set only, everywhere (`internal/phpstr.Lower` / `Upper` / `Trim`, used by `ipnet`, `auth`, `enums.TrustedEdgeFromName`, `inspection`, `httpx` (the request method) and the stage 2 checks): `strings.ToLower` would turn the Kelvin sign into "k" and the dotless "ı" into "I", and `strings.TrimSpace` would strip U+00A0, U+0085 and `\f` but keep NUL; the logo's unsafe-SVG patterns run on an ASCII-lower-cased copy instead of RE2's Unicode `(?i)` | parity |
 | `Logo` | `getimagesizefromstring()` (header readers in `ext/standard`) and PCRE look-aheads | header readers for PNG, JPEG and WebP ported from PHP's `ext/standard/image.c` (checked against PHP 8.4 on crafted headers in `branding/raster_test.go`); the look-aheads `<!(?!--\|\[CDATA\[)` and `<\?(?!xml\s)` are code (`hasDeclaration`, `hasProcessingInstruction`); `\s` is spelled `[\t\n\v\f\r ]`, PCRE's ASCII set | the stdlib has no WebP decoder and RE2 has no look-around |
@@ -667,3 +674,20 @@ Intentional differences, kept up to date as stages land.
 | `OrderJudge` | a stateless class, `(new OrderJudge)->judge($layout, $temporaryBans = false)` | a function, `pipeline.Judge(layout, temporaryBans)`; the findings are an empty (not nil) slice when there are none; `OrderFinding.Stage` / `Other` are `""` for PHP `null` | Go has no need of a type without state |
 | `PipelineTrial` | `new PipelineTrial(Closure(PipelineEntry): Stage)`; `run()` returns an array | `NewTrial(func(Entry) (inspection.Stage, error))`; `Run(ctx, layout, visitor) (TrialResult, error)`, where an error from the builder or a stage stops the run; `TrialResult.Stage` is `""` when every stage passed | stage constructors and stages return errors in Go |
 | Glob timing test | "stays fast on a long path whatever the pattern": 100 matches in under a second | the same matches, allowed five seconds | the gate runs the tests under `-race`, which slows Go several times over |
+| Logs | `new LogEntry(ip, action, reason, occurredAt, detail: ..., method: 'GET', path: '/', userAgent: '', id: null)`; nullable `reason`, `detail`, `id` | `logs.NewEntry(ip, action, reason, at, WithDetail, WithMethod, WithPath, WithUserAgent, WithEntryID)` with the PHP defaults; `""` for a null reason or detail, `ID() int64` 0 for none; `logs.FromVerdict`; `NewQuery(ForIP, ForAction, ForReason, Since, Until, Limit, Offset)` returns an error wrapping `logs.ErrInvalidArgument` with the PHP message | Go has no named arguments or null strings |
+| Invalid UTF-8 in logs | `htmlspecialchars(..., ENT_SUBSTITUTE)` decoding: one U+FFFD per ill-formed sequence, by PHP's own widths | `logs/scrub.go` ports PHP's `php_next_utf8_char` widths, not Go's `strings.ToValidUTF8` (one U+FFFD per run); checked byte for byte against PHP 8.4 on the edge cases in `logs_test.go` | the stored text must match PHP's |
+| Paging | `Storage\Paging` | `internal/paging` (the checks and messages), wrapped by `storage.CheckPaging` and `storage.MaxLimit` | `logs` validates its queries and cannot import `storage` |
+| Early edge port | `Edge\EdgeSyncResult` with `excluded` as `array<string,int>` and `held` as `?list<string>`; `EdgeSyncRecord::held` `?int` | `edge.SyncResult` / `edge.SyncRecord` structs with exported fields; `Excluded []edge.ExclusionCount{Why, Count}` in PHP's order (sorted by reason when read back); `SyncResult.Held` nil when unknown, `SyncRecord.Held *int`; `Contracts\EdgeStateRepository` is `edge.StateRepository`; `EdgeStateValues` is `internal/edgestate` | Go maps have no order; the stores need these before stage 7 |
+| Settings JSON | `json_encode` / `json_decode(..., true, 32)` of any PHP value | `storage.EncodeSettings` writes PHP's bytes (PHP's flags `JSON_PRESERVE_ZERO_FRACTION`, `JSON_UNESCAPED_SLASHES`, `JSON_UNESCAPED_UNICODE`: `1.0` for an integral float, `1.0e+25`, `\u2028`/`\u2029` still escaped; maps sorted by key) from Go values via reflection, and refuses what PHP refuses with PHP's messages; `storage.DecodeSetting` gives integers as `int`, other numbers as `float64`, arrays as `[]any`, objects as `map[string]any`, and `nil` for invalid JSON or nesting past 32 | a stored value written by either port reads back the same in the other |
+| SimpleCache counter store | PSR-16 values are PHP arrays; one store per process with no locking (the cache's own atomicity) | `cachestore.NewCounterStore(cache, clock, WithPrefix)`: keys are prefix + kind + `.` + SHA-256 hex cut to 40 characters, as in PHP; values are JSON (`[value, expiresAt]`, pool `[[hash, seenAt], ...]`); each `CounterStore` serialises its own read-modify-write with a per-store lock (stores sharing a cache are not serialised against each other, so share one store per cache and prefix in a process) and gives up when ctx is done | `contracts.Cache` stores bytes; Go handlers run concurrently in one process |
+| File store | none (PHP uses a PSR-16 file cache) | `storage/filecache`: a `contracts.Cache` in a directory (0700), one file per key (SHA-256 name, 0600, written atomically), expiry in an 8-byte header, `Prune(ctx)` for a job; put a `cachestore.CounterStore` on top; an expired entry is moved aside (an atomic rename), read again and deleted only if still expired, so a fresh entry another process renamed into place after the read is linked back, not lost (the newest entry wins) | the port ships no PSR-16 ecosystem, and the spec asks for a file store |
+| SQL store construction | `new Database(PDO $pdo, string $prefix)`; `Dialect::of($pdo)` reads the driver; the "unsupported driver" message names the PDO driver; the connection must use `ERRMODE_EXCEPTION` | `sqlstore.NewDatabase(*sql.DB, enums.Dialect, prefix)`: the caller names the dialect (`database/sql` cannot tell); the message reads `The "x" SQL dialect is not supported; use mysql, pgsql or sqlite.`; `database/sql` always returns errors, so the PHP error-mode check has no counterpart | a `*sql.DB` does not say which database it reaches |
+| SQL execution | `?` placeholders on every PDO driver; `$pdo->inTransaction()` tells whether to join the caller's transaction; MySQL's `LAST_INSERT_ID()` read on the same PDO connection | `?` is rewritten to `$n` for PostgreSQL (outside quoted text); the caller's transaction is passed explicitly with `db.WithTx(tx)`; MySQL's upsert and `LAST_INSERT_ID()` run on one pinned `*sql.Conn` (or in the caller's transaction); a stored row with an unknown enum or an invalid address is an error wrapping `sqlstore.ErrCorruptRow` (PHP throws `ValueError`) | `database/sql` pools connections and passes placeholders through as given |
+| SQL store tests | Pest runs `PdoStoresTest` on SQLite (and MySQL/PostgreSQL when their DSNs are set) | `storage/sqlstore` tests run every contract suite on SQLite and on the PostgreSQL statements over SQLite (its upserts, `RETURNING` and `$n` placeholders are SQLite's), through a test-only `database/sql` driver for the `sqlite3` shell (`sqlitecli_test.go`); the MySQL-only statements (`LAST_INSERT_ID`, `information_schema`) are checked as text on a scripted driver; a fault-injecting driver fails every driver call in turn to cover each error path; the PostgreSQL and MySQL schemas are checked against PHP's text. No test runs against a real MySQL or PostgreSQL server yet: that needs their drivers, so it belongs in a separate opt-in module (its own `go.mod`, run when `SHIELDON_MYSQL_DSN` / `SHIELDON_PGSQL_DSN` are set, with its own CI job), which is not built yet; until then the Go glue (placeholder rewriting, the pinned connection, scan types per driver) is checked only on SQLite and the scripted driver | the module takes no dependencies (no SQL driver) and the gate needs no database server; `sqlite3` is installed in CI |
+| Store suites | `counterStoreContract()` includes "backs AlertThrottle"; `ruleRepositoryContract()` uses `DesiredBlocklist::pushes` | the AlertThrottle case comes with `AlertThrottle` (stage 7); the `pushes` predicate is inlined in `storetest.RuleRepository` until `DesiredBlocklist` is ported | those classes belong to stage 7 |
+| SQLite "built in" | `pdo_sqlite` ships with PHP, so SQLite works with no extra package | SQLite is supported as a dialect (`enums.DialectSQLite`: its SQL, schema and upserts), but the module ships no SQLite engine or driver for it, nor for MySQL or PostgreSQL: the caller imports any `database/sql` driver (for SQLite `modernc.org/sqlite` or `github.com/mattn/go-sqlite3`) and passes the `*sql.DB` to `sqlstore.NewDatabase`. The tests use a test-only driver over the `sqlite3` shell | the stage asked for "SQLite built in", which gives way to the zero-dependency rule: the standard library has no SQLite engine |
+| Values PHP's types forbid | `LogEntry`, `LogQuery` and `Rule` take `Action`, `Reason` and `RuleType` enums, and every value is built by its constructor, so no store ever holds an unknown action, reason or type | `logs.NewEntry` refuses an action that is not one of `enums.Actions` and a reason that is neither `""` nor one of `enums.Reasons`; `logs.NewQuery` refuses an action or reason filter that is not `""` or one of them (a typo would match nothing); `rules.NewRule` refuses an unknown rule type or reason; every log and rule repository refuses the zero `logs.Entry` / `rules.Rule` (`Entry.IsZero`, `Rule.IsZero`) with `storage.ErrInvalidArgument` ("A log entry must be built with logs.NewEntry." / "A rule must be built with rules.NewRule."), with a case in the shared suites | Go typed strings and zero structs can hold values PHP cannot; stored, such a row would make every read of its page fail with `sqlstore.ErrCorruptRow` |
+| Pool members | `Pool::touch()` keeps members as PHP array keys, so none repeats | `storage.TouchPool` keeps a member listed twice (only a corrupt stored entry can) once, where it first appears among the live members | positions then match PHP's |
+| Store helpers and errors | `Storage\Paging`, `Storage\Pool`, `InvalidArgumentException` | `storage` exports only what a store of one's own (Redis, a framework cache) needs to keep PHP's semantics: `CheckPaging` / `MaxLimit`, `TouchPool` / `PoolMember`, `EncodeSettings` / `DecodeSetting` / `CheckSettingKey` / `MaxSettingDepth`, and the sentinel `ErrInvalidArgument`. The error constructor and the TTL check the module's stores share live in `internal/storeerr` (`storage.ErrInvalidArgument` is `storeerr.ErrInvalidArgument`) | a printf-style error constructor is not API worth freezing under semver |
+| Shared store suites | `tests/Contracts/*.php`, loaded by `tests/Pest.php`; any package's tests can call them | `internal/storetest`, so only this module's stores run them for now. Decision: they stay internal while their signatures still change (the AlertThrottle case and the `DesiredBlocklist` predicate come in stage 7) and are promoted to an exported `storage/storetest` before 1.0, so third-party stores can run `storetest.CounterStore(t, ...)` and the rest | an exported suite is API; freezing it before stage 7 would mean a breaking change |
+| `Dashboard` clock | `new Dashboard($rules, $logs, Clock $clock, $days = 7)`: the clock is required and typed, so it cannot be null | `queries.NewDashboard(rules, logs, clock, days)`; a nil clock is `clock.System`, as in the stores, instead of a panic in `Stats` | a nil interface is the Go value PHP's type forbids |

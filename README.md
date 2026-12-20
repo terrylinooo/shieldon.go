@@ -14,13 +14,25 @@ rules, CAPTCHA challenges, alerts and edge firewall sync.
 > `rules` (stored rules and bans), `probes`, `honeypot`, and the in-memory
 > stores of `storage`. Stage 3 adds the panel's components (`components`),
 > the pipeline layout, order judge and dry run (`pipeline`) and the
-> `Firewall` itself. Storage, settings, actions, CAPTCHA, alerts, edge sync
-> and the middleware come in later stages. See [PORTING.md](PORTING.md) for
-> the plan and the status of every PHP file.
+> `Firewall` itself. Stage 4 adds storage: every in-memory store of
+> `storage` (counters, rules, logs, settings, edge state), the SQL stores of
+> `storage/sqlstore` (MySQL, PostgreSQL and SQLite, same schema as PHP's PDO
+> stores), a counter store over any cache (`storage/cachestore`) and a
+> file-backed cache for it (`storage/filecache`); the action log (`logs`);
+> the dashboard's figures (`queries`); and the edge values the edge state
+> stores name (`edge`, the rest of it comes with edge sync). Settings,
+> actions, CAPTCHA, alerts, edge sync and the middleware come in later
+> stages. See [PORTING.md](PORTING.md) for the plan and the status of every
+> PHP file.
 
 - Module: `github.com/terrylinooo/shieldon.go`
 - Go: 1.24 or newer
-- Dependencies: none (standard library only)
+- Dependencies: none (standard library only). The SQL stores need a
+  `database/sql` driver that you import yourself, for every dialect,
+  SQLite included (for example `modernc.org/sqlite`,
+  `github.com/mattn/go-sqlite3`, `github.com/go-sql-driver/mysql` or
+  `github.com/jackc/pgx/v5/stdlib`); pass the `*sql.DB` and its dialect to
+  `sqlstore.NewDatabase`.
 - License: MIT, by Terry Lin
 - Homepage: <https://github.com/terrylinooo/shieldon>
 

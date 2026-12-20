@@ -36,6 +36,11 @@ jobs:
             go.mod
             scripts/check.sh
 
+      # The SQL store tests drive the sqlite3 command-line shell (the
+      # standard library has no SQL driver and the module takes none).
+      - name: sqlite3
+        run: command -v sqlite3 || (sudo apt-get update && sudo apt-get install -y sqlite3)
+
       # Every gate (gofmt, go vet, staticcheck, architecture, go test -race,
       # 100% statement coverage) runs from the one script developers run.
       - name: Gates

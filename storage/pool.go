@@ -18,17 +18,21 @@ type PoolMember struct {
 //
 // It drops members idle longer than ttl, marks member (by its SHA-256 hash,
 // so session ids never reach the store) as seen at now, and returns the
-// updated pool with member's 1-based position. Public API for store
+// updated pool with member's 1-based position. A member listed twice (a
+// corrupt entry; PHP's array keys cannot repeat) is kept once, where it
+// first appears among the live members. Public API for store
 // implementations.
 func TouchPool(members []PoolMember, member string, now int64, ttl int) ([]PoolMember, int) {
 	sum := sha256.Sum256([]byte(member))
 	id := hex.EncodeToString(sum[:])
 	kept := make([]PoolMember, 0, len(members)+1)
+	seen := make(map[string]bool, len(members)+1)
 	found := 0
 	for _, m := range members {
-		if now-m.Seen > int64(ttl) {
+		if now-m.Seen > int64(ttl) || seen[m.ID] {
 			continue
 		}
+		seen[m.ID] = true
 		if m.ID == id {
 			// Updating an existing member keeps its place, so order stays
 			// by arrival.

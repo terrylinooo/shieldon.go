@@ -10,6 +10,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/contracts"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/internal/storeerr"
 	"github.com/terrylinooo/shieldon.go/rules"
 )
 
@@ -48,8 +49,12 @@ func (r *InMemoryRuleRepository) find(ip string) *rules.Rule {
 	return &rule
 }
 
-// Save stores rule, replacing any rule for the same address.
+// Save stores rule, replacing any rule for the same address. It refuses
+// the zero Rule with an error wrapping ErrInvalidArgument.
 func (r *InMemoryRuleRepository) Save(_ context.Context, rule rules.Rule) error {
+	if rule.IsZero() {
+		return storeerr.ZeroRule()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.rules[rule.IP()] = rule

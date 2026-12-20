@@ -394,10 +394,24 @@ var moduleImportsAllowed = map[string][]string{
 	"honeypot":             {"inspection", "internal/atomicfile", "internal/phpstr"},
 	"httpx":                {"enums", "inspection", "internal/atomicfile", "internal/phpstr", "internal/requestpath", "ipnet"},
 	"inspection/checks":    {"contracts", "dns", "enums", "honeypot", "inspection", "inspection/filters", "internal/phpstr", "ipnet", "probes", "rules"},
-	"storage":              {"clock", "contracts", "enums", "rules"},
 	// Stage 3: the components, the pipeline and the Firewall's events.
 	"components": {"enums", "inspection", "internal/glob", "internal/phpstr", "internal/requestpath", "ipnet"},
 	"pipeline":   {"components", "enums", "inspection", "inspection/checks", "inspection/filters"},
+	// Stage 4: storage, logs and the dashboard's queries. edge holds the
+	// edge values ported early for the edge state stores; stage 7 ports
+	// the providers and the sync into edge as well (see PORTING.md's
+	// checklist) and widens its allow-list then.
+	"internal/paging":    {},
+	"internal/storeerr":  {},
+	"logs":               {"clock", "enums", "inspection", "internal/paging", "internal/phpstr", "ipnet"},
+	"edge":               {"clock", "enums", "ipnet", "rules"},
+	"internal/edgestate": {"edge", "internal/phpstr", "ipnet"},
+	"storage":            {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/paging", "internal/storeerr", "logs", "rules"},
+	"storage/cachestore": {"clock", "contracts", "internal/storeerr", "storage"},
+	"storage/filecache":  {"clock", "contracts", "internal/atomicfile"},
+	"storage/sqlstore":   {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/storeerr", "logs", "rules", "storage"},
+	"queries":            {"clock", "contracts", "enums", "logs", "rules"},
+	"internal/storetest": {"clock", "contracts", "edge", "enums", "logs", "rules"},
 }
 
 func checkDependencyDirection(tr tree) []string {

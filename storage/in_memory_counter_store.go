@@ -6,6 +6,7 @@ import (
 
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/contracts"
+	"github.com/terrylinooo/shieldon.go/internal/storeerr"
 )
 
 const sweepEvery = 1000
@@ -49,7 +50,7 @@ func NewInMemoryCounterStore(c contracts.Clock) *InMemoryCounterStore {
 
 // Increment adds one to a counter and returns the new value.
 func (s *InMemoryCounterStore) Increment(_ context.Context, key string, ttl int) (int, error) {
-	if err := checkTTL(ttl); err != nil {
+	if err := storeerr.CheckTTL(ttl); err != nil {
 		return 0, err
 	}
 	s.mu.Lock()
@@ -91,7 +92,7 @@ func (s *InMemoryCounterStore) Forget(_ context.Context, key string) error {
 
 // Touch marks member as present in pool and returns its position.
 func (s *InMemoryCounterStore) Touch(_ context.Context, pool, member string, ttl int) (int, error) {
-	if err := checkTTL(ttl); err != nil {
+	if err := storeerr.CheckTTL(ttl); err != nil {
 		return 0, err
 	}
 	s.mu.Lock()
@@ -144,10 +145,3 @@ func (s *InMemoryCounterStore) sweep(now int64) {
 }
 
 func (s *InMemoryCounterStore) now() int64 { return s.clock.Now().Unix() }
-
-func checkTTL(ttl int) error {
-	if ttl < 1 {
-		return invalid("The TTL must be at least one second, %d given.", ttl)
-	}
-	return nil
-}
