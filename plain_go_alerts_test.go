@@ -9,17 +9,16 @@ import (
 	"time"
 
 	shieldon "github.com/terrylinooo/shieldon.go"
+	"github.com/terrylinooo/shieldon.go/actions"
 	"github.com/terrylinooo/shieldon.go/alerts"
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/dispatch"
 	"github.com/terrylinooo/shieldon.go/enums"
-	"github.com/terrylinooo/shieldon.go/events"
 	"github.com/terrylinooo/shieldon.go/httpx"
 	"github.com/terrylinooo/shieldon.go/inspection"
 	"github.com/terrylinooo/shieldon.go/inspection/checks"
 	"github.com/terrylinooo/shieldon.go/inspection/filters"
 	"github.com/terrylinooo/shieldon.go/internal/fakes"
-	"github.com/terrylinooo/shieldon.go/rules"
 	"github.com/terrylinooo/shieldon.go/storage"
 )
 
@@ -85,20 +84,11 @@ func newPlainAlerts(t *testing.T) *plainAlerts {
 	return p
 }
 
-// banIP stores a manual ban and announces it, as PHP's BanIp action does.
-// The actions are not ported yet; this is BanIp's __invoke without a
-// duration.
+// banIP is the docs' manual ban: actions.BanIP with the same dispatcher,
+// so manual bans alert too.
 func (p *plainAlerts) banIP(t *testing.T, ip string) {
 	t.Helper()
-	ctx := t.Context()
-	rule, err := rules.Deny(ip, enums.ReasonManualBan, p.clock.Now(), time.Time{})
-	if err == nil {
-		err = p.rules.Save(ctx, rule)
-	}
-	if err == nil {
-		err = p.events.Dispatch(ctx, &events.IPBanned{Rule: rule, Manual: true})
-	}
-	if err != nil {
+	if _, err := actions.NewBanIP(p.rules, p.clock, p.events).Ban(t.Context(), ip); err != nil {
 		t.Fatal(err)
 	}
 }

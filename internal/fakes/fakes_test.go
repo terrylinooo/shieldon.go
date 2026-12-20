@@ -12,6 +12,7 @@ import (
 
 	"github.com/terrylinooo/shieldon.go/alerts"
 	"github.com/terrylinooo/shieldon.go/contracts"
+	"github.com/terrylinooo/shieldon.go/settings"
 )
 
 var (
@@ -180,5 +181,19 @@ func TestCloudflareKeepsItemsAndAnswersAsTheListsAPI(t *testing.T) {
 	response, err := c.Do(request)
 	if err != nil || response.StatusCode != 200 || response.Header.Get("Content-Type") != "application/json" {
 		t.Errorf("Do = %v, %v", response, err)
+	}
+}
+
+func TestReversingSecretBoxSealsReversedAndOpensOnlyItsOwn(t *testing.T) {
+	box := ReversingSecretBox{}
+	sealed, _ := box.Seal(t.Context(), "token")
+	if sealed != "sealed:nekot" {
+		t.Fatalf("Seal() = %q", sealed)
+	}
+	if opened, err := box.Open(t.Context(), sealed); opened != "token" || err != nil {
+		t.Errorf("Open() = %q, %v", opened, err)
+	}
+	if _, err := box.Open(t.Context(), "plain"); !errors.Is(err, settings.ErrUnreadableSecret) {
+		t.Errorf("Open(plain) error = %v", err)
 	}
 }

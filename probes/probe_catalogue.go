@@ -193,3 +193,8 @@ func first(patterns []ProbePattern, index patternIndex, segments []string) (int,
 	}
 	return 0, false
 }
+
+// IsGroupName reports whether name may name a group of patterns (PHP
+// ProbeCatalogue::GROUP_NAME): lower case letters, digits and "_",
+// starting with a letter, at most 32 characters.
+func IsGroupName(name string) bool { return groupName.MatchString(name) }

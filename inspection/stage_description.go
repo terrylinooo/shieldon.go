@@ -156,3 +156,9 @@ func (d StageDescription) Localized(locale string) Translation {
 	}
 	return t
 }
+
+// IsAnyStageID reports whether id may name a stage of the pipeline (PHP
+// StageDescription::ANY_ID): a DescribedStage's id, a type name, or
+// "component:<n>". The settings that store the pipeline's order and
+// switches hold only such ids.
+func IsAnyStageID(id string) bool { return anyStageID.MatchString(id) }

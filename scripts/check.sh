@@ -11,7 +11,8 @@
 #   5. tests         go test -race over the whole module with coverage
 #   6. coverage      total statement coverage must be 100.0%
 #
-# Run from anywhere: scripts/check.sh. Uses mise for the Go toolchain when
+# Run from anywhere: scripts/check.sh (KEEP_COVERAGE=1 scripts/check.sh keeps
+# the coverage profile in coverage.out). Uses mise for the Go toolchain when
 # plain go is not on PATH.
 set -euo pipefail
 
@@ -52,10 +53,20 @@ echo "ok"
 step "architecture (TestArch* in architecture_test.go)"
 "${GO[@]}" test -count=1 -run '^TestArch' .
 
+# The profile goes to a file of this run's own, so two runs at once (an
+# editor, a second checkout) cannot overwrite each other's. KEEP_COVERAGE=1
+# copies it to coverage.out for go tool cover.
+profile="$(mktemp "${TMPDIR:-/tmp}/shieldon-coverage.XXXXXX")"
+trap 'rm -f "$profile"' EXIT
+
 step "tests (go test -race with coverage)"
-"${GO[@]}" test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
+"${GO[@]}" test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile="$profile" ./...
 
 step "coverage (must be 100.0%)"
-"${GO[@]}" run scripts/coverage.go coverage.out
+"${GO[@]}" run scripts/coverage.go "$profile"
+if [[ "${KEEP_COVERAGE:-}" == "1" ]]; then
+  cp "$profile" coverage.out
+  echo "profile kept in coverage.out"
+fi
 
 printf '\nall gates passed\n'

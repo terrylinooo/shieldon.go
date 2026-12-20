@@ -243,3 +243,12 @@ func TestTrapSetTakesTheLongestPathAndTheMostSegmentsItAllows(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// PHP CoverageEdgesTest: "TrapSet::fromJson rejects syntactically ISO-like but impossible calendar dates"
+func TestTrapSetFromJSONRejectsSyntacticallyISOLikeButImpossibleCalendarDates(t *testing.T) {
+	_, err := honeypot.TrapSetFromJSON([]byte(`{"version": 1, "generated_at": "2026-99-99T00:00:00+00:00", "traps": []}`))
+	var invalid *honeypot.InvalidTrapFileError
+	if !errors.As(err, &invalid) || !strings.Contains(err.Error(), "generated_at") {
+		t.Errorf("err = %v", err)
+	}
+}

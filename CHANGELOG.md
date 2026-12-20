@@ -6,6 +6,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0]
+
+The first release of the port: everything of Shieldon 3.x Core, with
+`net/http` middleware in front of it. Not tagged yet.
+
 ### Added
 
 - Quality gates before any feature code: `scripts/check.sh` runs gofmt,
@@ -116,3 +121,34 @@ uses [Semantic Versioning](https://semver.org/).
   `enums.AzureWafPolicyType` to `enums.AzureWAFPolicyType` (Go
   initialisms, as the rest of the API).
 - Architecture rule: `edge` imports neither `alerts` nor `events`.
+- Run-time settings (`settings`): the schema of the settings an admin
+  panel may change (`DefaultSchema`, `With` for an app's own), each typed
+  and bounded (`Setting`), and the settings in force, the static
+  configuration with the stored ones layered over it (`Resolve`).
+  Credentials are stored sealed by a `SecretBox`; `AESGCMBox` seals with
+  AES-256-GCM under a key of yours.
+- Actions (`actions`): `BanIP`, `UnbanIP`, `AllowIP`, `RevokeAllow`,
+  `ResetCounters`, `ResolveChallenge`, `PruneExpired`, `UpdateSettings`,
+  `ArrangePipeline`, `KeepOffEdge` and `SyncEdge`, each dispatching its
+  event (`events.IPAllowed`, `IPUnbanned`, `AllowRevoked`,
+  `CaptchaPassed`, `EdgeSynced`, ...).
+- `net/http` middleware (`middleware.New`): inspects every request, shows
+  the block page (403, or 503 for a queue, with `Retry-After` when the
+  verdict gives one) or the challenge page with the CAPTCHA, resolves
+  posted answers through `middleware.ChallengeResolver` and sends the
+  visitor back once solved, and sends deferred ban alerts after the
+  handler, once the response is flushed (`DeferredAlerts.Pending`). Works with Gin, Echo, Chi and the rest through their standard
+  adapters (`docs/frameworks.md`).
+- Documentation in `docs/`: the middleware, wiring by hand, how it works,
+  CAPTCHA drivers, honeypot, scanner probes, alerts, edge firewalls,
+  run-time settings and storage.
+- Architecture rules: `settings` and `actions` have a fixed dependency
+  direction, `events` may name the sync results through the leaf
+  `edge/edgeresult` (where `edge.Entry` and `edge.SyncResult` now live,
+  re-exported under their old names), no library package imports
+  `middleware`, and the CAPTCHA test double lives apart
+  (`internal/fakes/fakecaptcha`) since `captcha`'s own tests import
+  `internal/fakes`.
+- `scripts/check.sh` writes the coverage profile to a temporary file
+  (`KEEP_COVERAGE=1` keeps it in `coverage.out`), so two runs at once
+  do not overwrite each other's.

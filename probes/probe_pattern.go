@@ -163,3 +163,10 @@ func quote(pattern string) string {
 	}
 	return string(clean)
 }
+
+// IsPatternSyntax reports whether pattern fits the syntax ParsePattern
+// takes (PHP ProbePattern::SYNTAX), its length included. It does not
+// check the stars and literal characters ParsePattern also counts.
+func IsPatternSyntax(pattern string) bool {
+	return len(pattern) >= 2 && len(pattern) <= MaxPatternLength && patternSyntax.MatchString(pattern)
+}

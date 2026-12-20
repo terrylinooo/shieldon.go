@@ -279,3 +279,16 @@ func visitorAt(t *testing.T, path string) *inspection.Visitor {
 	}
 	return v
 }
+
+func TestIsGroupNameAndIsPatternSyntaxCheckWhatTheSettingsStore(t *testing.T) {
+	for name, want := range map[string]bool{"dotfiles": true, "php_files": true, "a1": true, "1a": false, "Dotfiles": false, "": false, strings.Repeat("a", 33): false} {
+		if got := probes.IsGroupName(name); got != want {
+			t.Errorf("IsGroupName(%q) = %v", name, got)
+		}
+	}
+	for pattern, want := range map[string]bool{"/.env": true, "**/.git/": true, "/": false, "/a b": false, "/" + strings.Repeat("a", 200): false} {
+		if got := probes.IsPatternSyntax(pattern); got != want {
+			t.Errorf("IsPatternSyntax(%q) = %v", pattern, got)
+		}
+	}
+}

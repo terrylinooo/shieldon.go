@@ -70,3 +70,15 @@ func TestDeferredAlertsHoldEventsFromSeveralGoroutines(t *testing.T) {
 	deferred.Send(ctx)
 	equal(t, "alerts", len(sender.Alerts), 8)
 }
+
+// Go only: Pending counts what Send would send, per request.
+func TestDeferredAlertsCountWhatIsPending(t *testing.T) {
+	sender := fakes.NewRecordingSender(nil)
+	deferred := alerts.NewDeferredAlerts(unthrottled(t, channels(t, channel("test", sender)), alerts.BanAlertsConfig{}))
+	request, other := deferred.Begin(t.Context()), deferred.Begin(t.Context())
+	deferred.Hold(request, escalated(t, "192.0.2.1"))
+	equal(t, "request", deferred.Pending(request), 1)
+	equal(t, "other request", deferred.Pending(other), 0)
+	deferred.Send(request)
+	equal(t, "after send", deferred.Pending(request), 0)
+}

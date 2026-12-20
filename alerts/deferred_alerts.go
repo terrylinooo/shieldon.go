@@ -27,8 +27,10 @@ import (
 // which Send with such a ctx sends: every such request's pending events
 // then go out together.
 //
-// Until the stage 8 middleware does this for you, call Begin and Send
-// yourself around the handler. Send ignores ctx's cancellation (see
+// The middleware (package middleware) calls Begin and Send around each
+// request, and flushes the response before a Send with alerts pending;
+// without it, call them yourself around the handler, after the response
+// reached the client (http.NewResponseController(w).Flush()). Send ignores ctx's cancellation (see
 // SendBanAlerts), so r.Context() is fine even after the client hung up.
 // Events not sent are lost when their bucket is dropped. Like
 // SendBanAlerts, it never fails. It is safe for concurrent use.
@@ -82,6 +84,16 @@ func (d *DeferredAlerts) bucketOf(ctx context.Context) *bucket {
 // Hold keeps event for Send (PHP __invoke), in ctx's bucket.
 func (d *DeferredAlerts) Hold(ctx context.Context, event any) {
 	d.bucketOf(ctx).add(event)
+}
+
+// Pending reports how many events ctx's bucket holds for Send. The
+// middleware reads it to flush the response before a Send that has work
+// to do (Go only: PHP calls fastcgi_finish_request() unconditionally).
+func (d *DeferredAlerts) Pending(ctx context.Context) int {
+	b := d.bucketOf(ctx)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.pending)
 }
 
 // Send sends the alerts of the events kept so far in ctx's bucket, in the

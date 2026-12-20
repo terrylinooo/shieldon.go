@@ -380,9 +380,14 @@ var moduleImportsAllowed = map[string][]string{
 	"dispatch":        {"contracts"},
 	"dns":             {"contracts", "ipnet"},
 	// events carries rules, visitors and verdicts since stage 3 (the
-	// Firewall's events); widen it again only deliberately.
-	"events":         {"enums", "inspection", "rules"},
-	"internal/fakes": {"alerts", "contracts", "edge"},
+	// Firewall's events), and edge sync results since stage 8
+	// (EdgeSynced, through the leaf edge/edgeresult, not edge itself, so
+	// the Firewall does not compile in the edge providers); widen it again
+	// only deliberately.
+	"events":         {"edge/edgeresult", "enums", "inspection", "rules"},
+	"internal/fakes": {"alerts", "contracts", "edge", "settings"},
+	// FakeCaptcha sits apart: captcha's own tests import internal/fakes.
+	"internal/fakes/fakecaptcha": {"captcha", "inspection"},
 	// Stage 2: the detection stages and what they stand on.
 	"internal/glob":        {},
 	"internal/requestpath": {},
@@ -404,7 +409,8 @@ var moduleImportsAllowed = map[string][]string{
 	"internal/paging":    {},
 	"internal/storeerr":  {},
 	"logs":               {"clock", "enums", "inspection", "internal/paging", "internal/phpstr", "ipnet"},
-	"edge":               {"clock", "contracts", "enums", "internal/errname", "internal/phpstr", "internal/textlimit", "internal/vault", "ipnet", "rules"},
+	"edge":               {"clock", "contracts", "edge/edgeresult", "enums", "internal/errname", "internal/phpstr", "internal/textlimit", "internal/vault", "ipnet", "rules"},
+	"edge/edgeresult":    {"clock", "enums", "ipnet", "rules"},
 	"internal/edgestate": {"edge", "internal/phpstr", "ipnet"},
 	"storage":            {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/paging", "internal/storeerr", "logs", "rules"},
 	"storage/cachestore": {"clock", "contracts", "internal/storeerr", "storage"},
@@ -424,6 +430,35 @@ var moduleImportsAllowed = map[string][]string{
 	"internal/vault":     {},
 	"internal/textlimit": {},
 	"internal/errname":   {},
+	// Stage 8: the run-time settings and the actions. settings reads the
+	// stores' key rules and the stages' limits; the actions sit on top of
+	// everything but the Firewall and the middleware.
+	"settings": {"enums", "inspection", "internal/phpstr", "internal/vault", "ipnet", "probes", "storage"},
+	"actions":  {"captcha", "clock", "contracts", "edge", "enums", "events", "inspection", "ipnet", "logs", "pipeline", "rules", "settings"},
+	// The middleware sits on top: the Firewall (the module's root, ""),
+	// the visitor factory, the CAPTCHA, the challenge action and the
+	// deferred alerts; no library package imports it
+	// (checkMiddlewareIsTop).
+	"middleware": {"", "actions", "alerts", "captcha", "enums", "httpx", "inspection"},
+}
+
+// The middleware is the top of the module: no library package imports it,
+// listed in moduleImportsAllowed or not, so it can never be pulled into
+// the Firewall or a store. Its own package is the only importer (tests and
+// examples of other packages may use it).
+func checkMiddlewareIsTop(tr tree) []string {
+	var v []string
+	for _, f := range tr.libraryFiles() {
+		if f.dir == "middleware" {
+			continue
+		}
+		for _, imp := range f.file.Imports {
+			if p := importPath(imp); p == modulePath+"/middleware" {
+				v = append(v, fmt.Sprintf("%s: package %s must not import %s; nothing in the library sits above the middleware", tr.pos(imp.Pos()), f.dir, p))
+			}
+		}
+	}
+	return v
 }
 
 func checkDependencyDirection(tr tree) []string {
@@ -604,6 +639,7 @@ func checkers(porting string) []checker {
 		{"stray enums", checkStrayEnums},
 		{"contracts", checkContracts},
 		{"dependency direction", checkDependencyDirection},
+		{"middleware is top", checkMiddlewareIsTop},
 		{"stages are stages", checkStagesAreStages},
 		{"panics", checkPanics},
 		{"coverage markers", func(tr tree) []string { return checkCoverageMarkers(tr, porting) }},
@@ -671,6 +707,9 @@ func TestArchRulesCatchViolations(t *testing.T) {
 			"contracts/contracts.go:3: package contracts must not import github.com/terrylinooo/shieldon.go/enums",
 			"enums/enums.go:3: package enums must not import github.com/terrylinooo/shieldon.go/ipnet",
 			"ipnet/ipnet.go:4: package ipnet must not import github.com/terrylinooo/shieldon.go/contracts",
+		},
+		"middleware is top": {
+			"topimport/topimport.go:3: package topimport must not import github.com/terrylinooo/shieldon.go/middleware; nothing in the library sits above the middleware",
 		},
 		"stages are stages": {
 			"inspection/filters/filters.go:28: type Unasserted has Inspect but no var _ inspection.Stage (or DescribedStage) assertion",

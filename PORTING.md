@@ -44,7 +44,7 @@ where it must find exactly the planted violations. It enforces:
 | contracts are interfaces | package `contracts` declares only interface types (no structs, funcs, vars or consts) and imports no module package |
 | no debugging leftovers (`dd`, `dump`, `var_dump`, `print_r`, `ray`) | library code (not tests, not `scripts/`) calls no `print`/`println`, `fmt.Print*`, `fmt.Fprint*` on `os.Stdout`/`os.Stderr`, nothing from stdlib `log`, and no `os.Exit`; package names are resolved through the imports, so aliases are caught. Logging goes through an injected `*slog.Logger` |
 | the enums folder holds only enums | package `enums` declares no package-level variables (types, constants, functions and methods are allowed) |
-| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums`, `contracts`, `clock` and `auth` import no module package, `ipnet`, `access` and `branding` only `enums`, `dispatch` only `contracts`, `dns` only `contracts` and `ipnet`, `events` only `enums`, `inspection` and `rules`, `components` only `enums`, `inspection`, `ipnet` and the internal string, glob and path helpers, `pipeline` only `components`, `enums`, `inspection` and the built-in stages' packages. `captcha` only `contracts`, `inspection`, `internal/phpstr` and `ipnet`. Entries are added as stages land |
+| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums`, `contracts`, `clock` and `auth` import no module package, `ipnet`, `access` and `branding` only `enums`, `dispatch` only `contracts`, `dns` only `contracts` and `ipnet`, `events` only `edge/edgeresult` (the sync results, not the edge providers), `enums`, `inspection` and `rules`, `components` only `enums`, `inspection`, `ipnet` and the internal string, glob and path helpers, `pipeline` only `components`, `enums`, `inspection` and the built-in stages' packages. `captcha` only `contracts`, `inspection`, `internal/phpstr` and `ipnet`; `settings`, `actions` and `middleware` as `moduleImportsAllowed` lists them, and no library package but `middleware` itself imports `middleware` (`checkMiddlewareIsTop`). Entries are added as stages land |
 | enums live only in the enums folder | outside `enums`, no package declares a type over a string or integer together with constants of that type (typed constants, `iota` runs and conversions such as `Level(1)` all count; tests are exempt) |
 | (Go only) | no package name shadows a stdlib package (`ipnet`, not `net`; `httpx`, not `http`) |
 | (Go only) | `panic` only with an `// unreachable:` justification on the line above |
@@ -167,13 +167,14 @@ types move next to those types: `RuleRepository` -> `rules`,
   naming of errors) moved from `alerts` to `internal/vault`,
   `internal/textlimit` and `internal/errname`, so `edge` imports neither
   `alerts` nor `events` (`TestArchModuleImports` holds it to that), and
-  `events.EdgeSynced` (stage 6, still `todo`) can name `edge.SyncResult`.
-  That unblocks the rest of stage 6's edge work, scheduled for when
-  `events` and `actions` are finished there: `events/edge_synced.go`
-  (`events` then needs `edge` in its `moduleImportsAllowed` entry of
-  `architecture_test.go`), and `actions/sync_edge.go` and
-  `actions/keep_off_edge.go` with their tests. Stage 6 cannot close
-  without them.
+  `events.EdgeSynced` can name `edge.SyncResult`. `events` has `edge` in
+  its `moduleImportsAllowed` entry since stage 8, which ported
+  `events/edge_synced.go`, `actions/sync_edge.go` and
+  `actions/keep_off_edge.go` with the rest of `Settings`, `Events` and
+  `Actions`.
+- `tests/Core/Fakes/FakeCaptcha.php` cannot live in `internal/fakes`:
+  `captcha`'s internal tests import `internal/fakes`, so `internal/fakes`
+  importing `captcha` would be a cycle. It is `internal/fakes/fakecaptcha`.
 
 ### Types
 
@@ -201,8 +202,10 @@ types move next to those types: `RuleRepository` -> `rules`,
 PHP runs synchronously, one request per process. The Go API is synchronous
 too: every call returns when its work is done, and the library starts no
 goroutines of its own. Work PHP defers to the end of a request
-(`DeferredAlerts`) is sent explicitly (`DeferredAlerts.Send(ctx)`), which the stage 8 middleware
-will do after the wrapped handler returns (until then the caller does). Alerts are
+(`DeferredAlerts`) is sent explicitly (`DeferredAlerts.Send(ctx)`), which the middleware
+does after the wrapped handler returns (`middleware.Options.Alerts`), flushing the response
+first when alerts are pending (PHP's `fastcgi_finish_request()`); without the middleware
+the caller does. Alerts are
 detached from the request's cancellation (`context.WithoutCancel` in
 `SendBanAlerts.Handle`, `Flush` and `DeferredAlerts.Send`, values kept): net/http
 cancels a request's context when the client hangs up, and a client that trips a
@@ -214,9 +217,26 @@ Go process serves many requests at once; tests run with `-race`.
 
 ### Middleware
 
-Stage 8 adds package `middleware`: `func(http.Handler) http.Handler`, usable
-from Gin (`gin.WrapH`), Echo (`echo.WrapMiddleware`) and Chi (`r.Use`)
-through their std adapters, with no dependency on any of them.
+Stage 8 adds package `middleware` (Go only: PHP's Core has no HTTP layer,
+its front controller lives in the docs and `PlainPhpSetupTest`):
+`middleware.New(firewall, options)` returns a `func(http.Handler)
+http.Handler`, usable as it is from `net/http`, Chi and Gorilla, from Echo
+through `echo.WrapMiddleware`, from Fiber through its `adaptor`, and from
+Gin through a few lines (`docs/frameworks.md`), with no dependency on any
+of them. It does what the PHP front controller of
+`docs/3.x/without-laravel.md` does: allowed requests reach the handler; a
+challenge shows the CAPTCHA's form (403), a posted answer
+(`shieldon_challenge`) goes to `Options.Challenges`, a small
+`middleware.ChallengeResolver` interface that `*actions.ResolveChallenge`
+satisfies, and a solved one is redirected (303) to the same URL; deny
+answers 403 and queue 503, with `Retry-After` when the verdict's visible
+context has `retry_after` (any integer type; the built-in online limit
+gives none). The pages are rendered
+by an `html/template` default or the caller's `RenderFunc`. A request that
+cannot be inspected answers 503 (fail closed) unless `FailOpen` is set;
+a challenge whose form cannot be drawn or whose answer cannot be checked
+against the rule store answers 503 whatever `FailOpen` says. Deferred
+alerts are sent after the handler returns, once the response is flushed.
 
 ## Stage plan
 
@@ -234,28 +254,28 @@ PHP files and every test under its test paths, and ends with
 | 5 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets; moved from stage 6, see the notes) | `captcha`, `internal/fakes` (`FormPoster`) |
 | 6 | `Alerts` (Slack, Discord, Telegram, throttle, deferred; moved from stage 7, see the notes), `Settings` (with `Contracts\SecretBox`; moved from stage 4, see the notes), the other `Events` (they carry rules, visitors, verdicts), `Actions` | `alerts`, `settings`, `events`, `actions` |
 | 7 | `Edge` (Cloudflare, AWS WAF, Azure WAF, Google Cloud Armor, sync), `PlainPhpEdgeTest` (moved from stage 8, see the notes) | `edge`, `internal/vault`, `internal/textlimit`, `internal/errname` (moved out of `alerts`) |
-| 8 | net/http middleware, plain-PHP end-to-end tests (`PlainPhp*Test`), `ReleaseTest`, `CoverageEdgesTest` | `middleware`, root tests |
+| 8 | the rest of stage 6 (`Settings` with `Contracts\SecretBox`, the other `Events`, `Actions`, `FakeCaptcha`, `ReversingSecretBox`), net/http middleware, plain-PHP end-to-end tests (`PlainPhp*Test`), `ReleaseTest`, `CoverageEdgesTest`, README and docs | `settings`, `events`, `actions`, `middleware`, `internal/fakes/fakecaptcha`, root tests, `docs/` |
 
 ## Checklist
 
-Status per PHP file: `todo` or `done`. Target paths are the planned Go
-files; they may be refined when the stage is ported (the change is then
-recorded here).
+Status per PHP file: `todo` or `done`. Since stage 8 every row is
+`done`; `src/Laravel` is out of scope and has no rows. Target paths are
+the Go files the stage settled on.
 
 | PHP file | Go target | Stage | Status |
 | --- | --- | --- | --- |
 | `src/Core/Access/Permissions.php` | `access/permissions.go` | 1 | done |
-| `src/Core/Actions/AllowIp.php` | `actions/allow_ip.go` | 6 | todo |
-| `src/Core/Actions/ArrangePipeline.php` | `actions/arrange_pipeline.go` | 6 | todo |
-| `src/Core/Actions/BanIp.php` | `actions/ban_ip.go` | 6 | todo |
-| `src/Core/Actions/KeepOffEdge.php` | `actions/keep_off_edge.go` | 6 | todo |
-| `src/Core/Actions/PruneExpired.php` | `actions/prune_expired.go` | 6 | todo |
-| `src/Core/Actions/ResetCounters.php` | `actions/reset_counters.go` | 6 | todo |
-| `src/Core/Actions/ResolveChallenge.php` | `actions/resolve_challenge.go` | 6 | todo |
-| `src/Core/Actions/RevokeAllow.php` | `actions/revoke_allow.go` | 6 | todo |
-| `src/Core/Actions/SyncEdge.php` | `actions/sync_edge.go` | 6 | todo |
-| `src/Core/Actions/UnbanIp.php` | `actions/unban_ip.go` | 6 | todo |
-| `src/Core/Actions/UpdateSettings.php` | `actions/update_settings.go` | 6 | todo |
+| `src/Core/Actions/AllowIp.php` | `actions/allow_ip.go` | 8 | done |
+| `src/Core/Actions/ArrangePipeline.php` | `actions/arrange_pipeline.go` | 8 | done |
+| `src/Core/Actions/BanIp.php` | `actions/ban_ip.go` | 8 | done |
+| `src/Core/Actions/KeepOffEdge.php` | `actions/keep_off_edge.go` | 8 | done |
+| `src/Core/Actions/PruneExpired.php` | `actions/prune_expired.go` | 8 | done |
+| `src/Core/Actions/ResetCounters.php` | `actions/reset_counters.go` | 8 | done |
+| `src/Core/Actions/ResolveChallenge.php` | `actions/resolve_challenge.go` | 8 | done |
+| `src/Core/Actions/RevokeAllow.php` | `actions/revoke_allow.go` | 8 | done |
+| `src/Core/Actions/SyncEdge.php` | `actions/sync_edge.go` | 8 | done |
+| `src/Core/Actions/UnbanIp.php` | `actions/unban_ip.go` | 8 | done |
+| `src/Core/Actions/UpdateSettings.php` | `actions/update_settings.go` | 8 | done |
 | `src/Core/Alerts/Alert.php` | `alerts/alert.go` (`Alert`, `Detail`) | 6 | done |
 | `src/Core/Alerts/AlertChannels.php` | `alerts/alert_channels.go` (`Channels`, `Channel`, `ChannelFactory`, `Delivery`; `NewChannels`, `BuildChannels`, `FromSettings`) | 6 | done |
 | `src/Core/Alerts/AlertComposer.php` | `alerts/alert_composer.go` (`Composer`, `ComposerConfig`, `DefaultMessages`) | 6 | done |
@@ -317,7 +337,7 @@ recorded here).
 | `src/Core/Contracts/HostnameResolver.php` | `contracts/hostname_resolver.go` | 1 | done |
 | `src/Core/Contracts/LogRepository.php` | `logs/repository.go` (`logs.Repository`) | 4 | done |
 | `src/Core/Contracts/RuleRepository.php` | `rules/repository.go` (interface RuleRepository) | 2 | done |
-| `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface SecretBox) | 6 | todo |
+| `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface `SecretBox`; with the Go-only `AESGCMBox`, see Deviations) | 8 | done |
 | `src/Core/Contracts/SettingsRepository.php` | `contracts/settings_repository.go` | 1 | done |
 | `src/Core/Contracts/WebhookPoster.php` | `alerts/webhook_poster.go` (interface `alerts.WebhookPoster`) | 6 | done |
 | `src/Core/Dispatch/EventDispatcher.php` | `dispatch/event_dispatcher.go` | 1 | done |
@@ -332,7 +352,7 @@ recorded here).
 | `src/Core/Edge/CloudflareIpList.php` | `edge/cloudflare_ip_list.go` (`CloudflareIPList`, `CloudflareConfig`, `DefaultCloudflareConfig`, `CloudflareComment`) | 7 | done |
 | `src/Core/Edge/DesiredBlocklist.php` | `edge/desired_blocklist.go` (`DesiredBlocklist`, `NewDesiredBlocklist`, `Pushes`) | 7 | done |
 | `src/Core/Edge/DesiredSet.php` | `edge/desired_set.go` | 7 | done |
-| `src/Core/Edge/EdgeEntry.php` | `edge/edge_entry.go` (ported early for the edge state stores) | 4 | done |
+| `src/Core/Edge/EdgeEntry.php` | `edge/edgeresult/entry.go` (`edgeresult.Entry`, re-exported as `edge.Entry` from `edge/edge_entry.go`; ported early for the edge state stores, moved to the leaf `edgeresult` in stage 8) | 4 | done |
 | `src/Core/Edge/EdgeJson.php` | `edge/edge_json.go` (unexported; PHP-compatible decoding and an ordered `json_encode` writer) | 7 | done |
 | `src/Core/Edge/EdgeLog.php` | `edge/edge_log.go` (`ReportFunc`, `Describe`) | 7 | done |
 | `src/Core/Edge/EdgeProviders.php` | `edge/edge_providers.go` (`FromSettings`, `Build`, `ProviderFactory`) | 7 | done |
@@ -342,7 +362,7 @@ recorded here).
 | `src/Core/Edge/EdgeSync.php` | `edge/edge_sync.go` (`edge.Sync`, `NewSync`, `Provider`) | 7 | done |
 | `src/Core/Edge/EdgeSyncFailed.php` | `edge/edge_sync_failed.go` (`*SyncFailedError`, sentinel `ErrSyncFailed`; factories `InvalidRequest`, `Unreachable`, `Refused`, `SignInRefused`, `TooMany`, `Unexpected`, `OperationFailed`, `StillPending`) | 7 | done |
 | `src/Core/Edge/EdgeSyncRecord.php` | `edge/edge_sync_record.go` (ported early for the edge state stores) | 4 | done |
-| `src/Core/Edge/EdgeSyncResult.php` | `edge/edge_sync_result.go` (ported early for the edge state stores) | 4 | done |
+| `src/Core/Edge/EdgeSyncResult.php` | `edge/edgeresult/sync_result.go` (`edgeresult.SyncResult`, re-exported as `edge.SyncResult` from `edge/edge_sync_result.go`; ported early for the edge state stores, moved to the leaf `edgeresult` in stage 8 so that `events` need not import `edge`) | 4 | done |
 | `src/Core/Edge/GoogleAddressGroups.php` | `edge/google_address_groups.go` (`GoogleAddressGroups`, `GoogleConfig`, `DefaultGoogleConfig`) | 7 | done |
 | `src/Core/Edge/GoogleServiceAccount.php` | `edge/google_service_account.go` | 7 | done |
 | `src/Core/Edge/InvalidEdgeSetting.php` | `edge/invalid_edge_setting.go` (`*InvalidSettingError`, sentinel `ErrInvalidSetting`, `NewInvalidSetting`) | 7 | done |
@@ -375,15 +395,15 @@ recorded here).
 | `src/Core/Enums/StageSource.php` | `enums/stage_source.go` | 1 | done |
 | `src/Core/Enums/TrialOutcome.php` | `enums/trial_outcome.go` | 1 | done |
 | `src/Core/Enums/TrustedEdge.php` | `enums/trusted_edge.go` | 1 | done |
-| `src/Core/Events/AllowRevoked.php` | `events/allow_revoked.go` | 6 | todo |
+| `src/Core/Events/AllowRevoked.php` | `events/allow_revoked.go` | 8 | done |
 | `src/Core/Events/BanEscalated.php` | `events/ban_escalated.go` | 3 | done |
-| `src/Core/Events/CaptchaPassed.php` | `events/captcha_passed.go` | 6 | todo |
+| `src/Core/Events/CaptchaPassed.php` | `events/captcha_passed.go` | 8 | done |
 | `src/Core/Events/CountersReset.php` | `events/counters_reset.go` | 1 | done |
-| `src/Core/Events/EdgeSynced.php` | `events/edge_synced.go` | 6 | todo |
+| `src/Core/Events/EdgeSynced.php` | `events/edge_synced.go` | 8 | done |
 | `src/Core/Events/ExpiredPruned.php` | `events/expired_pruned.go` | 1 | done |
-| `src/Core/Events/IpAllowed.php` | `events/ip_allowed.go` | 6 | todo |
+| `src/Core/Events/IpAllowed.php` | `events/ip_allowed.go` | 8 | done |
 | `src/Core/Events/IpBanned.php` | `events/ip_banned.go` (`IPBanned`) | 3 | done |
-| `src/Core/Events/IpUnbanned.php` | `events/ip_unbanned.go` | 6 | todo |
+| `src/Core/Events/IpUnbanned.php` | `events/ip_unbanned.go` | 8 | done |
 | `src/Core/Events/SettingsUpdated.php` | `events/settings_updated.go` | 1 | done |
 | `src/Core/Events/VisitorBlocked.php` | `events/visitor_blocked.go` | 3 | done |
 | `src/Core/Firewall.php` | `firewall.go` (`VERSION` is `shieldon.Version`, see Deviations) | 3 | done |
@@ -452,11 +472,11 @@ recorded here).
 | `src/Core/Rules/RequestedBans.php` | `rules/requested_bans.go` | 2 | done |
 | `src/Core/Rules/Rule.php` | `rules/rule.go` | 2 | done |
 | `src/Core/Rules/TemporaryBans.php` | `rules/temporary_bans.go` | 2 | done |
-| `src/Core/Settings/InvalidSetting.php` | `settings/invalid_setting.go` | 6 | todo |
-| `src/Core/Settings/Setting.php` | `settings/setting.go` | 6 | todo |
-| `src/Core/Settings/Settings.php` | `settings/settings.go` | 6 | todo |
-| `src/Core/Settings/SettingsSchema.php` | `settings/settings_schema.go` | 6 | todo |
-| `src/Core/Settings/UnreadableSecret.php` | `settings/unreadable_secret.go` | 6 | todo |
+| `src/Core/Settings/InvalidSetting.php` | `settings/invalid_setting.go` | 8 | done |
+| `src/Core/Settings/Setting.php` | `settings/setting.go` | 8 | done |
+| `src/Core/Settings/Settings.php` | `settings/settings.go` | 8 | done |
+| `src/Core/Settings/SettingsSchema.php` | `settings/settings_schema.go` | 8 | done |
+| `src/Core/Settings/UnreadableSecret.php` | `settings/unreadable_secret.go` | 8 | done |
 | `src/Core/Storage/EdgeStateValues.php` | `internal/edgestate/edgestate.go` (shared by `storage` and `storage/sqlstore`) | 4 | done |
 | `src/Core/Storage/InMemoryCounterStore.php` | `storage/in_memory_counter_store.go` | 4 | done |
 | `src/Core/Storage/InMemoryEdgeStateRepository.php` | `storage/in_memory_edge_state_repository.go` | 4 | done |
@@ -482,15 +502,15 @@ recorded here).
 | `tests/Contracts/RuleRepositoryContract.php` (18 cases) | `internal/storetest/rule_repository.go` (`storetest.RuleRepository`) | 4 | done |
 | `tests/Contracts/SettingsRepositoryContract.php` (10 cases) | `internal/storetest/settings_repository.go` (`storetest.SettingsRepository`) | 4 | done |
 | `tests/Core/Access/PermissionsTest.php` | `access/permissions_test.go` | 1 | done |
-| `tests/Core/Actions/AllowIpTest.php` | `actions/allow_ip_test.go` | 6 | todo |
-| `tests/Core/Actions/ArrangePipelineTest.php` | `actions/arrange_pipeline_test.go` | 6 | todo |
-| `tests/Core/Actions/BanIpTest.php` | `actions/ban_ip_test.go` | 6 | todo |
-| `tests/Core/Actions/KeepOffEdgeTest.php` | `actions/keep_off_edge_test.go` | 6 | todo |
-| `tests/Core/Actions/PruneExpiredTest.php` | `actions/prune_expired_test.go` | 6 | todo |
-| `tests/Core/Actions/ResetCountersTest.php` | `actions/reset_counters_test.go` | 6 | todo |
-| `tests/Core/Actions/ResolveChallengeTest.php` | `actions/resolve_challenge_test.go` | 6 | todo |
-| `tests/Core/Actions/SyncEdgeTest.php` | `actions/sync_edge_test.go` | 6 | todo |
-| `tests/Core/Actions/UpdateSettingsTest.php` | `actions/update_settings_test.go` | 6 | todo |
+| `tests/Core/Actions/AllowIpTest.php` | `actions/allow_ip_test.go` (with `RevokeAllow`'s cases) | 8 | done |
+| `tests/Core/Actions/ArrangePipelineTest.php` | `actions/arrange_pipeline_test.go` | 8 | done |
+| `tests/Core/Actions/BanIpTest.php` | `actions/ban_ip_test.go` (with `UnbanIp`'s cases) | 8 | done |
+| `tests/Core/Actions/KeepOffEdgeTest.php` | `actions/edge_test.go` | 8 | done |
+| `tests/Core/Actions/PruneExpiredTest.php` | `actions/prune_and_reset_test.go` | 8 | done |
+| `tests/Core/Actions/ResetCountersTest.php` | `actions/prune_and_reset_test.go` | 8 | done |
+| `tests/Core/Actions/ResolveChallengeTest.php` | `actions/prune_and_reset_test.go` | 8 | done |
+| `tests/Core/Actions/SyncEdgeTest.php` | `actions/edge_test.go` | 8 | done |
+| `tests/Core/Actions/UpdateSettingsTest.php` | `actions/update_settings_test.go` | 8 | done |
 | `tests/Core/Alerts/AlertComposerTest.php` | `alerts/alert_composer_test.go` | 6 | done |
 | `tests/Core/Alerts/AlertTest.php` | `alerts/alert_test.go` | 6 | done |
 | `tests/Core/Alerts/AlertThrottleTest.php` | `alerts/alert_throttle_test.go` | 6 | done |
@@ -508,7 +528,7 @@ recorded here).
 | `tests/Core/Captcha/SliderCaptchaTest.php` | `captcha/slider_captcha_test.go`, `captcha/slider_background_test.go`, `captcha/slider_background_unix_test.go` (fixture copied to `captcha/testdata/`) | 5 | done |
 | `tests/Core/Clock/FrozenClockTest.php` | `clock/frozen_clock_test.go` | 1 | done |
 | `tests/Core/Components/ComponentTest.php` | `components/component_test.go` (the `Glob` cases there too) | 3 | done |
-| `tests/Core/CoverageEdgesTest.php` | `(spread over the packages it covers; see notes)` | 8 | partial: "StageCost::rank" in `enums/enums_test.go` (stage 1), "Glob::matches returns false when a middle segment is missing" in `components/component_test.go` (stage 3), "SliderCaptcha background disk cache reads valid entries, ignores corrupt entries and tolerates unwritable cache paths" in `captcha/slider_background_test.go` (stage 5); the `TrapSet` case waits |
+| `tests/Core/CoverageEdgesTest.php` | (spread over the packages it covers; see notes) | 8 | done: "StageCost::rank" in `enums/enums_test.go` (stage 1), "Glob::matches returns false when a middle segment is missing" in `components/component_test.go` (stage 3), "SliderCaptcha background disk cache reads valid entries, ignores corrupt entries and tolerates unwritable cache paths" in `captcha/slider_background_test.go` (stage 5), the `TrapSet` case in `honeypot/trap_set_test.go` (`TestTrapSetFromJSONRejectsSyntacticallyISOLikeButImpossibleCalendarDates`, stage 8) |
 | `tests/Core/Dispatch/EventDispatcherTest.php` | `dispatch/event_dispatcher_test.go` | 1 | done |
 | `tests/Core/Dns/CachedResolverTest.php` | `dns/cached_resolver_test.go` | 1 | done |
 | `tests/Core/Dns/SystemResolverTest.php` | `dns/system_resolver_test.go` | 1 | done |
@@ -525,7 +545,7 @@ recorded here).
 | `tests/Core/Fakes/ArrayCache.php` | `internal/fakes/array_cache.go` | 1 | done |
 | `tests/Core/Fakes/FakeAwsWaf.php` | `edge/fakes_test.go` (`fakeAWSWAF`; used by the edge tests only) | 7 | done |
 | `tests/Core/Fakes/FakeAzure.php` | `edge/fakes_test.go` (`fakeAzure`; used by the edge tests only) | 7 | done |
-| `tests/Core/Fakes/FakeCaptcha.php` | `internal/fakes/fake_captcha.go` (with `ResolveChallenge`, which is what it serves; `internal/fakes` may then import `captcha` and `inspection`) | 6 | todo |
+| `tests/Core/Fakes/FakeCaptcha.php` | `internal/fakes/fakecaptcha/fakecaptcha.go` (`fakecaptcha.Captcha`; a package of its own, since `captcha`'s internal tests import `internal/fakes`, which therefore cannot import `captcha`) | 8 | done |
 | `tests/Core/Fakes/FakeCloudflare.php` | `internal/fakes/fake_cloudflare.go` (`fakes.Cloudflare`, also a `contracts.HTTPClient` for `plain_go_edge_test.go`; `internal/fakes` may import `edge`) | 7 | done |
 | `tests/Core/Fakes/FakeEdge.php` | `edge/fakes_test.go` (`fakeEdge`; used by the edge tests only) | 7 | done |
 | `tests/Core/Fakes/FakeFormPoster.php` | `internal/fakes/fake_form_poster.go` (`fakes.FormPoster`) | 5 | done |
@@ -537,7 +557,7 @@ recorded here).
 | `tests/Core/Fakes/ReadCountingRules.php` | `edge/fakes_test.go` (`readCountingRules`; used only by the desired blocklist tests) | 7 | done |
 | `tests/Core/Fakes/RecordingDispatcher.php` | `internal/fakes/recording_dispatcher.go` | 1 | done |
 | `tests/Core/Fakes/RecordingSender.php` | `internal/fakes/recording_sender.go` (`fakes.RecordingSender`; `internal/fakes` may import `alerts`) | 6 | done |
-| `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 6 | todo |
+| `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` (`fakes.ReversingSecretBox`) | 8 | done |
 | `tests/Core/Fakes/ScriptedEdgeHttp.php` | `edge/fakes_test.go` (`scriptedHTTP`; used by the edge tests only) | 7 | done |
 | `tests/Core/Fakes/TestDatabases.php` | `storage/sqlstore/helpers_test.go` (`newDatabase`, `onDB`) over `sqlitecli_test.go` (a test-only driver for the `sqlite3` shell); MySQL through `fakes_test.go` | 4 | done |
 | `tests/Core/Filters/CookieFilterTest.php` | `inspection/filters/cookie_filter_test.go` | 2 | done |
@@ -560,15 +580,15 @@ recorded here).
 | `tests/Core/Pipeline/OrderJudgeTest.php` | `pipeline/order_judge_test.go` | 3 | done |
 | `tests/Core/Pipeline/PipelineLayoutTest.php` | `pipeline/pipeline_layout_test.go` | 3 | done |
 | `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | done |
-| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 6) |
-| `tests/Core/PlainPhpAlertsTest.php` | `plain_go_alerts_test.go` (in-memory stores instead of SQLite, `BanIp` inlined until the actions are ported; see Deviations) | 6 | done |
+| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go`, the settings-prefix check in `settings/settings_test.go` (`TestEveryBuiltInStageSettingsPrefixNamesSettings`) | 2 | done |
+| `tests/Core/PlainPhpAlertsTest.php` | `plain_go_alerts_test.go` (in-memory stores instead of SQLite; see Deviations) | 6 | done |
 | `tests/Core/PlainPhpEdgeTest.php` | `plain_go_edge_test.go` (in-memory rule store instead of SQLite, the example written in Go; see Deviations) | 7 | done |
-| `tests/Core/PlainPhpSetupTest.php` | `plain_go_setup_test.go` | 8 | todo |
+| `tests/Core/PlainPhpSetupTest.php` | `plain_go_setup_test.go` (in-memory stores instead of SQLite, visitors built from `*http.Request`s; the same flow through the `net/http` middleware in `middleware/middleware_test.go`; see Deviations) | 8 | done |
 | `tests/Core/Probes/ProbeCatalogueTest.php` | `probes/probe_catalogue_test.go` | 2 | done |
 | `tests/Core/Probes/ProbePatternTest.php` | `probes/probe_pattern_test.go` | 2 | done |
 | `tests/Core/Probes/StaticAppRoutesTest.php` | `probes/probe_catalogue_test.go`; the probes-stage case in `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Queries/DashboardTest.php` | `queries/dashboard_test.go` | 4 | done |
-| `tests/Core/ReleaseTest.php` | `release_test.go` | 8 | todo |
+| `tests/Core/ReleaseTest.php` | `release_test.go` ("names the release the changelog lists last" against `shieldon.Version`; "suggests packages for classes that exist" becomes "every package the README and the docs import exists", since a Go module has no `suggest`) | 8 | done |
 | `tests/Core/Rules/HeaderRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
 | `tests/Core/Rules/HoneypotRuleTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Rules/IpRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
@@ -581,7 +601,7 @@ recorded here).
 | `tests/Core/Rules/TripwireTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Rules/TrustedBotRuleTest.php` | `inspection/checks/trusted_bot_rule_test.go` | 2 | done |
 | `tests/Core/Rules/UserAgentRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
-| `tests/Core/Settings/SettingsTest.php` | `settings/settings_test.go` | 6 | todo |
+| `tests/Core/Settings/SettingsTest.php` | `settings/settings_test.go` (Go additions in `settings/go_only_test.go`) | 8 | done |
 | `tests/Core/Storage/DatabaseTest.php` | `storage/sqlstore/database_test.go`; the two `Dialect` cases in `enums/enums_test.go` | 4 | done: "requires a connection that throws on errors" has no counterpart (database/sql always returns errors) |
 | `tests/Core/Storage/EdgeStateValuesTest.php` | `internal/edgestate/edgestate_test.go`; "builds a record from a result, to the second" in `edge/edge_test.go` | 4 | done |
 | `tests/Core/Storage/InMemoryCounterStoreTest.php` | `storage/in_memory_counter_store_internal_test.go`, the contract in `storage/contracts_test.go` | 4 | done |
@@ -610,8 +630,8 @@ Notes on the checklist:
   dialect" and "builds an upsert per dialect" (`DatabaseTest`, stage 4),
   "names the edges, Google also as gcp" and "refuses an unknown edge"
   (`EdgeRangesTest`, stage 2), "StageCost::rank orders costs from cheapest
-  to dearest" (`CoverageEdgesTest`, stage 8). Those files' rows stay `todo`
-  until the rest of their cases are ported.
+  to dearest" (`CoverageEdgesTest`, stage 8). Those files' rows were
+  marked done once the rest of their cases were ported.
 - `tests/Core/CoverageEdgesTest.php` covers corner cases of many classes; its
   cases are ported into the test file of each class they exercise, and the
   row is marked done once all of them are.
@@ -636,11 +656,10 @@ Notes on the checklist:
 - `Alerts` moved from stage 7 to stage 6, ported first within it: the
   porting workflow runs the alerts sixth, and of the stage 6 classes they
   need only the ban events (`IpBanned`, `BanEscalated`), which came in stage
-  3. `PlainPhpAlertsTest` (planned for stage 8) came with them; it stands in
-  for the `BanIp` action, not ported yet, with the two calls the action
-  makes (store the deny, dispatch `IPBanned{Manual: true}`), and is to call
-  `actions.BanIp` once that lands. `Settings`, the other `Events` and the
-  `Actions` stay `todo` in stage 6.
+  3. `PlainPhpAlertsTest` (planned for stage 8) came with them; it stood in
+  for the `BanIp` action until stage 8, and calls `actions.BanIP` since.
+  `Settings`, the other `Events` and the `Actions` were finished in stage
+  8.
 - The edge values the edge state stores name (`EdgeEntry`, `EdgeSyncResult`,
   `EdgeSyncRecord`, `Contracts\EdgeStateRepository`) were ported in stage 4,
   ahead of the rest of `Edge` (stage 7).
@@ -659,7 +678,7 @@ Intentional differences, kept up to date as stages land.
 | Area | PHP | Go | Why |
 | --- | --- | --- | --- |
 | Package metadata | `composer.json` (name, license, authors, homepage) | `go.mod` module path, `LICENSE`, `README.md` (name shieldon, MIT, Terry Lin, homepage <https://github.com/terrylinooo/shieldon>) | Go modules have no manifest for metadata |
-| Version | `Firewall::VERSION = '3.0.0'`, checked against the last released `CHANGELOG.md` heading by `tests/Core/ReleaseTest.php` | `shieldon.Version` (`0.0.0-dev` until the first release) is the port's own semver, not the PHP version; `release_test.go` (stage 8) checks it against this repository's `CHANGELOG.md` | the port releases on its own schedule |
+| Version | `Firewall::VERSION = '3.0.0'`, checked against the last released `CHANGELOG.md` heading by `tests/Core/ReleaseTest.php` | `shieldon.Version` (`0.1.0`, the first release, not tagged yet) is the port's own semver, not the PHP version; `release_test.go` checks it against this repository's `CHANGELOG.md` | the port releases on its own schedule |
 | User-Agent | `Psr18FormPoster`, `Psr18WebhookPoster` and `Psr18EdgeHttp` set no User-Agent; the PSR-18 client's default is sent | `shieldon.UserAgent()` (`shieldon.go/<version>`) is the placeholder that gives the stage 0 coverage gate a statement to measure. Decided in stage 5 for `captcha.HTTPFormPoster`: it sets no User-Agent either, so the `contracts.HTTPClient`'s default is sent (`Go-http-client/1.1` for an `*http.Client`), as in PHP; `alerts.HTTPWebhookPoster` follows it in stage 6 (no User-Agent), `Psr18EdgeHttp` in stage 7 | both are "the client's default"; a named agent would be a visible difference the provider's logs show, with nothing gained for the visitor |
 | Package names | `Shieldon\Core\Net`, `Http`, `Inspection\Rules` | `ipnet`, `httpx`, `inspection/checks` | avoid shadowing stdlib `net`, `net/http`, and a second `rules` package |
 | Contracts location | all interfaces in `Shieldon\Core\Contracts` | interfaces that name module types live with those types | Go forbids import cycles |
@@ -760,12 +779,12 @@ Intentional differences, kept up to date as stages land.
 | `AlertComposer` | named constructor arguments; `DateTimeZone\|string $timezone`; `array\|Closure $messages`; `MESSAGES` constant | `NewComposer(ComposerConfig{Site, URL, TimeZone, Location, Messages, MessagesFunc, Plural})`; `TimeZone` is an IANA name loaded with `time.LoadLocation` (`""` means UTC, where PHP refuses `''`; Go's `"Local"` is refused; PHP's abbreviations and offsets such as `"CST"` or `"+08:00"` are refused), `Location` stands for a `DateTimeZone`; `MessagesFunc` is the closure; the composer copies `Messages`; `DefaultMessages()` returns a copy of the English messages | Go has no named arguments or union types; a Go map constant cannot exist, and a copy keeps the defaults from being changed |
 | `AlertThrottle` | named arguments `window`, `lookback`, `scope`; public readonly properties; exceptions from the store propagate; `Suppressed` times keep the clock's zone | `NewThrottle(counters, clock, ThrottleConfig)` with `DefaultThrottleConfig()`, so a zero window is still refused as in PHP; `Window()`, `Lookback()`, `Scope()`; `Hit` and `Due` take a ctx and return the store's error; `Suppressed` is built by `NewSuppressed` with getters, and its times are UTC | the config-struct convention of the filters; the composer writes every time in its own zone anyway |
 | `SendBanAlerts` | `throttled()` / `unthrottled()` with named arguments; `$kinds` as `AlertKind` cases or their string values, anything else refused (PHP's "a number" case); `__invoke(object)`; `listeners()` keyed by class; `flush()` | `alerts.Throttled(channels, throttle, BanAlertsConfig)` and `alerts.Unthrottled(channels, BanAlertsConfig)` return `(*SendBanAlerts, error)`; `Kinds []enums.AlertKind` (a typed string, so values convert and a number cannot be passed; nil means the default, an empty non-nil slice means none); a nil `Writer` is the English `Composer`; `Handle(ctx, event)`, `Listeners() []dispatch.Listener`, `Flush(ctx)` | Go has no named arguments; the dispatcher takes typed listeners |
-| `DeferredAlerts` | `__invoke(object)` keeps an event; `send()`; per-request PHP object | one per process (its `Listeners()` are registered once); `Begin(ctx)` puts a bucket for one request on its context, `Hold(ctx, event)` keeps the event in ctx's bucket, `Send(ctx)` sends that bucket only, so a request never waits for, or cancels, another's alerts. An event held with a ctx without a bucket goes to a process-wide bucket that `Send` with such a ctx sends. Safe for concurrent use | Go has no `__invoke`; the listeners are process-wide, so the per-request state rides on the context |
+| `DeferredAlerts` | `__invoke(object)` keeps an event; `send()`; per-request PHP object | one per process (its `Listeners()` are registered once); `Begin(ctx)` puts a bucket for one request on its context, `Hold(ctx, event)` keeps the event in ctx's bucket, `Send(ctx)` sends that bucket only, so a request never waits for, or cancels, another's alerts. An event held with a ctx without a bucket goes to a process-wide bucket that `Send` with such a ctx sends. The Go-only `Pending(ctx)` counts ctx's held events, so the middleware flushes the response only when there is something to send (PHP's docs call `fastcgi_finish_request()` before `send()`; a flush on every request would drop `Content-Length`). Safe for concurrent use | Go has no `__invoke`; the listeners are process-wide, so the per-request state rides on the context |
 | Cancelled request context | the script keeps running after the client aborts; the alert is sent | `SendBanAlerts.Handle`, `Flush` and `DeferredAlerts.Send` use `context.WithoutCancel(ctx)` (values kept), so a client that hangs up does not silence its ban's alerts; the HTTP client's timeout bounds the wait | parity: net/http cancels `r.Context()` when the client goes away |
 | Panics in the alerts | `SendBanAlerts`, `AlertChannels` and `AlertLog` catch `Throwable` (including `Error`/`TypeError`) around every sender, the writer, the throttle and the report closure | Go recovers no panics from a user's `Sender`, `Writer` or `ReportFunc`; instead the nil values PHP's types rule out are refused at construction: `NewChannels` refuses a nil `Sender`, `BuildChannels` reports a factory with a nil `New` or one returning `(nil, nil)` (`The alert channel "x" has no sender.`, empty `Key`), `NewThrottle` refuses a nil store (key `counters`) and takes a nil clock as `clock.System`, `Throttled` refuses a nil throttle (key `throttle`) | a panic is a programming error in Go; recovering it would hide the bug |
 | Alert log destination | `error_log()` | `BanAlertsConfig.Logger`, and the `logger` argument of `BuildChannels` / `FromSettings` (`*slog.Logger`, nil means `slog.Default()`); the message is PHP's sentence, with `source` (and, without a `ReportFunc`, the safe `error` description) as attributes | an injected logger, per the architecture rule |
 | `Secret` | `__debugInfo()` shows `[redacted]`; `serialize()` throws a `LogicException`; `var_export()` and `(array)` cannot be refused | `alerts.Secret` keeps the value behind a pointer: `fmt` (`%v`, `%+v`, `%#v`, `%s`, `%q`, `%x`) and `log/slog` show `[redacted]`, and printing a sender (whose `Secret` sits in an unexported field `fmt` cannot ask) shows an address; `encoding/json`, `encoding.TextMarshaler` and `encoding/gob` are refused with `alerts.ErrNotSerialized` (PHP's message); a sender has no exported fields, so `json.Marshal` gives `{}` and `gob` refuses it | Go's equivalents of PHP's dump and serialize hooks; reflection could still read it, as PHP's `(array)` cast can |
-| `PlainPhpAlertsTest` | SQLite through PDO (`PdoCounterStore`, `PdoRuleRepository`); `new BanIp(...)('198.51.100.7')`; `VisitorFactory::fromServerParams` | `plain_go_alerts_test.go` runs on the in-memory stores, inlines `BanIp` (store the deny, dispatch `IPBanned{Manual: true}`) until `actions` is ported, and builds visitors with `httpx.VisitorFactory.FromRequest` | the module's SQLite driver is test-only in `storage/sqlstore`; the actions are not ported yet |
+| `PlainPhpAlertsTest` | SQLite through PDO (`PdoCounterStore`, `PdoRuleRepository`); `new BanIp(...)('198.51.100.7')`; `VisitorFactory::fromServerParams` | `plain_go_alerts_test.go` runs on the in-memory stores, bans with `actions.NewBanIP(...).Ban` and builds visitors with `httpx.VisitorFactory.FromRequest` | the module's SQLite driver is test-only in `storage/sqlstore` |
 | `SendBanAlertsTest` events | "sends an alert for the kinds it is told to" also sends an `IpUnbanned` | sends an `events.CountersReset` instead | `IpUnbanned` comes with the other events in stage 6; any non-ban event checks the same thing |
 | Edge interfaces | `Contracts\EdgeBlocklist`, `Contracts\EdgeHttp`, `Psr18EdgeHttp` over PSR-18 and PSR-17; `normalize()` returns `?EdgeEntry`; `read()` / `apply()` / `send()` throw `EdgeSyncFailed` | `edge.Blocklist` (`Normalize(Entry) (Entry, bool)`, `Read(ctx)`, `Apply(ctx, ...)`), `edge.HTTP` (`Send(ctx, provider, method, url, headers, body)`), `edge.ClientHTTP` over `contracts.HTTPClient` (`NewClientHTTP(nil)` builds an `*http.Client` with a 10 s timeout that follows no redirect); errors are returned. A URL or header Go refuses is "the request could not be built"; a body is read until an empty read or EOF, at most `MaxBody` bytes | `Contracts` keeps only dependency-free interfaces; Go names drop the package's prefix |
 | Edge driver settings | named constructor arguments with defaults; `null` for an optional set, group, session token or project | `CloudflareConfig`, `AWSWAFConfig`, `AzureWAFConfig`, `GoogleConfig`, each with a `Default*Config()` holding PHP's defaults; `""` stands for `null`; `AzureWAFConfig.ValuesPerRule` 0 means the type's default (`FromSettings` still refuses a given 0, as PHP); a nil `Pause` sleeps and a nil `Clock` is the system clock | no named arguments in Go |
@@ -780,3 +799,15 @@ Intentional differences, kept up to date as stages land.
 | Edge dependencies | the types rule out a null `EdgeHttp`, `GoogleServiceAccount`, `AzureClientCredentials` or `DesiredBlocklist` | refused at construction, as the alerts do: `NewSync` with a nil `*DesiredBlocklist` (empty key), `NewGoogleAddressGroups` with a nil account (key `google_credentials`), `NewAzureWAFPolicy` with nil credentials (empty key); a nil `HTTP` in any driver means `NewClientHTTP(nil)` | a nil would panic later inside `Run`, which never fails |
 | Azure resource group | `/^[-\w.()]{0,89}[-\w()]\z/u` | `\w` as PCRE2 10.44's UCP `\w` (PHP 8.4): `[\p{L}\p{N}\p{Mn}\p{Pc}]` | RE2's `\w` is ASCII |
 | `PlainPhpEdgeTest` | runs the edge example of `docs/3.x/without-laravel.md` with `eval()`, over SQLite through PDO and a PSR-18 client answering as Cloudflare | `plain_go_edge_test.go` writes the example in Go (`runEdgeExample`) over the in-memory rule store and `edge.NewClientHTTP(fakes.Cloudflare)`; settings from the environment through `t.Setenv` | Go has no `eval`; the SQLite driver is test-only (as `plain_go_alerts_test.go`) |
+| Action signatures | invokable classes; an optional `?int $seconds` (`BanIp`, `AllowIp`); `UnbanIp`/`RevokeAllow` return `?Rule`; `PruneExpired(?int $logDays)` | a method per action, with the context first and an error last: `BanIP.Ban(ctx, ip)` and `BanFor(ctx, ip, seconds)`, `AllowIP.Allow`/`AllowFor`; `UnbanIP.Unban` and `RevokeAllow.Revoke` return `(rules.Rule, bool, error)` (false for no rule); `PruneExpired.Prune(ctx, *int)` | Go has no optional arguments or nullable values; I/O takes a context and returns errors |
+| `UpdateSettings` key order | keys are checked, sealed and stored in the order of the `$values` array; `SettingsUpdated::$stored` and the `$check` list follow it | the keys are sorted first, so `events.SettingsUpdated.Stored` and the changed list passed to `Check` are in sorted order (`ArrangePipeline`'s event lists `pipeline.disabled`, `pipeline.enabled`, `pipeline.order`) | Go maps have no insertion order; sorting makes the order stable |
+| `SecretBox` | `seal(string): string`, `open(string): string`, throwing `UnreadableSecret` | `Seal(ctx, secret) (string, error)` and `Open(ctx, sealed) (string, error)`; the Go-only `settings.AESGCMBox` (AES-256-GCM, a 32-byte key, a `crypto/rand` nonce, `aesgcm1:` + base64url) is a ready box, where PHP leaves the box to Laravel's encrypter; a value sealed by one side cannot be opened by the other unless both use the same box, so a PHP and a Go service sharing a settings table share the plain settings, not the credentials | a box may call a KMS; a plain-Go site needs one without Laravel |
+| Settings values | `Settings::get(string $key, mixed $default)`; PHP arrays for lists and sections | `Get(key) (any, bool)`; typed getters `Bool`, `Int`, `NullableInt`, `Strings` returning errors; static configuration as nested `map[string]any`, never mutated (copied on write) | Go has no `mixed` default; a wrong type is an error, not a cast |
+| Setting normalization | PHP's `int` and `bool` filters on PHP values | every Go integer kind is an int (floats refused, strings must be `-?[0-9]{1,18}`); a bool follows `FILTER_VALIDATE_BOOL` (trimmed, ASCII case); a list is a `[]any` or any slice, never a map (a JSON object is not a list) | Go values come typed, from code or `encoding/json` |
+| `SyncEdge` | `$unbuilt` keyed by provider name; results keyed by name, the first kept; a store failure throws | `UnbuiltProvider` values in a slice, reported first, a later result with the same name dropped; `Sync` returns the results together with the store's or a listener's error | Go has no ordered maps; the results of the providers that ran are not lost to a store error |
+| `ResolveChallenge` | `CaptchaInterface::verify()` returns a bool | `captcha.Captcha.Verify` returns `(bool, error)`; an error counts as `Failed` and is logged at debug level through the `*slog.Logger` given to `NewResolveChallenge` (nil: none) | a CAPTCHA provider that cannot be reached fails the answer, as in PHP, without the error being lost |
+| `EdgeSynced` | `array<string, EdgeSyncResult>` keyed by provider | `Results []edge.SyncResult` in run order, with `Succeeded()` | Go has no ordered maps |
+| `FakeCaptcha` | `tests/Core/Fakes/FakeCaptcha.php` | `internal/fakes/fakecaptcha` (its own package) | `captcha`'s tests import `internal/fakes`; one package for both would be a cycle |
+| Middleware | none in Core: the plain PHP front controller of `docs/3.x/without-laravel.md` (Laravel has its own middleware) | package `middleware` (Go only): the same flow as `func(http.Handler) http.Handler`; a request that cannot be inspected answers 503 (PHP lets the error stop the request) or, with `FailOpen`, reaches the handler; a solved challenge redirects to the request's own path and query, and to `/` when that would leave the site (`//host`); `Retry-After` is read from any integer type in the verdict's context and capped at `math.MaxInt32` seconds so it fits an `int` on 32-bit platforms; `Options.Challenges` is the `middleware.ChallengeResolver` interface, which `*actions.ResolveChallenge` satisfies | net/http is Go's common ground for every router |
+| `PlainPhpSetupTest` | the front controller over SQLite through PDO, with `$_SERVER`/`$_POST` | `plain_go_setup_test.go` runs the same three cases on the in-memory stores, building visitors from `*http.Request`s with `httpx.VisitorFactory.FromRequest`, with `fakecaptcha.Captcha`; the middleware's end-to-end tests run the flow again over `httptest.Server` | the module's SQLite driver is test-only in `storage/sqlstore` |
+| `ReleaseTest` "suggests packages" | `composer.json` `suggest` names packages for classes that exist | `release_test.go` checks that every package of this module imported in `README.md` and `docs/*.md` exists (and is not internal); `docs_examples_test.go` and `middleware/example_test.go` compile the docs' examples | a Go module has no `suggest` |
