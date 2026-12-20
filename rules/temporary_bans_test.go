@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/terrylinooo/shieldon.go"
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/enums"
 	"github.com/terrylinooo/shieldon.go/inspection"
@@ -138,8 +139,7 @@ func TestTemporaryBansRejectsABanShorterThanASecond(t *testing.T) {
 }
 
 // PHP TemporaryBansTest: "keeps a visitor who tripped a filter challenged,
-// then bans them for good when they hammer on". The Firewall comes with
-// stage 5; firewall below does what it does with TemporaryBans.
+// then bans them for good when they hammer on", through the Firewall.
 func TestTemporaryBansKeepsAVisitorChallengedThenBansThemForGoodWhenTheyHammerOn(t *testing.T) {
 	f := newTemporaryFixture(t)
 	ctx := context.Background()
@@ -150,12 +150,13 @@ func TestTemporaryBansKeepsAVisitorChallengedThenBansThemForGoodWhenTheyHammerOn
 		t.Fatal(err)
 	}
 	pipeline := inspection.NewInspectionPipeline(checks.NewRuleListRule(f.rules, f.clock, &escalation), frequency)
+	wall := shieldon.NewFirewall(pipeline, shieldon.WithTemporaryBans(f.bans), shieldon.WithClock(f.clock))
 	firewall := func() *inspection.Verdict {
-		verdict, err := pipeline.Inspect(ctx, f.visitor)
+		verdict, err := wall.Inspect(ctx, f.visitor)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return banAndAnnounce(t, f.bans, f.visitor, verdict)
+		return verdict
 	}
 	for range 2 {
 		if firewall().Action() != enums.ActionAllow {

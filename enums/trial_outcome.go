@@ -1,7 +1,7 @@
 package enums
 
 // TrialOutcome is what happened to one stage in a dry run of the pipeline
-// (pipeline.PipelineTrial).
+// (pipeline.Trial).
 type TrialOutcome string
 
 const (

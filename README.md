@@ -12,9 +12,11 @@ rules, CAPTCHA challenges, alerts and edge firewall sync.
 > rDNS, trusted bot, probe, honeypot and rule list rules),
 > `inspection/filters` (frequency, cookie, referer and session filters),
 > `rules` (stored rules and bans), `probes`, `honeypot`, and the in-memory
-> stores of `storage`. The firewall itself and the middleware come in later
-> stages. See [PORTING.md](PORTING.md) for the plan and the status of every
-> PHP file.
+> stores of `storage`. Stage 3 adds the panel's components (`components`),
+> the pipeline layout, order judge and dry run (`pipeline`) and the
+> `Firewall` itself. Storage, settings, actions, CAPTCHA, alerts, edge sync
+> and the middleware come in later stages. See [PORTING.md](PORTING.md) for
+> the plan and the status of every PHP file.
 
 - Module: `github.com/terrylinooo/shieldon.go`
 - Go: 1.24 or newer

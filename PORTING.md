@@ -44,7 +44,7 @@ where it must find exactly the planted violations. It enforces:
 | contracts are interfaces | package `contracts` declares only interface types (no structs, funcs, vars or consts) and imports no module package |
 | no debugging leftovers (`dd`, `dump`, `var_dump`, `print_r`, `ray`) | library code (not tests, not `scripts/`) calls no `print`/`println`, `fmt.Print*`, `fmt.Fprint*` on `os.Stdout`/`os.Stderr`, nothing from stdlib `log`, and no `os.Exit`; package names are resolved through the imports, so aliases are caught. Logging goes through an injected `*slog.Logger` |
 | the enums folder holds only enums | package `enums` declares no package-level variables (types, constants, functions and methods are allowed) |
-| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums`, `contracts`, `clock` and `auth` import no module package, `ipnet`, `access` and `branding` only `enums`, `dispatch` only `contracts`, `dns` only `contracts` and `ipnet`. Entries are added as stages land |
+| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums`, `contracts`, `clock` and `auth` import no module package, `ipnet`, `access` and `branding` only `enums`, `dispatch` only `contracts`, `dns` only `contracts` and `ipnet`, `events` only `enums`, `inspection` and `rules`, `components` only `enums`, `inspection`, `ipnet` and the internal string, glob and path helpers, `pipeline` only `components`, `enums`, `inspection` and the built-in stages' packages. Entries are added as stages land |
 | enums live only in the enums folder | outside `enums`, no package declares a type over a string or integer together with constants of that type (typed constants, `iota` runs and conversions such as `Level(1)` all count; tests are exempt) |
 | (Go only) | no package name shadows a stdlib package (`ipnet`, not `net`; `httpx`, not `http`) |
 | (Go only) | `panic` only with an `// unreachable:` justification on the line above |
@@ -76,6 +76,14 @@ by unexported fields.
   `Core/Rules` -> `rules`), `Storage/Pdo` -> `storage/sqlstore`,
   `Storage/SimpleCache` -> `storage/cachestore`; the rest keep their PHP name
   in lower case.
+- A PHP class name that repeats its package's name drops the repetition
+  (`Pipeline\PipelineLayout` -> `pipeline.Layout`, `PipelineEntry` ->
+  `pipeline.Entry`, `PipelineTrial` -> `pipeline.Trial`, `PipelineRefused`
+  -> `pipeline.RefusedError`, `OrderJudge` -> `pipeline.Judge`,
+  `Components\ComponentStage` -> `components.Stage`,
+  `Contracts\ComponentRepository` -> `components.Repository`); the doc
+  comment names the PHP class. Files keep the PHP class name
+  (`pipeline/pipeline_layout.go`).
 - Identifiers follow Go initialisms: `IpAddress` -> `IPAddress`,
   `RdnsRule` -> `RDNSRule`, `EdgeHttp` -> `EdgeHTTP`, `Url` -> `URL`,
   `Id` -> `ID`.
@@ -203,9 +211,9 @@ PHP files and every test under its test paths, and ends with
 | 0 | Gates: `check.sh`, CI, architecture test, coverage gate, metadata, this file | root (placeholder `UserAgent`) |
 | 1 | `Enums`, the `Contracts` that name no later module (`Clock`, `CounterStore`, `HostnameResolver`, `FormPoster`, `SettingsRepository`, plus the PSR-14/16/18 interfaces), `Clock`, `Net`, `Dns`, `Dispatch`, `Access`, `Auth`, `Branding`, and the `Events` that name no later module (`CountersReset`, `ExpiredPruned`, `SettingsUpdated`) | `enums`, `contracts`, `clock`, `ipnet`, `dns`, `dispatch`, `access`, `auth`, `branding`, `events`, `internal/fakes`, `internal/phpstr` |
 | 2 | `Http` (incl. `EdgeRanges` data, `VisitorFactory`), `Inspection` (`Visitor`, `Verdict`, `Stage`, `StageDescription`, `DescribedStage`, `Resettable`, `BanRequest`, `Tripwire`, `InspectionPipeline`, `Rules`, `Filters`), `Rules`, `Probes`, `Honeypot`; the in-memory counter store and rule repository the tests run on | `httpx`, `inspection`, `inspection/checks`, `inspection/filters`, `rules`, `probes`, `honeypot`, `storage` (partial), `internal/glob`, `internal/requestpath`, `internal/atomicfile` |
-| 3 | `Components`, `Pipeline` | `components`, `pipeline` |
+| 3 | `Components` (with `Contracts\ComponentRepository`), `Pipeline`, `Firewall` and the three events it dispatches (`IpBanned`, `BanEscalated`, `VisitorBlocked`) | `components`, `pipeline`, `shieldon`, `events` (partial) |
 | 4 | `Storage` (in-memory, PDO, SimpleCache) with the shared store suites of `tests/Contracts`, `Settings`, `Logs`, `Queries` | `storage`, `storage/sqlstore`, `storage/cachestore`, `settings`, `logs`, `queries` |
-| 5 | the other `Events` (they carry rules, visitors, verdicts), `Actions`, `Firewall` | `events`, `actions`, `shieldon` |
+| 5 | the other `Events` (they carry rules, visitors, verdicts), `Actions` | `events`, `actions` |
 | 6 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets) | `captcha` |
 | 7 | `Alerts` (Slack, Discord, Telegram, throttle, deferred), `Edge` (Cloudflare, AWS WAF, Azure WAF, Google Cloud Armor, sync) | `alerts`, `edge` |
 | 8 | net/http middleware, plain-PHP end-to-end tests (`PlainPhp*Test`), `ReleaseTest`, `CoverageEdgesTest` | `middleware`, root tests |
@@ -273,16 +281,16 @@ recorded here).
 | `src/Core/Clock/FrozenClock.php` | `clock/frozen_clock.go` | 1 | done |
 | `src/Core/Clock/SystemClock.php` | `clock/system_clock.go` | 1 | done |
 | `src/Core/Clock/Timestamp.php` | `clock/timestamp.go` (`clock.At`, `Truncate`, `Nullable`) | 1 | done |
-| `src/Core/Components/Component.php` | `components/component.go` | 3 | todo |
-| `src/Core/Components/ComponentStage.php` | `components/component_stage.go` | 3 | todo |
-| `src/Core/Components/Condition.php` | `components/condition.go` | 3 | todo |
+| `src/Core/Components/Component.php` | `components/component.go` (`Definition` is the stored form) | 3 | done |
+| `src/Core/Components/ComponentStage.php` | `components/component_stage.go` (`Stage`) | 3 | done |
+| `src/Core/Components/Condition.php` | `components/condition.go` (`ConditionData` is the stored form) | 3 | done |
 | `src/Core/Components/Glob.php` | `internal/glob/glob.go` (shared by `probes` and, later, `components`) | 2 | done |
-| `src/Core/Components/InvalidComponent.php` | `components/invalid_component.go` | 3 | todo |
+| `src/Core/Components/InvalidComponent.php` | `components/invalid_component.go` (`InvalidComponentError`, `ErrInvalidComponent`) | 3 | done |
 | `src/Core/Contracts/AlertSender.php` | `alerts/sender.go` (interface AlertSender) | 7 | todo |
 | `src/Core/Contracts/AlertWriter.php` | `alerts/writer.go` (interface AlertWriter) | 7 | todo |
 | `src/Core/Contracts/AppRoutes.php` | `probes/app_routes.go` (interface AppRoutes) | 2 | done |
 | `src/Core/Contracts/Clock.php` | `contracts/clock.go` | 1 | done |
-| `src/Core/Contracts/ComponentRepository.php` | `components/repository.go` (interface ComponentRepository) | 3 | todo |
+| `src/Core/Contracts/ComponentRepository.php` | `components/repository.go` (interface `Repository`) | 3 | done |
 | `src/Core/Contracts/CounterStore.php` | `contracts/counter_store.go` | 1 | done |
 | `src/Core/Contracts/EdgeBlocklist.php` | `edge/blocklist.go` (interface EdgeBlocklist) | 7 | todo |
 | `src/Core/Contracts/EdgeHttp.php` | `edge/edge_http.go` (interface EdgeHTTP) | 7 | todo |
@@ -350,17 +358,17 @@ recorded here).
 | `src/Core/Enums/TrialOutcome.php` | `enums/trial_outcome.go` | 1 | done |
 | `src/Core/Enums/TrustedEdge.php` | `enums/trusted_edge.go` | 1 | done |
 | `src/Core/Events/AllowRevoked.php` | `events/allow_revoked.go` | 5 | todo |
-| `src/Core/Events/BanEscalated.php` | `events/ban_escalated.go` | 5 | todo |
+| `src/Core/Events/BanEscalated.php` | `events/ban_escalated.go` | 3 | done |
 | `src/Core/Events/CaptchaPassed.php` | `events/captcha_passed.go` | 5 | todo |
 | `src/Core/Events/CountersReset.php` | `events/counters_reset.go` | 1 | done |
 | `src/Core/Events/EdgeSynced.php` | `events/edge_synced.go` | 5 | todo |
 | `src/Core/Events/ExpiredPruned.php` | `events/expired_pruned.go` | 1 | done |
 | `src/Core/Events/IpAllowed.php` | `events/ip_allowed.go` | 5 | todo |
-| `src/Core/Events/IpBanned.php` | `events/ip_banned.go` | 5 | todo |
+| `src/Core/Events/IpBanned.php` | `events/ip_banned.go` (`IPBanned`) | 3 | done |
 | `src/Core/Events/IpUnbanned.php` | `events/ip_unbanned.go` | 5 | todo |
 | `src/Core/Events/SettingsUpdated.php` | `events/settings_updated.go` | 1 | done |
-| `src/Core/Events/VisitorBlocked.php` | `events/visitor_blocked.go` | 5 | todo |
-| `src/Core/Firewall.php` | `firewall.go` | 5 | todo |
+| `src/Core/Events/VisitorBlocked.php` | `events/visitor_blocked.go` | 3 | done |
+| `src/Core/Firewall.php` | `firewall.go` (`VERSION` is `shieldon.Version`, see Deviations) | 3 | done |
 | `src/Core/Honeypot/InvalidTrapFile.php` | `honeypot/honeypot.go` (`InvalidTrapFileError`, `ErrInvalidTrapFile`) | 2 | done |
 | `src/Core/Honeypot/Trap.php` | `honeypot/trap.go` | 2 | done |
 | `src/Core/Honeypot/TrapFile.php` | `honeypot/trap_file.go` (`change_time_*.go` per platform) | 2 | done |
@@ -405,14 +413,14 @@ recorded here).
 | `src/Core/Net/IpAddress.php` | `ipnet/ip_address.go` | 1 | done |
 | `src/Core/Net/IpRange.php` | `ipnet/ip_range.go` | 1 | done |
 | `src/Core/Net/IpSet.php` | `ipnet/ip_set.go` | 1 | done |
-| `src/Core/Pipeline/BuiltinStages.php` | `pipeline/builtin_stages.go` | 3 | todo |
-| `src/Core/Pipeline/OrderFinding.php` | `pipeline/order_finding.go` | 3 | todo |
-| `src/Core/Pipeline/OrderJudge.php` | `pipeline/order_judge.go` | 3 | todo |
-| `src/Core/Pipeline/PipelineEntry.php` | `pipeline/pipeline_entry.go` | 3 | todo |
-| `src/Core/Pipeline/PipelineLayout.php` | `pipeline/pipeline_layout.go` | 3 | todo |
-| `src/Core/Pipeline/PipelineRefused.php` | `pipeline/pipeline_refused.go` | 3 | todo |
-| `src/Core/Pipeline/PipelineTrial.php` | `pipeline/pipeline_trial.go` | 3 | todo |
-| `src/Core/Pipeline/TrialStep.php` | `pipeline/trial_step.go` | 3 | todo |
+| `src/Core/Pipeline/BuiltinStages.php` | `pipeline/builtin_stages.go` | 3 | done |
+| `src/Core/Pipeline/OrderFinding.php` | `pipeline/order_finding.go` | 3 | done |
+| `src/Core/Pipeline/OrderJudge.php` | `pipeline/order_judge.go` (`pipeline.Judge`) | 3 | done |
+| `src/Core/Pipeline/PipelineEntry.php` | `pipeline/pipeline_entry.go` (`Entry`) | 3 | done |
+| `src/Core/Pipeline/PipelineLayout.php` | `pipeline/pipeline_layout.go` (`Layout`) | 3 | done |
+| `src/Core/Pipeline/PipelineRefused.php` | `pipeline/pipeline_refused.go` (`RefusedError`) | 3 | done |
+| `src/Core/Pipeline/PipelineTrial.php` | `pipeline/pipeline_trial.go` (`Trial`) | 3 | done |
+| `src/Core/Pipeline/TrialStep.php` | `pipeline/trial_step.go` | 3 | done |
 | `src/Core/Probes/DefaultCatalogue.php` | `probes/default_catalogue.go` | 2 | done |
 | `src/Core/Probes/InvalidProbePattern.php` | `probes/probes.go` (`InvalidProbePatternError`, `ErrInvalidProbePattern`) | 2 | done |
 | `src/Core/Probes/ProbeCatalogue.php` | `probes/probe_catalogue.go` | 2 | done |
@@ -481,8 +489,8 @@ recorded here).
 | `tests/Core/Captcha/ReCaptchaTest.php` | `captcha/recaptcha_test.go` | 6 | todo |
 | `tests/Core/Captcha/SliderCaptchaTest.php` | `captcha/slider_captcha_test.go` | 6 | todo |
 | `tests/Core/Clock/FrozenClockTest.php` | `clock/frozen_clock_test.go` | 1 | done |
-| `tests/Core/Components/ComponentTest.php` | `components/component_test.go` | 3 | todo |
-| `tests/Core/CoverageEdgesTest.php` | `(spread over the packages it covers; see notes)` | 8 | todo |
+| `tests/Core/Components/ComponentTest.php` | `components/component_test.go` (the `Glob` cases there too) | 3 | done |
+| `tests/Core/CoverageEdgesTest.php` | `(spread over the packages it covers; see notes)` | 8 | partial: "StageCost::rank" in `enums/enums_test.go` (stage 1), "Glob::matches returns false when a middle segment is missing" in `components/component_test.go` (stage 3); the `TrapSet` and `SliderCaptcha` cases wait |
 | `tests/Core/Dispatch/EventDispatcherTest.php` | `dispatch/event_dispatcher_test.go` | 1 | done |
 | `tests/Core/Dns/CachedResolverTest.php` | `dns/cached_resolver_test.go` | 1 | done |
 | `tests/Core/Dns/SystemResolverTest.php` | `dns/system_resolver_test.go` | 1 | done |
@@ -507,8 +515,8 @@ recorded here).
 | `tests/Core/Fakes/FakeHttpClient.php` | `internal/fakes/fake_http_client.go` | 6 | todo |
 | `tests/Core/Fakes/FakeResolver.php` | `internal/fakes/fake_resolver.go` (`fakes.Resolver`) | 1 | done |
 | `tests/Core/Fakes/LogoFiles.php` | `branding/logo_files_test.go` (used by the logo tests only) | 1 | done |
-| `tests/Core/Fakes/Pipelines.php` | `internal/fakes/pipelines.go` | 3 | todo |
-| `tests/Core/Fakes/ReadCountingRules.php` | `internal/fakes/read_counting_rules.go` | 3 | todo |
+| `tests/Core/Fakes/Pipelines.php` | `pipeline/pipelines_test.go` (`layout`, `entry`, `component`; used by the pipeline tests only so far: `internal/fakes` must not import the stages, whose internal tests import it) | 3 | done |
+| `tests/Core/Fakes/ReadCountingRules.php` | `internal/fakes/read_counting_rules.go` (used only by `DesiredBlocklistTest`) | 7 | todo |
 | `tests/Core/Fakes/RecordingDispatcher.php` | `internal/fakes/recording_dispatcher.go` | 1 | done |
 | `tests/Core/Fakes/RecordingSender.php` | `internal/fakes/recording_sender.go` | 7 | todo |
 | `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 4 | todo |
@@ -519,7 +527,7 @@ recorded here).
 | `tests/Core/Filters/MultiSessionFilterTest.php` | `inspection/filters/session_filters_test.go` | 2 | done |
 | `tests/Core/Filters/RefererFilterTest.php` | `inspection/filters/session_filters_test.go` | 2 | done |
 | `tests/Core/Filters/SessionLimitFilterTest.php` | `inspection/filters/session_filters_test.go` | 2 | done |
-| `tests/Core/FirewallTest.php` | `firewall_test.go` | 5 | todo |
+| `tests/Core/FirewallTest.php` | `firewall_test.go` | 3 | done |
 | `tests/Core/Honeypot/TrapFileTest.php` | `honeypot/trap_file_test.go` | 2 | done |
 | `tests/Core/Honeypot/TrapGeneratorTest.php` | `honeypot/trap_generator_test.go` | 2 | done |
 | `tests/Core/Honeypot/TrapSetTest.php` | `honeypot/trap_set_test.go` | 2 | done |
@@ -531,10 +539,10 @@ recorded here).
 | `tests/Core/Net/IpAddressTest.php` | `ipnet/ip_address_test.go` | 1 | done |
 | `tests/Core/Net/IpRangeTest.php` | `ipnet/ip_range_test.go` | 1 | done |
 | `tests/Core/Net/IpSetTest.php` | `ipnet/ip_set_test.go` | 1 | done |
-| `tests/Core/Pipeline/OrderJudgeTest.php` | `pipeline/order_judge_test.go` | 3 | todo |
-| `tests/Core/Pipeline/PipelineLayoutTest.php` | `pipeline/pipeline_layout_test.go` | 3 | todo |
-| `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | todo |
-| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 4) and `BuiltinStages` (stage 3) |
+| `tests/Core/Pipeline/OrderJudgeTest.php` | `pipeline/order_judge_test.go` | 3 | done |
+| `tests/Core/Pipeline/PipelineLayoutTest.php` | `pipeline/pipeline_layout_test.go` | 3 | done |
+| `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | done |
+| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 4) |
 | `tests/Core/PlainPhpAlertsTest.php` | `plain_go_alerts_test.go` | 8 | todo |
 | `tests/Core/PlainPhpEdgeTest.php` | `plain_go_edge_test.go` | 8 | todo |
 | `tests/Core/PlainPhpSetupTest.php` | `plain_go_setup_test.go` | 8 | todo |
@@ -548,10 +556,10 @@ recorded here).
 | `tests/Core/Rules/IpRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
 | `tests/Core/Rules/ProbeRuleTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Rules/RdnsRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
-| `tests/Core/Rules/RequestedBansTest.php` | `rules/requested_bans_test.go` | 2 | partial: the "through the firewall" cases wait for the `Firewall` (stage 5) |
+| `tests/Core/Rules/RequestedBansTest.php` | `rules/requested_bans_test.go`; the "through the firewall" cases in `firewall_requested_bans_test.go` (stage 3) | 2 | partial: the `AlertKind::fromEvent()` check of the first "through the firewall" case waits for the alerts (stage 7) |
 | `tests/Core/Rules/RuleListRuleTest.php` | `inspection/checks/rule_list_rule_test.go` | 2 | done |
 | `tests/Core/Rules/RuleTest.php` | `rules/rule_test.go` | 2 | done |
-| `tests/Core/Rules/TemporaryBansTest.php` | `rules/temporary_bans_test.go` (the Firewall case run through an `InspectionPipeline`) | 2 | done |
+| `tests/Core/Rules/TemporaryBansTest.php` | `rules/temporary_bans_test.go` (the Firewall case runs through `shieldon.Firewall` since stage 3) | 2 | done |
 | `tests/Core/Rules/TripwireTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Rules/TrustedBotRuleTest.php` | `inspection/checks/trusted_bot_rule_test.go` | 2 | done |
 | `tests/Core/Rules/UserAgentRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
@@ -644,4 +652,18 @@ Intentional differences, kept up to date as stages land.
 | `TrapGenerator::generate()` time | `new DateTimeImmutable` when no time is given | `Generate(..., now)` uses `time.Now()` when `now` is zero, not an injected `contracts.Clock`; callers that need a fixed time pass it | the generator is a CLI and panel helper, not on the request path; passing `now` keeps it testable without a clock field |
 | `TemporaryBans` expiry | `$now->modify('+N seconds')`, no upper bound on N | the expiry is computed in Unix seconds, so bans longer than a `time.Duration` (about 292 years) work; an expiry beyond `int64` seconds returns `ErrInvalidArgument` from `Ban` and stores nothing | PHP integers overflow to floats there; Go returns the error instead of storing a broken rule |
 | In-memory counter store | sweeps expired keys every 1000 writes | same; `NewInMemoryCounterStore(nil)` uses `clock.System`; safe for concurrent use (a mutex) | a Go server shares one store across goroutines |
-| `RequestedBans` | `new RequestedBans($rules, $clock, ?CounterStore $counters = null, ...)` | `NewRequestedBans(rules, clock, counters, ipv6Prefix)`, `counters` may be nil (then a ban that waits for more requests is stored at the first, as in PHP); the "through the firewall" test cases wait for the `Firewall` (stage 5) | Go has no default arguments |
+| `RequestedBans` | `new RequestedBans($rules, $clock, ?CounterStore $counters = null, ...)` | `NewRequestedBans(rules, clock, counters, ipv6Prefix)`, `counters` may be nil (then a ban that waits for more requests is stored at the first, as in PHP) | Go has no default arguments |
+| Stage 3 order | `Firewall` and its events were planned for stage 5 with the actions | `Firewall`, `IPBanned`, `BanEscalated` and `VisitorBlocked` came in stage 3, with the pipeline they run; the other events stay in stage 5 | the stage plan was set by the porting workflow; nothing in them needs stages 4 or 5 |
+| `Firewall` | `new Firewall($pipeline, ?$events, ?$temporaryBans, $clock = new SystemClock, ?$requestedBans)`; `inspect()` / `inspectWith()` return a `Verdict`; a listener's or a store's exception propagates | `NewFirewall(pipeline, WithEvents(d), WithTemporaryBans(b), WithClock(c), WithRequestedBans(b))`; `Inspect(ctx, visitor)` and `InspectWith(ctx, stage, visitor, previous)` return `(*Verdict, error)`: an error from a stage, a store or a listener stops it and is returned with a nil verdict. A nil `previous`, which PHP's types rule out, is refused with `ErrNoPreviousVerdict` (wraps `inspection.ErrInvalidArgument`), the stage never run. The events go out by pointer (`*events.IPBanned`, ...). `BanEscalated` is dispatched only when the escalation count in the context is an `int`, as PHP's `is_int()` | Go has no default arguments; errors are values |
+| `Firewall::VERSION` | a constant of the `Firewall` class | `shieldon.Version` (package level), see "Version" above | Go constants are not members of a type |
+| `Component` id and construction | `new Component(?int $id, ...)`, `Component::fromArray(array $data, ?int $id = null)`; `stageId()` / `describe()` throw `LogicException` without an id | `NewComponent(name, description, match, action, conditions)` and `FromValues(map[string]any)` build a component without an id; `WithID(id)` gives it one and refuses an id below one ("A component id is a positive number."). `ID()` is 0 for none. `StageID()` and `Describe()` return an error wrapping `ErrNoStageID` (`components: no stage id`) whose message is PHP's ("A component has no stage id before it is stored.") without an id. `NewComponent` also refuses a match or an action outside the enums, which PHP's types rule out | Go has no nullable ints or default arguments; a Go caller can pass any string as an enum |
+| Component input and stored form | `fromArray(array)` reads decoded PHP values; `toArray()` returns an array | `FromValues(map[string]any)` / `ConditionFromValues` read `json.Unmarshal` output: a JSON number is a `float64`, so "a name that is not text" is any non-string; a list must be a `[]any` (a PHP list), anything else in `conditions` is "not a list"; an element that is not an object reads as an empty one, as PHP's `is_array()` fallback does. `Definition()` / `Data()` return structs whose JSON has the keys, key order and values of PHP's `toArray()` (`header` is `null` for a field other than a header). The bytes are not PHP's: `json.Marshal` escapes `<`, `>` and `&` (PHP's default `json_encode` escapes `/` instead). The Laravel store encodes conditions with `JSON_UNESCAPED_SLASHES \| JSON_UNESCAPED_UNICODE`; a `json.Encoder` with `SetEscapeHTML(false)` gives those bytes (plus a trailing newline), which is what a store or a version hash that must equal PHP's has to use (`TestStoredJSONMatchesPHPOnlyWithoutHTMLEscaping`) | Go is typed; the JSON is the stored schema |
+| `Condition` header | `?string $header`: `null` for none; `fromArray()` turns `""` into `null`; the constructor refuses `""` on a non-header field | `""` means none everywhere, so `NewCondition(path, ..., header: "")` is accepted where PHP's constructor would refuse an explicit `""` | Go strings have no null; `fromArray()`, the way stored data comes in, already treats `""` as `null` |
+| Pipeline stages by type | `BuiltinStages::CLASSES` (class strings), `isBuiltin(class)`; `PipelineEntry::$class` | `BuiltinStages()` returns nil pointers of the stage types (their `Describe` needs no receiver), `IsBuiltin(typeName)` compares `inspection.TypeName`; `Entry.TypeName`. The id constants are `IDIP`, `IDRuleList`, ... | Go has no class strings |
+| `PipelineEntry` / `PipelineLayout` checks | `StageDescription`'s constructor validates every description | `Arrange` passes every entry's description through `inspection.NewStageDescription` and returns its error (see "Plain stage ids"), keeping the normalized description; `Arrange` returns `(*Layout, error)`. So one configured app stage whose Go type name is not a valid id (generic, or over 191 characters) fails the whole layout, and with it the Rule components page; in PHP a class name always fits. It is not left out instead, because the layout decides which stages run and a configured stage must not drop silently. The stage 5 `ArrangePipeline` action must report this error, naming the configuration, rather than a blank page | a Go struct literal cannot validate itself |
+| Stored order null or empty | `layout(..., ?array $order, array $enabled, array $disabled)` (named arguments); `null` means none stored | `Arrange(configured, builtins, components, Stored{Order, Enabled, Disabled})`: `Stored.Order` nil means none stored; an empty non-nil slice is a stored (empty) order, as PHP's `[]`. The zero `Stored` is nothing stored | Go has no named arguments, and three positional `[]string` swap silently; Go slices tell nil from empty only by convention, documented on `Stored` |
+| `rearranged(list<mixed>, list<mixed>)` | refuses an order or a switch list holding a non-string | `Rearranged([]string, []string)`; the PHP cases "not a string" and "a switch that is not a string" have no Go counterpart (named in a comment in the test) | Go is typed |
+| Layout results | `overrides()` returns `['enabled' => [...], 'disabled' => [...]]`; `toSettings()` returns `['values' => [...], 'forget' => [...]]`; `find()` returns `?PipelineEntry` | `Overrides{Enabled, Disabled}` (empty, not nil, slices), `Settings{Values map[string][]string, Forget []string}` (keys `SettingOrder`, `SettingEnabled`, `SettingDisabled`; `Forget` in that order), `Find(id) (Entry, bool)` | idiomatic Go; a settings store takes the values by key, so a map loses nothing |
+| `OrderJudge` | a stateless class, `(new OrderJudge)->judge($layout, $temporaryBans = false)` | a function, `pipeline.Judge(layout, temporaryBans)`; the findings are an empty (not nil) slice when there are none; `OrderFinding.Stage` / `Other` are `""` for PHP `null` | Go has no need of a type without state |
+| `PipelineTrial` | `new PipelineTrial(Closure(PipelineEntry): Stage)`; `run()` returns an array | `NewTrial(func(Entry) (inspection.Stage, error))`; `Run(ctx, layout, visitor) (TrialResult, error)`, where an error from the builder or a stage stops the run; `TrialResult.Stage` is `""` when every stage passed | stage constructors and stages return errors in Go |
+| Glob timing test | "stays fast on a long path whatever the pattern": 100 matches in under a second | the same matches, allowed five seconds | the gate runs the tests under `-race`, which slows Go several times over |

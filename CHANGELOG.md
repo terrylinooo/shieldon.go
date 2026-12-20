@@ -40,3 +40,13 @@ uses [Semantic Versioning](https://semver.org/).
   and `inspection/filters` asserts that it is an `inspection.Stage`.
 - Architecture rule: enum-like types (a string or integer type with
   constants) live only in package `enums`.
+- Components, pipeline and firewall (stage 3): components built in the panel
+  from conditions (`components`: `Condition`, `Component`, `Stage`, the
+  `Repository` contract); the pipeline layout over the configuration with
+  its stored order and switches, the built-in stages, the order judge and
+  the dry run (`pipeline`); `shieldon.Firewall`, which stores temporary and
+  requested bans and dispatches `events.IPBanned`, `events.BanEscalated` and
+  `events.VisitorBlocked`.
+- Architecture rule: `components.Stage` asserts that it is an
+  `inspection.Stage`, as the stages of `inspection/checks` and
+  `inspection/filters` do.

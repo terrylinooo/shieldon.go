@@ -15,8 +15,8 @@ import (
 //
 // Each built-in stage describes itself with a valid description, under the
 // id, kind and cost PHP gives it. That each settings prefix names settings
-// there are, and pipeline.BuiltinStages, wait for the settings schema
-// (stage 4) and the pipeline (stage 3).
+// there are waits for the settings schema (stage 4); pipeline.BuiltinStages
+// and IsBuiltin are checked in pipeline/pipeline_layout_test.go.
 func TestEveryBuiltInStageDescribesItself(t *testing.T) {
 	stages := []struct {
 		stage inspection.DescribedStage

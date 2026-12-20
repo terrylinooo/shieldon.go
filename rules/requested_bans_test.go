@@ -346,8 +346,8 @@ func TestRequestedBansWaitingCountsNothingForABanAtTheFirstRequest(t *testing.T)
 	}
 }
 
-// PHP RequestedBansTest: the "through the firewall" cases need the
-// Firewall, its events and alerts; they come with stage 5.
+// PHP RequestedBansTest: the "through the firewall" cases are in the root
+// package's firewall_requested_bans_test.go, next to the Firewall.
 
 // Go: a failing store stops the ban with its error.
 func TestRequestedBansReturnsTheStoreErrors(t *testing.T) {

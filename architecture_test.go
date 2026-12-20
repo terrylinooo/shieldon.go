@@ -379,9 +379,9 @@ var moduleImportsAllowed = map[string][]string{
 	"branding":        {"enums"},
 	"dispatch":        {"contracts"},
 	"dns":             {"contracts", "ipnet"},
-	// events is a leaf until stage 5 adds the events that carry rules,
-	// visitors and verdicts; widen it then, deliberately.
-	"events":         {},
+	// events carries rules, visitors and verdicts since stage 3 (the
+	// Firewall's events); widen it again only deliberately.
+	"events":         {"enums", "inspection", "rules"},
 	"internal/fakes": {"contracts"},
 	// Stage 2: the detection stages and what they stand on.
 	"internal/glob":        {},
@@ -395,6 +395,9 @@ var moduleImportsAllowed = map[string][]string{
 	"httpx":                {"enums", "inspection", "internal/atomicfile", "internal/phpstr", "internal/requestpath", "ipnet"},
 	"inspection/checks":    {"contracts", "dns", "enums", "honeypot", "inspection", "inspection/filters", "internal/phpstr", "ipnet", "probes", "rules"},
 	"storage":              {"clock", "contracts", "enums", "rules"},
+	// Stage 3: the components, the pipeline and the Firewall's events.
+	"components": {"enums", "inspection", "internal/glob", "internal/phpstr", "internal/requestpath", "ipnet"},
+	"pipeline":   {"components", "enums", "inspection", "inspection/checks", "inspection/filters"},
 }
 
 func checkDependencyDirection(tr tree) []string {
@@ -419,8 +422,9 @@ func checkDependencyDirection(tr tree) []string {
 }
 
 // stagePackages are the packages whose types with an Inspect method are
-// pipeline stages (PHP ArchTest: "rules are stages", "filters are stages").
-var stagePackages = []string{"inspection/checks", "inspection/filters"}
+// pipeline stages (PHP ArchTest: "rules are stages", "filters are stages";
+// components.Stage too). A later package that declares stages joins it.
+var stagePackages = []string{"components", "inspection/checks", "inspection/filters"}
 
 // Every exported type of a stage package with an Inspect method asserts at
 // compile time that it is a stage: var _ inspection.Stage = (*T)(nil), or
@@ -688,9 +692,10 @@ func TestArchDependencyGraphIsStdlibOnly(t *testing.T) {
 		t.Fatalf("go list: %v", err)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		// -test lists test variants as "pkg [pkg.test]" and "pkg.test".
+		// -test lists test variants as "pkg [pkg.test]" and "pkg.test", and
+		// an external test package as "pkg_test".
 		p, _, _ := strings.Cut(strings.TrimSpace(line), " ")
-		p = strings.TrimSuffix(p, ".test")
+		p = strings.TrimSuffix(strings.TrimSuffix(p, ".test"), "_test")
 		if p == "" || isModule(p) {
 			continue
 		}
