@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/terrylinooo/shieldon.go"
+	"github.com/terrylinooo/shieldon.go/alerts"
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/enums"
 	"github.com/terrylinooo/shieldon.go/events"
@@ -99,9 +100,6 @@ func eventTypes(list []any) []string {
 }
 
 // PHP RequestedBansTest: "through the firewall" / "bans a client that requests a trap, announces it and denies it from then on"
-//
-// PHP also checks AlertKind::fromEvent() of the IpBanned event; that
-// mapping comes with the alerts (stage 7).
 func TestRequestedBansThroughTheFirewallBansAClientThatRequestsATrap(t *testing.T) {
 	f := newThroughFirewall(t)
 	firewall := f.firewall(t, f.bans)
@@ -118,6 +116,9 @@ func TestRequestedBansThroughTheFirewallBansAClientThatRequestsATrap(t *testing.
 	}
 	if f.events.Events[0].(*events.IPBanned).Manual {
 		t.Fatal("manual")
+	}
+	if kind, ok := alerts.KindOf(f.events.Events[0]); !ok || kind != enums.AlertKindHoneypotBan {
+		t.Fatal(kind, ok)
 	}
 
 	// Any page now: the stored ban denies it, and stores nothing more.

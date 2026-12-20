@@ -382,7 +382,7 @@ var moduleImportsAllowed = map[string][]string{
 	// events carries rules, visitors and verdicts since stage 3 (the
 	// Firewall's events); widen it again only deliberately.
 	"events":         {"enums", "inspection", "rules"},
-	"internal/fakes": {"contracts"},
+	"internal/fakes": {"alerts", "contracts"},
 	// Stage 2: the detection stages and what they stand on.
 	"internal/glob":        {},
 	"internal/requestpath": {},
@@ -411,10 +411,13 @@ var moduleImportsAllowed = map[string][]string{
 	"storage/filecache":  {"clock", "contracts", "internal/atomicfile"},
 	"storage/sqlstore":   {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/storeerr", "logs", "rules", "storage"},
 	"queries":            {"clock", "contracts", "enums", "logs", "rules"},
-	"internal/storetest": {"clock", "contracts", "edge", "enums", "logs", "rules"},
+	"internal/storetest": {"alerts", "clock", "contracts", "edge", "enums", "logs", "rules"},
 	// Stage 5: the CAPTCHAs. They read the visitor and the shared counter
 	// store, nothing of the firewall.
 	"captcha": {"contracts", "inspection", "internal/phpstr", "ipnet"},
+	// Stage 6: the alerts. They read the ban events and the shared counter
+	// store, and post through contracts.HTTPClient.
+	"alerts": {"clock", "contracts", "dispatch", "enums", "events", "internal/phpstr"},
 }
 
 func checkDependencyDirection(tr tree) []string {

@@ -1,18 +1,18 @@
 package storetest
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/terrylinooo/shieldon.go/alerts"
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/contracts"
+	"github.com/terrylinooo/shieldon.go/enums"
 )
 
 // CounterStore runs the CounterStore contract (PHP counterStoreContract).
 // Errors for a TTL below one second must wrap invalidArgument.
-//
-// The PHP case "backs AlertThrottle: one first alert per window, one
-// summary" comes with AlertThrottle, in stage 7.
 func CounterStore(t *testing.T, invalidArgument error, newStore func(t *testing.T) (contracts.CounterStore, *clock.Frozen)) {
 	t.Run("counts up from zero", func(t *testing.T) {
 		s, _ := newStore(t)
@@ -132,6 +132,35 @@ func CounterStore(t *testing.T, invalidArgument error, newStore func(t *testing.
 		want(t, "bob", 1)(s.Touch(ctx, "p", "bob", 60))
 		want(t, "alice", 2)(s.Touch(ctx, "p", "alice", 60))
 		want(t, "dave", 2)(s.Touch(ctx, "other", "dave", 60))
+	})
+
+	t.Run("backs AlertThrottle: one first alert per window, one summary", func(t *testing.T) {
+		s, c := newStore(t)
+		ctx := t.Context()
+		cfg := alerts.DefaultThrottleConfig()
+		cfg.Window = 600
+		worker := must[*alerts.Throttle](t)(alerts.NewThrottle(s, c, cfg))
+		other := must[*alerts.Throttle](t)(alerts.NewThrottle(s, c, cfg))
+		escalated := enums.AlertKindBanEscalated
+
+		eq(t, "worker's first", must[alerts.ThrottleDecision](t)(worker.Hit(ctx, escalated)).Send, true)
+		eq(t, "other's first", must[alerts.ThrottleDecision](t)(other.Hit(ctx, escalated)).Send, false)
+		eq(t, "worker's second", must[alerts.ThrottleDecision](t)(worker.Hit(ctx, escalated)).Send, false)
+		eq(t, "due in the window", len(must[[]alerts.Suppressed](t)(other.Due(ctx, []enums.AlertKind{escalated}))), 0)
+
+		advance(c, 600)
+		due := must[[]alerts.Suppressed](t)(other.Due(ctx, []enums.AlertKind{escalated, enums.AlertKindTemporaryBan}))
+		held := []string{}
+		for _, summary := range due {
+			held = append(held, fmt.Sprintf("%s %d", summary.Kind(), summary.Count()))
+		}
+		eq(t, "due after the window", held, []string{"ban_escalated 2"})
+		eq(t, "due again", len(must[[]alerts.Suppressed](t)(worker.Due(ctx, []enums.AlertKind{escalated}))), 0)
+
+		next := must[alerts.ThrottleDecision](t)(worker.Hit(ctx, escalated))
+		eq(t, "next send", next.Send, true)
+		eq(t, "next summary", next.Summary == nil, true)
+		eq(t, "other's next", must[alerts.ThrottleDecision](t)(other.Hit(ctx, escalated)).Send, false)
 	})
 
 	t.Run("forgets a pool with a long name", func(t *testing.T) {

@@ -78,5 +78,17 @@ uses [Semantic Versioning](https://semver.org/).
   comes from `crypto/rand` and answers are compared in constant time. The
   browser scripts and the slider's stylesheet ship embedded, verbatim from
   PHP.
+- Alerts (stage 6, `alerts`): ban alerts to Slack and Discord webhooks and
+  a Telegram bot (`SendBanAlerts`, `DeferredAlerts`), worded in English or
+  your own messages with plural rules (`Composer`), held back to one alert
+  per kind and window plus a summary on the shared counter store
+  (`Throttle`), and posted through any `contracts.HTTPClient`
+  (`HTTPWebhookPoster`; by default an `*http.Client` with a short timeout
+  that follows no redirects). Webhook URLs and bot tokens stay out of
+  errors, logs and encodings (`Secret`); failures go to a report function
+  or an injected `*slog.Logger` (`slog.Default()` when nil), never into the
+  request. Alerts ignore the request context's cancellation, so a client
+  that hangs up after tripping a ban does not silence its alert, and
+  `DeferredAlerts` keeps each request's events apart (`Begin`).
 - Architecture rule: `captcha` imports only `contracts`, `inspection`,
   `internal/phpstr` and `ipnet`.

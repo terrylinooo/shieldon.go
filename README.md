@@ -22,8 +22,12 @@ rules, CAPTCHA challenges, alerts and edge firewall sync.
 > the dashboard's figures (`queries`); and the edge values the edge state
 > stores name (`edge`, the rest of it comes with edge sync). Stage 5 adds
 > the CAPTCHAs (`captcha`): image, slider and proof-of-work checks drawn
-> and verified on the server, reCAPTCHA v2/v3 and Turnstile. Settings,
-> actions, alerts, edge sync and the middleware come in later stages. See [PORTING.md](PORTING.md) for the plan and the status of every
+> and verified on the server, reCAPTCHA v2/v3 and Turnstile. Stage 6
+> adds the ban alerts (`alerts`): Slack, Discord and Telegram senders that
+> post through an injectable `contracts.HTTPClient`, a throttle on the
+> shared counter store (one alert per kind and window, then a summary) and
+> deferred sending once the response is out. Settings, actions, edge sync
+> and the middleware come in later stages. See [PORTING.md](PORTING.md) for the plan and the status of every
 > PHP file.
 
 - Module: `github.com/terrylinooo/shieldon.go`

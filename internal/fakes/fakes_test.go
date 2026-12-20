@@ -3,10 +3,13 @@ package fakes
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/terrylinooo/shieldon.go/alerts"
 	"github.com/terrylinooo/shieldon.go/contracts"
 )
 
@@ -98,5 +101,45 @@ func TestFlakyCountersFailsTheChosenCallOnly(t *testing.T) {
 	}
 	if n, _ := s.Touch(ctx, "p", "m", 1); n != 3 {
 		t.Fatal("Touch")
+	}
+}
+
+var (
+	_ contracts.HTTPClient = (*HTTPClient)(nil)
+	_ alerts.Sender        = (*RecordingSender)(nil)
+)
+
+func TestHTTPClientRecordsRequestsAndAnswers(t *testing.T) {
+	c := NewHTTPClient()
+	if got := c.LastJSON(); len(got) != 0 {
+		t.Errorf("LastJSON() before a request = %v", got)
+	}
+	bodyless, _ := http.NewRequest(http.MethodGet, "https://example.com/", nil)
+	response, err := c.Do(bodyless)
+	if err != nil || response.StatusCode != http.StatusOK || len(c.Bodies[0]) != 0 {
+		t.Fatalf("Do() = %v, %v", response, err)
+	}
+	posted, _ := http.NewRequest(http.MethodPost, "https://example.com/", strings.NewReader(`{"a":1}`))
+	_, _ = c.Do(posted)
+	if got := c.LastJSON(); got["a"] != float64(1) || len(c.Requests) != 2 {
+		t.Errorf("LastJSON() = %v", got)
+	}
+	failing := NewHTTPClientFailing(errors.New("down"))
+	if _, err := failing.Do(bodyless); err == nil || err.Error() != "down" {
+		t.Errorf("Do() = %v", err)
+	}
+}
+
+func TestRecordingSenderRecordsOrFails(t *testing.T) {
+	ctx := context.Background()
+	s := NewRecordingSender(nil)
+	_ = s.Send(ctx, alerts.Alert{Subject: "one"})
+	if got := s.Subjects(); !slices.Equal(got, []string{"one"}) {
+		t.Errorf("Subjects() = %q", got)
+	}
+	failure := errors.New("down")
+	f := NewRecordingSender(failure)
+	if err := f.Send(ctx, alerts.Alert{}); err != failure || len(f.Subjects()) != 0 {
+		t.Errorf("Send() = %v", err)
 	}
 }
