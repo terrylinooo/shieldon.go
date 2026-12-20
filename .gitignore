@@ -1,0 +1,15 @@
+# Coverage output from scripts/check.sh
+/coverage.out
+/coverage.html
+*.test
+*.prof
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local environment
+.env
+.env.*

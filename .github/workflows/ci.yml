@@ -1,0 +1,42 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.24 is the go directive in go.mod; 1.27 is the toolchain in mise.toml.
+        go: ['1.24', '1.26', '1.27']
+    name: Go ${{ matrix.go }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          # No go.sum (no dependencies), so key the module and build cache
+          # on go.mod plus check.sh, which pins the staticcheck version.
+          cache: true
+          cache-dependency-path: |
+            go.mod
+            scripts/check.sh
+
+      # Every gate (gofmt, go vet, staticcheck, architecture, go test -race,
+      # 100% statement coverage) runs from the one script developers run.
+      - name: Gates
+        run: scripts/check.sh
