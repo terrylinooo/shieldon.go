@@ -140,7 +140,7 @@ func (e Entry) ID() int64 { return e.id }
 // character.
 func clip(text string, max int) string {
 	if !utf8.ValidString(text) {
-		text = scrub(text)
+		text = phpstr.Scrub(text)
 	}
 	if len(text) <= max {
 		return text

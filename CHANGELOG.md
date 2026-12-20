@@ -68,3 +68,15 @@ uses [Semantic Versioning](https://semver.org/).
   `storage/filecache`, `logs`, `queries`, `edge`, `internal/paging`,
   `internal/storeerr`, `internal/edgestate`, `internal/storetest`); CI
   installs `sqlite3` for the SQL store tests.
+- CAPTCHAs (stage 5, `captcha`): the self-hosted image CAPTCHA (drawn with
+  the standard library in GD's bitmap font), slider puzzle (drawn or cut
+  from the site's JPEG, PNG or GIF pictures, with a miss limit per client
+  and an optional on-disk cache of scaled backgrounds) and proof-of-work
+  check, Google reCAPTCHA v2 and v3, Cloudflare Turnstile, and
+  `HTTPFormPoster` for the providers' siteverify calls. Tokens are signed
+  with HMAC-SHA256 and spent once in the shared counter store; randomness
+  comes from `crypto/rand` and answers are compared in constant time. The
+  browser scripts and the slider's stylesheet ship embedded, verbatim from
+  PHP.
+- Architecture rule: `captcha` imports only `contracts`, `inspection`,
+  `internal/phpstr` and `ipnet`.

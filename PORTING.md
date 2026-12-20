@@ -44,7 +44,7 @@ where it must find exactly the planted violations. It enforces:
 | contracts are interfaces | package `contracts` declares only interface types (no structs, funcs, vars or consts) and imports no module package |
 | no debugging leftovers (`dd`, `dump`, `var_dump`, `print_r`, `ray`) | library code (not tests, not `scripts/`) calls no `print`/`println`, `fmt.Print*`, `fmt.Fprint*` on `os.Stdout`/`os.Stderr`, nothing from stdlib `log`, and no `os.Exit`; package names are resolved through the imports, so aliases are caught. Logging goes through an injected `*slog.Logger` |
 | the enums folder holds only enums | package `enums` declares no package-level variables (types, constants, functions and methods are allowed) |
-| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums`, `contracts`, `clock` and `auth` import no module package, `ipnet`, `access` and `branding` only `enums`, `dispatch` only `contracts`, `dns` only `contracts` and `ipnet`, `events` only `enums`, `inspection` and `rules`, `components` only `enums`, `inspection`, `ipnet` and the internal string, glob and path helpers, `pipeline` only `components`, `enums`, `inspection` and the built-in stages' packages. Entries are added as stages land |
+| actions / queries / alerts depend only on Core and PSR | covered by the stdlib-or-module rule; in addition a dependency-direction map keeps the leaves leaves: `enums`, `contracts`, `clock` and `auth` import no module package, `ipnet`, `access` and `branding` only `enums`, `dispatch` only `contracts`, `dns` only `contracts` and `ipnet`, `events` only `enums`, `inspection` and `rules`, `components` only `enums`, `inspection`, `ipnet` and the internal string, glob and path helpers, `pipeline` only `components`, `enums`, `inspection` and the built-in stages' packages. `captcha` only `contracts`, `inspection`, `internal/phpstr` and `ipnet`. Entries are added as stages land |
 | enums live only in the enums folder | outside `enums`, no package declares a type over a string or integer together with constants of that type (typed constants, `iota` runs and conversions such as `Level(1)` all count; tests are exempt) |
 | (Go only) | no package name shadows a stdlib package (`ipnet`, not `net`; `httpx`, not `http`) |
 | (Go only) | `panic` only with an `// unreachable:` justification on the line above |
@@ -213,8 +213,8 @@ PHP files and every test under its test paths, and ends with
 | 2 | `Http` (incl. `EdgeRanges` data, `VisitorFactory`), `Inspection` (`Visitor`, `Verdict`, `Stage`, `StageDescription`, `DescribedStage`, `Resettable`, `BanRequest`, `Tripwire`, `InspectionPipeline`, `Rules`, `Filters`), `Rules`, `Probes`, `Honeypot`; the in-memory counter store and rule repository the tests run on | `httpx`, `inspection`, `inspection/checks`, `inspection/filters`, `rules`, `probes`, `honeypot`, `storage` (partial), `internal/glob`, `internal/requestpath`, `internal/atomicfile` |
 | 3 | `Components` (with `Contracts\ComponentRepository`), `Pipeline`, `Firewall` and the three events it dispatches (`IpBanned`, `BanEscalated`, `VisitorBlocked`) | `components`, `pipeline`, `shieldon`, `events` (partial) |
 | 4 | `Storage` (in-memory, PDO, SimpleCache) with the shared store suites of `tests/Contracts`, `Logs`, `Queries`, and the edge values and `Contracts\EdgeStateRepository` the edge state stores name | `storage`, `storage/sqlstore`, `storage/cachestore`, `storage/filecache`, `logs`, `queries`, `edge` (partial), `internal/edgestate`, `internal/paging`, `internal/storeerr`, `internal/storetest` |
-| 5 | `Settings` (with `Contracts\SecretBox`; moved from stage 4, see the notes), the other `Events` (they carry rules, visitors, verdicts), `Actions` | `settings`, `events`, `actions` |
-| 6 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets) | `captcha` |
+| 5 | `Captcha` (image, slider, proof of work, reCAPTCHA v2/v3, Turnstile, HTML, assets; moved from stage 6, see the notes) | `captcha`, `internal/fakes` (`FormPoster`) |
+| 6 | `Settings` (with `Contracts\SecretBox`; moved from stage 4, see the notes), the other `Events` (they carry rules, visitors, verdicts), `Actions` | `settings`, `events`, `actions` |
 | 7 | `Alerts` (Slack, Discord, Telegram, throttle, deferred), `Edge` (Cloudflare, AWS WAF, Azure WAF, Google Cloud Armor, sync) | `alerts`, `edge` |
 | 8 | net/http middleware, plain-PHP end-to-end tests (`PlainPhp*Test`), `ReleaseTest`, `CoverageEdgesTest` | `middleware`, root tests |
 
@@ -227,17 +227,17 @@ recorded here).
 | PHP file | Go target | Stage | Status |
 | --- | --- | --- | --- |
 | `src/Core/Access/Permissions.php` | `access/permissions.go` | 1 | done |
-| `src/Core/Actions/AllowIp.php` | `actions/allow_ip.go` | 5 | todo |
-| `src/Core/Actions/ArrangePipeline.php` | `actions/arrange_pipeline.go` | 5 | todo |
-| `src/Core/Actions/BanIp.php` | `actions/ban_ip.go` | 5 | todo |
-| `src/Core/Actions/KeepOffEdge.php` | `actions/keep_off_edge.go` | 5 | todo |
-| `src/Core/Actions/PruneExpired.php` | `actions/prune_expired.go` | 5 | todo |
-| `src/Core/Actions/ResetCounters.php` | `actions/reset_counters.go` | 5 | todo |
-| `src/Core/Actions/ResolveChallenge.php` | `actions/resolve_challenge.go` | 5 | todo |
-| `src/Core/Actions/RevokeAllow.php` | `actions/revoke_allow.go` | 5 | todo |
-| `src/Core/Actions/SyncEdge.php` | `actions/sync_edge.go` | 5 | todo |
-| `src/Core/Actions/UnbanIp.php` | `actions/unban_ip.go` | 5 | todo |
-| `src/Core/Actions/UpdateSettings.php` | `actions/update_settings.go` | 5 | todo |
+| `src/Core/Actions/AllowIp.php` | `actions/allow_ip.go` | 6 | todo |
+| `src/Core/Actions/ArrangePipeline.php` | `actions/arrange_pipeline.go` | 6 | todo |
+| `src/Core/Actions/BanIp.php` | `actions/ban_ip.go` | 6 | todo |
+| `src/Core/Actions/KeepOffEdge.php` | `actions/keep_off_edge.go` | 6 | todo |
+| `src/Core/Actions/PruneExpired.php` | `actions/prune_expired.go` | 6 | todo |
+| `src/Core/Actions/ResetCounters.php` | `actions/reset_counters.go` | 6 | todo |
+| `src/Core/Actions/ResolveChallenge.php` | `actions/resolve_challenge.go` | 6 | todo |
+| `src/Core/Actions/RevokeAllow.php` | `actions/revoke_allow.go` | 6 | todo |
+| `src/Core/Actions/SyncEdge.php` | `actions/sync_edge.go` | 6 | todo |
+| `src/Core/Actions/UnbanIp.php` | `actions/unban_ip.go` | 6 | todo |
+| `src/Core/Actions/UpdateSettings.php` | `actions/update_settings.go` | 6 | todo |
 | `src/Core/Alerts/Alert.php` | `alerts/alert.go` | 7 | todo |
 | `src/Core/Alerts/AlertChannels.php` | `alerts/alert_channels.go` | 7 | todo |
 | `src/Core/Alerts/AlertComposer.php` | `alerts/alert_composer.go` | 7 | todo |
@@ -261,23 +261,23 @@ recorded here).
 | `src/Core/Auth/Totp.php` | `auth/totp.go` | 1 | done |
 | `src/Core/Branding/InvalidLogo.php` | `branding/invalid_logo.go` (`InvalidLogoError`) | 1 | done |
 | `src/Core/Branding/Logo.php` | `branding/logo.go` | 1 | done |
-| `src/Core/Captcha/CaptchaInterface.php` | `captcha/captcha_interface.go` | 6 | todo |
-| `src/Core/Captcha/FormOptions.php` | `captcha/form_options.go` | 6 | todo |
-| `src/Core/Captcha/HasStyles.php` | `captcha/has_styles.go` | 6 | todo |
-| `src/Core/Captcha/Html.php` | `captcha/html.go` | 6 | todo |
-| `src/Core/Captcha/ImageCaptcha.php` | `captcha/image_captcha.go` | 6 | todo |
-| `src/Core/Captcha/ProofOfWorkCaptcha.php` | `captcha/proof_of_work_captcha.go` | 6 | todo |
-| `src/Core/Captcha/Psr18FormPoster.php` | `captcha/http_form_poster.go` | 6 | todo |
-| `src/Core/Captcha/ReCaptcha.php` | `captcha/recaptcha.go` | 6 | todo |
-| `src/Core/Captcha/ReCaptchaV3.php` | `captcha/recaptcha_v3.go` | 6 | todo |
-| `src/Core/Captcha/SiteVerification.php` | `captcha/site_verification.go` | 6 | todo |
-| `src/Core/Captcha/SliderCaptcha.php` | `captcha/slider_captcha.go` | 6 | todo |
-| `src/Core/Captcha/Turnstile.php` | `captcha/turnstile.go` | 6 | todo |
-| `src/Core/Captcha/scripts/challenge-form.js` | `captcha/assets/scripts/challenge-form.js` (go:embed, copied verbatim) | 6 | todo |
-| `src/Core/Captcha/scripts/inline.js` | `captcha/assets/scripts/inline.js` (go:embed, copied verbatim) | 6 | todo |
-| `src/Core/Captcha/scripts/proof-of-work.js` | `captcha/assets/scripts/proof-of-work.js` (go:embed, copied verbatim) | 6 | todo |
-| `src/Core/Captcha/scripts/slider.js` | `captcha/assets/scripts/slider.js` (go:embed, copied verbatim) | 6 | todo |
-| `src/Core/Captcha/styles/slider.css` | `captcha/assets/styles/slider.css` (go:embed, copied verbatim) | 6 | todo |
+| `src/Core/Captcha/CaptchaInterface.php` | `captcha/captcha.go` (interface `Captcha`; the shared token MAC, field reading and errors), `captcha/random.go` (`crypto/rand` for `random_int` / `random_bytes`) | 5 | done |
+| `src/Core/Captcha/FormOptions.php` | `captcha/form_options.go` | 5 | done |
+| `src/Core/Captcha/HasStyles.php` | `captcha/captcha.go` (interface `HasStyles`) | 5 | done |
+| `src/Core/Captcha/Html.php` | `captcha/html.go` | 5 | done |
+| `src/Core/Captcha/ImageCaptcha.php` | `captcha/image_captcha.go`, `captcha/image_font.go` (GD font 5 glyphs), `captcha/raster.go` (the drawing GD did) | 5 | done |
+| `src/Core/Captcha/ProofOfWorkCaptcha.php` | `captcha/proof_of_work_captcha.go` | 5 | done |
+| `src/Core/Captcha/Psr18FormPoster.php` | `captcha/http_form_poster.go` (`HTTPFormPoster`) | 5 | done |
+| `src/Core/Captcha/ReCaptcha.php` | `captcha/recaptcha.go` | 5 | done |
+| `src/Core/Captcha/ReCaptchaV3.php` | `captcha/recaptcha_v3.go` | 5 | done |
+| `src/Core/Captcha/SiteVerification.php` | `captcha/site_verification.go` | 5 | done |
+| `src/Core/Captcha/SliderCaptcha.php` | `captcha/slider_captcha.go`, `captcha/slider_draw.go`, `captcha/slider_background.go`, `captcha/owner_unix.go`, `captcha/owner_other.go` | 5 | done |
+| `src/Core/Captcha/Turnstile.php` | `captcha/turnstile.go` | 5 | done |
+| `src/Core/Captcha/scripts/challenge-form.js` | `captcha/assets/scripts/challenge-form.js` (go:embed, copied verbatim) | 5 | done |
+| `src/Core/Captcha/scripts/inline.js` | `captcha/assets/scripts/inline.js` (go:embed, copied verbatim) | 5 | done |
+| `src/Core/Captcha/scripts/proof-of-work.js` | `captcha/assets/scripts/proof-of-work.js` (go:embed, copied verbatim) | 5 | done |
+| `src/Core/Captcha/scripts/slider.js` | `captcha/assets/scripts/slider.js` (go:embed, copied verbatim) | 5 | done |
+| `src/Core/Captcha/styles/slider.css` | `captcha/assets/styles/slider.css` (go:embed, copied verbatim) | 5 | done |
 | `src/Core/Clock/FrozenClock.php` | `clock/frozen_clock.go` | 1 | done |
 | `src/Core/Clock/SystemClock.php` | `clock/system_clock.go` | 1 | done |
 | `src/Core/Clock/Timestamp.php` | `clock/timestamp.go` (`clock.At`, `Truncate`, `Nullable`) | 1 | done |
@@ -299,7 +299,7 @@ recorded here).
 | `src/Core/Contracts/HostnameResolver.php` | `contracts/hostname_resolver.go` | 1 | done |
 | `src/Core/Contracts/LogRepository.php` | `logs/repository.go` (`logs.Repository`) | 4 | done |
 | `src/Core/Contracts/RuleRepository.php` | `rules/repository.go` (interface RuleRepository) | 2 | done |
-| `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface SecretBox) | 5 | todo |
+| `src/Core/Contracts/SecretBox.php` | `settings/secret_box.go` (interface SecretBox) | 6 | todo |
 | `src/Core/Contracts/SettingsRepository.php` | `contracts/settings_repository.go` | 1 | done |
 | `src/Core/Contracts/WebhookPoster.php` | `alerts/webhook_poster.go` (interface WebhookPoster) | 7 | todo |
 | `src/Core/Dispatch/EventDispatcher.php` | `dispatch/event_dispatcher.go` | 1 | done |
@@ -357,15 +357,15 @@ recorded here).
 | `src/Core/Enums/StageSource.php` | `enums/stage_source.go` | 1 | done |
 | `src/Core/Enums/TrialOutcome.php` | `enums/trial_outcome.go` | 1 | done |
 | `src/Core/Enums/TrustedEdge.php` | `enums/trusted_edge.go` | 1 | done |
-| `src/Core/Events/AllowRevoked.php` | `events/allow_revoked.go` | 5 | todo |
+| `src/Core/Events/AllowRevoked.php` | `events/allow_revoked.go` | 6 | todo |
 | `src/Core/Events/BanEscalated.php` | `events/ban_escalated.go` | 3 | done |
-| `src/Core/Events/CaptchaPassed.php` | `events/captcha_passed.go` | 5 | todo |
+| `src/Core/Events/CaptchaPassed.php` | `events/captcha_passed.go` | 6 | todo |
 | `src/Core/Events/CountersReset.php` | `events/counters_reset.go` | 1 | done |
-| `src/Core/Events/EdgeSynced.php` | `events/edge_synced.go` | 5 | todo |
+| `src/Core/Events/EdgeSynced.php` | `events/edge_synced.go` | 6 | todo |
 | `src/Core/Events/ExpiredPruned.php` | `events/expired_pruned.go` | 1 | done |
-| `src/Core/Events/IpAllowed.php` | `events/ip_allowed.go` | 5 | todo |
+| `src/Core/Events/IpAllowed.php` | `events/ip_allowed.go` | 6 | todo |
 | `src/Core/Events/IpBanned.php` | `events/ip_banned.go` (`IPBanned`) | 3 | done |
-| `src/Core/Events/IpUnbanned.php` | `events/ip_unbanned.go` | 5 | todo |
+| `src/Core/Events/IpUnbanned.php` | `events/ip_unbanned.go` | 6 | todo |
 | `src/Core/Events/SettingsUpdated.php` | `events/settings_updated.go` | 1 | done |
 | `src/Core/Events/VisitorBlocked.php` | `events/visitor_blocked.go` | 3 | done |
 | `src/Core/Firewall.php` | `firewall.go` (`VERSION` is `shieldon.Version`, see Deviations) | 3 | done |
@@ -407,7 +407,7 @@ recorded here).
 | `src/Core/Inspection/Tripwire.php` | `inspection/checks/tripwire.go` | 2 | done |
 | `src/Core/Inspection/Verdict.php` | `inspection/verdict.go` | 2 | done |
 | `src/Core/Inspection/Visitor.php` | `inspection/visitor.go` | 2 | done |
-| `src/Core/Logs/LogEntry.php` | `logs/log_entry.go`, `logs/scrub.go` | 4 | done |
+| `src/Core/Logs/LogEntry.php` | `logs/log_entry.go`, `internal/phpstr/scrub.go` (moved from `logs/scrub.go` in stage 5, shared with `captcha`) | 4 | done |
 | `src/Core/Logs/LogQuery.php` | `logs/log_query.go` | 4 | done |
 | `src/Core/Net/Hostname.php` | `ipnet/hostname.go` (`NormalizeHostname`, `HostnameWithin`) | 1 | done |
 | `src/Core/Net/IpAddress.php` | `ipnet/ip_address.go` | 1 | done |
@@ -434,11 +434,11 @@ recorded here).
 | `src/Core/Rules/RequestedBans.php` | `rules/requested_bans.go` | 2 | done |
 | `src/Core/Rules/Rule.php` | `rules/rule.go` | 2 | done |
 | `src/Core/Rules/TemporaryBans.php` | `rules/temporary_bans.go` | 2 | done |
-| `src/Core/Settings/InvalidSetting.php` | `settings/invalid_setting.go` | 5 | todo |
-| `src/Core/Settings/Setting.php` | `settings/setting.go` | 5 | todo |
-| `src/Core/Settings/Settings.php` | `settings/settings.go` | 5 | todo |
-| `src/Core/Settings/SettingsSchema.php` | `settings/settings_schema.go` | 5 | todo |
-| `src/Core/Settings/UnreadableSecret.php` | `settings/unreadable_secret.go` | 5 | todo |
+| `src/Core/Settings/InvalidSetting.php` | `settings/invalid_setting.go` | 6 | todo |
+| `src/Core/Settings/Setting.php` | `settings/setting.go` | 6 | todo |
+| `src/Core/Settings/Settings.php` | `settings/settings.go` | 6 | todo |
+| `src/Core/Settings/SettingsSchema.php` | `settings/settings_schema.go` | 6 | todo |
+| `src/Core/Settings/UnreadableSecret.php` | `settings/unreadable_secret.go` | 6 | todo |
 | `src/Core/Storage/EdgeStateValues.php` | `internal/edgestate/edgestate.go` (shared by `storage` and `storage/sqlstore`) | 4 | done |
 | `src/Core/Storage/InMemoryCounterStore.php` | `storage/in_memory_counter_store.go` | 4 | done |
 | `src/Core/Storage/InMemoryEdgeStateRepository.php` | `storage/in_memory_edge_state_repository.go` | 4 | done |
@@ -464,15 +464,15 @@ recorded here).
 | `tests/Contracts/RuleRepositoryContract.php` (18 cases) | `internal/storetest/rule_repository.go` (`storetest.RuleRepository`) | 4 | done |
 | `tests/Contracts/SettingsRepositoryContract.php` (10 cases) | `internal/storetest/settings_repository.go` (`storetest.SettingsRepository`) | 4 | done |
 | `tests/Core/Access/PermissionsTest.php` | `access/permissions_test.go` | 1 | done |
-| `tests/Core/Actions/AllowIpTest.php` | `actions/allow_ip_test.go` | 5 | todo |
-| `tests/Core/Actions/ArrangePipelineTest.php` | `actions/arrange_pipeline_test.go` | 5 | todo |
-| `tests/Core/Actions/BanIpTest.php` | `actions/ban_ip_test.go` | 5 | todo |
-| `tests/Core/Actions/KeepOffEdgeTest.php` | `actions/keep_off_edge_test.go` | 5 | todo |
-| `tests/Core/Actions/PruneExpiredTest.php` | `actions/prune_expired_test.go` | 5 | todo |
-| `tests/Core/Actions/ResetCountersTest.php` | `actions/reset_counters_test.go` | 5 | todo |
-| `tests/Core/Actions/ResolveChallengeTest.php` | `actions/resolve_challenge_test.go` | 5 | todo |
-| `tests/Core/Actions/SyncEdgeTest.php` | `actions/sync_edge_test.go` | 5 | todo |
-| `tests/Core/Actions/UpdateSettingsTest.php` | `actions/update_settings_test.go` | 5 | todo |
+| `tests/Core/Actions/AllowIpTest.php` | `actions/allow_ip_test.go` | 6 | todo |
+| `tests/Core/Actions/ArrangePipelineTest.php` | `actions/arrange_pipeline_test.go` | 6 | todo |
+| `tests/Core/Actions/BanIpTest.php` | `actions/ban_ip_test.go` | 6 | todo |
+| `tests/Core/Actions/KeepOffEdgeTest.php` | `actions/keep_off_edge_test.go` | 6 | todo |
+| `tests/Core/Actions/PruneExpiredTest.php` | `actions/prune_expired_test.go` | 6 | todo |
+| `tests/Core/Actions/ResetCountersTest.php` | `actions/reset_counters_test.go` | 6 | todo |
+| `tests/Core/Actions/ResolveChallengeTest.php` | `actions/resolve_challenge_test.go` | 6 | todo |
+| `tests/Core/Actions/SyncEdgeTest.php` | `actions/sync_edge_test.go` | 6 | todo |
+| `tests/Core/Actions/UpdateSettingsTest.php` | `actions/update_settings_test.go` | 6 | todo |
 | `tests/Core/Alerts/AlertComposerTest.php` | `alerts/alert_composer_test.go` | 7 | todo |
 | `tests/Core/Alerts/AlertTest.php` | `alerts/alert_test.go` | 7 | todo |
 | `tests/Core/Alerts/AlertThrottleTest.php` | `alerts/alert_throttle_test.go` | 7 | todo |
@@ -482,15 +482,15 @@ recorded here).
 | `tests/Core/Alerts/TruncateTest.php` | `alerts/truncate_test.go` | 7 | todo |
 | `tests/Core/Auth/TotpTest.php` | `auth/totp_test.go` | 1 | done |
 | `tests/Core/Branding/LogoTest.php` | `branding/logo_test.go` (plus `branding/raster_test.go`, header parsing checked against PHP 8.4) | 1 | done |
-| `tests/Core/Captcha/HtmlTest.php` | `captcha/html_test.go` | 6 | todo |
-| `tests/Core/Captcha/ImageCaptchaTest.php` | `captcha/image_captcha_test.go` | 6 | todo |
-| `tests/Core/Captcha/ProofOfWorkCaptchaTest.php` | `captcha/proof_of_work_captcha_test.go` | 6 | todo |
-| `tests/Core/Captcha/Psr18FormPosterTest.php` | `captcha/http_form_poster_test.go` | 6 | todo |
-| `tests/Core/Captcha/ReCaptchaTest.php` | `captcha/recaptcha_test.go` | 6 | todo |
-| `tests/Core/Captcha/SliderCaptchaTest.php` | `captcha/slider_captcha_test.go` | 6 | todo |
+| `tests/Core/Captcha/HtmlTest.php` | `captcha/html_test.go` | 5 | done |
+| `tests/Core/Captcha/ImageCaptchaTest.php` | `captcha/image_captcha_test.go` (and `captcha/raster_test.go`) | 5 | done |
+| `tests/Core/Captcha/ProofOfWorkCaptchaTest.php` | `captcha/proof_of_work_captcha_test.go` (fixture copied to `captcha/testdata/`) | 5 | done |
+| `tests/Core/Captcha/Psr18FormPosterTest.php` | `captcha/http_form_poster_test.go` | 5 | done |
+| `tests/Core/Captcha/ReCaptchaTest.php` | `captcha/recaptcha_test.go` | 5 | done |
+| `tests/Core/Captcha/SliderCaptchaTest.php` | `captcha/slider_captcha_test.go`, `captcha/slider_background_test.go`, `captcha/slider_background_unix_test.go` (fixture copied to `captcha/testdata/`) | 5 | done |
 | `tests/Core/Clock/FrozenClockTest.php` | `clock/frozen_clock_test.go` | 1 | done |
 | `tests/Core/Components/ComponentTest.php` | `components/component_test.go` (the `Glob` cases there too) | 3 | done |
-| `tests/Core/CoverageEdgesTest.php` | `(spread over the packages it covers; see notes)` | 8 | partial: "StageCost::rank" in `enums/enums_test.go` (stage 1), "Glob::matches returns false when a middle segment is missing" in `components/component_test.go` (stage 3); the `TrapSet` and `SliderCaptcha` cases wait |
+| `tests/Core/CoverageEdgesTest.php` | `(spread over the packages it covers; see notes)` | 8 | partial: "StageCost::rank" in `enums/enums_test.go` (stage 1), "Glob::matches returns false when a middle segment is missing" in `components/component_test.go` (stage 3), "SliderCaptcha background disk cache reads valid entries, ignores corrupt entries and tolerates unwritable cache paths" in `captcha/slider_background_test.go` (stage 5); the `TrapSet` case waits |
 | `tests/Core/Dispatch/EventDispatcherTest.php` | `dispatch/event_dispatcher_test.go` | 1 | done |
 | `tests/Core/Dns/CachedResolverTest.php` | `dns/cached_resolver_test.go` | 1 | done |
 | `tests/Core/Dns/SystemResolverTest.php` | `dns/system_resolver_test.go` | 1 | done |
@@ -507,19 +507,19 @@ recorded here).
 | `tests/Core/Fakes/ArrayCache.php` | `internal/fakes/array_cache.go` | 1 | done |
 | `tests/Core/Fakes/FakeAwsWaf.php` | `internal/fakes/fake_aws_waf.go` | 7 | todo |
 | `tests/Core/Fakes/FakeAzure.php` | `internal/fakes/fake_azure.go` | 7 | todo |
-| `tests/Core/Fakes/FakeCaptcha.php` | `internal/fakes/fake_captcha.go` | 5 | todo |
+| `tests/Core/Fakes/FakeCaptcha.php` | `internal/fakes/fake_captcha.go` (with `ResolveChallenge`, which is what it serves; `internal/fakes` may then import `captcha` and `inspection`) | 6 | todo |
 | `tests/Core/Fakes/FakeCloudflare.php` | `internal/fakes/fake_cloudflare.go` | 7 | todo |
 | `tests/Core/Fakes/FakeEdge.php` | `internal/fakes/fake_edge.go` | 7 | todo |
-| `tests/Core/Fakes/FakeFormPoster.php` | `internal/fakes/fake_form_poster.go` | 6 | todo |
+| `tests/Core/Fakes/FakeFormPoster.php` | `internal/fakes/fake_form_poster.go` (`fakes.FormPoster`) | 5 | done |
 | `tests/Core/Fakes/FakeGoogleCloud.php` | `internal/fakes/fake_google_cloud.go` | 7 | todo |
-| `tests/Core/Fakes/FakeHttpClient.php` | `internal/fakes/fake_http_client.go` | 6 | todo |
+| `tests/Core/Fakes/FakeHttpClient.php` | `internal/fakes/fake_http_client.go` | 7 | todo |
 | `tests/Core/Fakes/FakeResolver.php` | `internal/fakes/fake_resolver.go` (`fakes.Resolver`) | 1 | done |
 | `tests/Core/Fakes/LogoFiles.php` | `branding/logo_files_test.go` (used by the logo tests only) | 1 | done |
 | `tests/Core/Fakes/Pipelines.php` | `pipeline/pipelines_test.go` (`layout`, `entry`, `component`; used by the pipeline tests only so far: `internal/fakes` must not import the stages, whose internal tests import it) | 3 | done |
 | `tests/Core/Fakes/ReadCountingRules.php` | `internal/fakes/read_counting_rules.go` (used only by `DesiredBlocklistTest`) | 7 | todo |
 | `tests/Core/Fakes/RecordingDispatcher.php` | `internal/fakes/recording_dispatcher.go` | 1 | done |
 | `tests/Core/Fakes/RecordingSender.php` | `internal/fakes/recording_sender.go` | 7 | todo |
-| `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 5 | todo |
+| `tests/Core/Fakes/ReversingSecretBox.php` | `internal/fakes/reversing_secret_box.go` | 6 | todo |
 | `tests/Core/Fakes/ScriptedEdgeHttp.php` | `internal/fakes/scripted_edge_http.go` | 7 | todo |
 | `tests/Core/Fakes/TestDatabases.php` | `storage/sqlstore/helpers_test.go` (`newDatabase`, `onDB`) over `sqlitecli_test.go` (a test-only driver for the `sqlite3` shell); MySQL through `fakes_test.go` | 4 | done |
 | `tests/Core/Filters/CookieFilterTest.php` | `inspection/filters/cookie_filter_test.go` | 2 | done |
@@ -542,7 +542,7 @@ recorded here).
 | `tests/Core/Pipeline/OrderJudgeTest.php` | `pipeline/order_judge_test.go` | 3 | done |
 | `tests/Core/Pipeline/PipelineLayoutTest.php` | `pipeline/pipeline_layout_test.go` | 3 | done |
 | `tests/Core/Pipeline/PipelineTrialTest.php` | `pipeline/pipeline_trial_test.go` | 3 | done |
-| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 5) |
+| `tests/Core/Pipeline/StageDescriptionTest.php` | `inspection/stage_description_test.go`; the two built-in cases in `inspection/checks/stages_test.go`, their `BuiltinStages` part in `pipeline/pipeline_layout_test.go` | 2 | partial: the settings-prefix check of the built-in cases waits for `SettingsSchema` (stage 6) |
 | `tests/Core/PlainPhpAlertsTest.php` | `plain_go_alerts_test.go` | 8 | todo |
 | `tests/Core/PlainPhpEdgeTest.php` | `plain_go_edge_test.go` | 8 | todo |
 | `tests/Core/PlainPhpSetupTest.php` | `plain_go_setup_test.go` | 8 | todo |
@@ -563,7 +563,7 @@ recorded here).
 | `tests/Core/Rules/TripwireTest.php` | `inspection/checks/tripwire_rules_test.go` | 2 | done |
 | `tests/Core/Rules/TrustedBotRuleTest.php` | `inspection/checks/trusted_bot_rule_test.go` | 2 | done |
 | `tests/Core/Rules/UserAgentRuleTest.php` | `inspection/checks/list_rules_test.go` | 2 | done |
-| `tests/Core/Settings/SettingsTest.php` | `settings/settings_test.go` | 5 | todo |
+| `tests/Core/Settings/SettingsTest.php` | `settings/settings_test.go` | 6 | todo |
 | `tests/Core/Storage/DatabaseTest.php` | `storage/sqlstore/database_test.go`; the two `Dialect` cases in `enums/enums_test.go` | 4 | done: "requires a connection that throws on errors" has no counterpart (database/sql always returns errors) |
 | `tests/Core/Storage/EdgeStateValuesTest.php` | `internal/edgestate/edgestate_test.go`; "builds a record from a result, to the second" in `edge/edge_test.go` | 4 | done |
 | `tests/Core/Storage/InMemoryCounterStoreTest.php` | `storage/in_memory_counter_store_internal_test.go`, the contract in `storage/contracts_test.go` | 4 | done |
@@ -603,9 +603,18 @@ Notes on the checklist:
   that drives the `sqlite3` shell (see "SQL store tests" under Deviations).
   CI installs `sqlite3` before the gates.
 - `Settings` (and `Contracts\SecretBox`, `ReversingSecretBox`,
-  `SettingsTest`) moved from stage 4 to stage 5: stage 4 ports the stores,
-  logs and queries; `Settings` sits on top of the settings stores and comes
-  with the `Actions` that change it.
+  `SettingsTest`) moved from stage 4 to the stage of the `Actions` (now 6):
+  stage 4 ports the stores, logs and queries; `Settings` sits on top of the
+  settings stores and comes with the `Actions` that change it.
+- `Captcha` moved from stage 6 to stage 5, ahead of `Settings`, the other
+  `Events` and the `Actions`, which became stage 6: the porting workflow
+  runs the CAPTCHAs fifth, and they need nothing of stage 6 (the CAPTCHA
+  drivers read the visitor and the counter store only). `FakeCaptcha` waits
+  for `ResolveChallenge` in stage 6, since it exists for that action's
+  tests. Stage 5 also moved PHP's `htmlspecialchars(ENT_SUBSTITUTE)`
+  decoding from `logs/scrub.go` to `internal/phpstr/scrub.go`
+  (`phpstr.Scrub`), so the CAPTCHA markup escapes invalid UTF-8 exactly as
+  the logs do.
 - The edge values the edge state stores name (`EdgeEntry`, `EdgeSyncResult`,
   `EdgeSyncRecord`, `Contracts\EdgeStateRepository`) were ported in stage 4,
   ahead of the rest of `Edge` (stage 7).
@@ -618,7 +627,7 @@ Intentional differences, kept up to date as stages land.
 | --- | --- | --- | --- |
 | Package metadata | `composer.json` (name, license, authors, homepage) | `go.mod` module path, `LICENSE`, `README.md` (name shieldon, MIT, Terry Lin, homepage <https://github.com/terrylinooo/shieldon>) | Go modules have no manifest for metadata |
 | Version | `Firewall::VERSION = '3.0.0'`, checked against the last released `CHANGELOG.md` heading by `tests/Core/ReleaseTest.php` | `shieldon.Version` (`0.0.0-dev` until the first release) is the port's own semver, not the PHP version; `release_test.go` (stage 8) checks it against this repository's `CHANGELOG.md` | the port releases on its own schedule |
-| User-Agent | `Psr18FormPoster`, `Psr18WebhookPoster` and `Psr18EdgeHttp` set no User-Agent; the PSR-18 client's default is sent | `shieldon.UserAgent()` (`shieldon.go/<version>`) is the placeholder that gives the stage 0 coverage gate a statement to measure; whether outgoing requests send it (instead of Go's default `Go-http-client/1.1`) is decided in stage 6 and recorded here | both are "the client's default"; a named agent helps operators, but it is a visible difference, so it is not promised yet |
+| User-Agent | `Psr18FormPoster`, `Psr18WebhookPoster` and `Psr18EdgeHttp` set no User-Agent; the PSR-18 client's default is sent | `shieldon.UserAgent()` (`shieldon.go/<version>`) is the placeholder that gives the stage 0 coverage gate a statement to measure. Decided in stage 5 for `captcha.HTTPFormPoster`: it sets no User-Agent either, so the `contracts.HTTPClient`'s default is sent (`Go-http-client/1.1` for an `*http.Client`), as in PHP; `Psr18WebhookPoster` and `Psr18EdgeHttp` follow in stage 7 | both are "the client's default"; a named agent would be a visible difference the provider's logs show, with nothing gained for the visitor |
 | Package names | `Shieldon\Core\Net`, `Http`, `Inspection\Rules` | `ipnet`, `httpx`, `inspection/checks` | avoid shadowing stdlib `net`, `net/http`, and a second `rules` package |
 | Contracts location | all interfaces in `Shieldon\Core\Contracts` | interfaces that name module types live with those types | Go forbids import cycles |
 | Architecture rules | `strict_types`, `final`, `readonly`, invokable actions | not applicable | no Go equivalent |
@@ -660,14 +669,14 @@ Intentional differences, kept up to date as stages land.
 | `TemporaryBans` expiry | `$now->modify('+N seconds')`, no upper bound on N | the expiry is computed in Unix seconds, so bans longer than a `time.Duration` (about 292 years) work; an expiry beyond `int64` seconds returns `ErrInvalidArgument` from `Ban` and stores nothing | PHP integers overflow to floats there; Go returns the error instead of storing a broken rule |
 | In-memory counter store | sweeps expired keys every 1000 writes | same; `NewInMemoryCounterStore(nil)` uses `clock.System`; safe for concurrent use (a mutex) | a Go server shares one store across goroutines |
 | `RequestedBans` | `new RequestedBans($rules, $clock, ?CounterStore $counters = null, ...)` | `NewRequestedBans(rules, clock, counters, ipv6Prefix)`, `counters` may be nil (then a ban that waits for more requests is stored at the first, as in PHP) | Go has no default arguments |
-| Stage 3 order | `Firewall` and its events were planned for stage 5 with the actions | `Firewall`, `IPBanned`, `BanEscalated` and `VisitorBlocked` came in stage 3, with the pipeline they run; the other events stay in stage 5 | the stage plan was set by the porting workflow; nothing in them needs stages 4 or 5 |
+| Stage 3 order | `Firewall` and its events were planned with the actions (now stage 6) | `Firewall`, `IPBanned`, `BanEscalated` and `VisitorBlocked` came in stage 3, with the pipeline they run; the other events stay with the actions in stage 6 | the stage plan was set by the porting workflow; nothing in them needs stages 4 to 6 |
 | `Firewall` | `new Firewall($pipeline, ?$events, ?$temporaryBans, $clock = new SystemClock, ?$requestedBans)`; `inspect()` / `inspectWith()` return a `Verdict`; a listener's or a store's exception propagates | `NewFirewall(pipeline, WithEvents(d), WithTemporaryBans(b), WithClock(c), WithRequestedBans(b))`; `Inspect(ctx, visitor)` and `InspectWith(ctx, stage, visitor, previous)` return `(*Verdict, error)`: an error from a stage, a store or a listener stops it and is returned with a nil verdict. A nil `previous`, which PHP's types rule out, is refused with `ErrNoPreviousVerdict` (wraps `inspection.ErrInvalidArgument`), the stage never run. The events go out by pointer (`*events.IPBanned`, ...). `BanEscalated` is dispatched only when the escalation count in the context is an `int`, as PHP's `is_int()` | Go has no default arguments; errors are values |
 | `Firewall::VERSION` | a constant of the `Firewall` class | `shieldon.Version` (package level), see "Version" above | Go constants are not members of a type |
 | `Component` id and construction | `new Component(?int $id, ...)`, `Component::fromArray(array $data, ?int $id = null)`; `stageId()` / `describe()` throw `LogicException` without an id | `NewComponent(name, description, match, action, conditions)` and `FromValues(map[string]any)` build a component without an id; `WithID(id)` gives it one and refuses an id below one ("A component id is a positive number."). `ID()` is 0 for none. `StageID()` and `Describe()` return an error wrapping `ErrNoStageID` (`components: no stage id`) whose message is PHP's ("A component has no stage id before it is stored.") without an id. `NewComponent` also refuses a match or an action outside the enums, which PHP's types rule out | Go has no nullable ints or default arguments; a Go caller can pass any string as an enum |
 | Component input and stored form | `fromArray(array)` reads decoded PHP values; `toArray()` returns an array | `FromValues(map[string]any)` / `ConditionFromValues` read `json.Unmarshal` output: a JSON number is a `float64`, so "a name that is not text" is any non-string; a list must be a `[]any` (a PHP list), anything else in `conditions` is "not a list"; an element that is not an object reads as an empty one, as PHP's `is_array()` fallback does. `Definition()` / `Data()` return structs whose JSON has the keys, key order and values of PHP's `toArray()` (`header` is `null` for a field other than a header). The bytes are not PHP's: `json.Marshal` escapes `<`, `>` and `&` (PHP's default `json_encode` escapes `/` instead). The Laravel store encodes conditions with `JSON_UNESCAPED_SLASHES \| JSON_UNESCAPED_UNICODE`; a `json.Encoder` with `SetEscapeHTML(false)` gives those bytes (plus a trailing newline), which is what a store or a version hash that must equal PHP's has to use (`TestStoredJSONMatchesPHPOnlyWithoutHTMLEscaping`) | Go is typed; the JSON is the stored schema |
 | `Condition` header | `?string $header`: `null` for none; `fromArray()` turns `""` into `null`; the constructor refuses `""` on a non-header field | `""` means none everywhere, so `NewCondition(path, ..., header: "")` is accepted where PHP's constructor would refuse an explicit `""` | Go strings have no null; `fromArray()`, the way stored data comes in, already treats `""` as `null` |
 | Pipeline stages by type | `BuiltinStages::CLASSES` (class strings), `isBuiltin(class)`; `PipelineEntry::$class` | `BuiltinStages()` returns nil pointers of the stage types (their `Describe` needs no receiver), `IsBuiltin(typeName)` compares `inspection.TypeName`; `Entry.TypeName`. The id constants are `IDIP`, `IDRuleList`, ... | Go has no class strings |
-| `PipelineEntry` / `PipelineLayout` checks | `StageDescription`'s constructor validates every description | `Arrange` passes every entry's description through `inspection.NewStageDescription` and returns its error (see "Plain stage ids"), keeping the normalized description; `Arrange` returns `(*Layout, error)`. So one configured app stage whose Go type name is not a valid id (generic, or over 191 characters) fails the whole layout, and with it the Rule components page; in PHP a class name always fits. It is not left out instead, because the layout decides which stages run and a configured stage must not drop silently. The stage 5 `ArrangePipeline` action must report this error, naming the configuration, rather than a blank page | a Go struct literal cannot validate itself |
+| `PipelineEntry` / `PipelineLayout` checks | `StageDescription`'s constructor validates every description | `Arrange` passes every entry's description through `inspection.NewStageDescription` and returns its error (see "Plain stage ids"), keeping the normalized description; `Arrange` returns `(*Layout, error)`. So one configured app stage whose Go type name is not a valid id (generic, or over 191 characters) fails the whole layout, and with it the Rule components page; in PHP a class name always fits. It is not left out instead, because the layout decides which stages run and a configured stage must not drop silently. The stage 6 `ArrangePipeline` action must report this error, naming the configuration, rather than a blank page | a Go struct literal cannot validate itself |
 | Stored order null or empty | `layout(..., ?array $order, array $enabled, array $disabled)` (named arguments); `null` means none stored | `Arrange(configured, builtins, components, Stored{Order, Enabled, Disabled})`: `Stored.Order` nil means none stored; an empty non-nil slice is a stored (empty) order, as PHP's `[]`. The zero `Stored` is nothing stored | Go has no named arguments, and three positional `[]string` swap silently; Go slices tell nil from empty only by convention, documented on `Stored` |
 | `rearranged(list<mixed>, list<mixed>)` | refuses an order or a switch list holding a non-string | `Rearranged([]string, []string)`; the PHP cases "not a string" and "a switch that is not a string" have no Go counterpart (named in a comment in the test) | Go is typed |
 | Layout results | `overrides()` returns `['enabled' => [...], 'disabled' => [...]]`; `toSettings()` returns `['values' => [...], 'forget' => [...]]`; `find()` returns `?PipelineEntry` | `Overrides{Enabled, Disabled}` (empty, not nil, slices), `Settings{Values map[string][]string, Forget []string}` (keys `SettingOrder`, `SettingEnabled`, `SettingDisabled`; `Forget` in that order), `Find(id) (Entry, bool)` | idiomatic Go; a settings store takes the values by key, so a map loses nothing |
@@ -675,7 +684,7 @@ Intentional differences, kept up to date as stages land.
 | `PipelineTrial` | `new PipelineTrial(Closure(PipelineEntry): Stage)`; `run()` returns an array | `NewTrial(func(Entry) (inspection.Stage, error))`; `Run(ctx, layout, visitor) (TrialResult, error)`, where an error from the builder or a stage stops the run; `TrialResult.Stage` is `""` when every stage passed | stage constructors and stages return errors in Go |
 | Glob timing test | "stays fast on a long path whatever the pattern": 100 matches in under a second | the same matches, allowed five seconds | the gate runs the tests under `-race`, which slows Go several times over |
 | Logs | `new LogEntry(ip, action, reason, occurredAt, detail: ..., method: 'GET', path: '/', userAgent: '', id: null)`; nullable `reason`, `detail`, `id` | `logs.NewEntry(ip, action, reason, at, WithDetail, WithMethod, WithPath, WithUserAgent, WithEntryID)` with the PHP defaults; `""` for a null reason or detail, `ID() int64` 0 for none; `logs.FromVerdict`; `NewQuery(ForIP, ForAction, ForReason, Since, Until, Limit, Offset)` returns an error wrapping `logs.ErrInvalidArgument` with the PHP message | Go has no named arguments or null strings |
-| Invalid UTF-8 in logs | `htmlspecialchars(..., ENT_SUBSTITUTE)` decoding: one U+FFFD per ill-formed sequence, by PHP's own widths | `logs/scrub.go` ports PHP's `php_next_utf8_char` widths, not Go's `strings.ToValidUTF8` (one U+FFFD per run); checked byte for byte against PHP 8.4 on the edge cases in `logs_test.go` | the stored text must match PHP's |
+| Invalid UTF-8 in logs | `htmlspecialchars(..., ENT_SUBSTITUTE)` decoding: one U+FFFD per ill-formed sequence, by PHP's own widths | `internal/phpstr/scrub.go` (`phpstr.Scrub`) ports PHP's `php_next_utf8_char` widths, not Go's `strings.ToValidUTF8` (one U+FFFD per run); checked byte for byte against PHP 8.4 on the edge cases in `logs_test.go` | the stored text must match PHP's |
 | Paging | `Storage\Paging` | `internal/paging` (the checks and messages), wrapped by `storage.CheckPaging` and `storage.MaxLimit` | `logs` validates its queries and cannot import `storage` |
 | Early edge port | `Edge\EdgeSyncResult` with `excluded` as `array<string,int>` and `held` as `?list<string>`; `EdgeSyncRecord::held` `?int` | `edge.SyncResult` / `edge.SyncRecord` structs with exported fields; `Excluded []edge.ExclusionCount{Why, Count}` in PHP's order (sorted by reason when read back); `SyncResult.Held` nil when unknown, `SyncRecord.Held *int`; `Contracts\EdgeStateRepository` is `edge.StateRepository`; `EdgeStateValues` is `internal/edgestate` | Go maps have no order; the stores need these before stage 7 |
 | Settings JSON | `json_encode` / `json_decode(..., true, 32)` of any PHP value | `storage.EncodeSettings` writes PHP's bytes (PHP's flags `JSON_PRESERVE_ZERO_FRACTION`, `JSON_UNESCAPED_SLASHES`, `JSON_UNESCAPED_UNICODE`: `1.0` for an integral float, `1.0e+25`, `\u2028`/`\u2029` still escaped; maps sorted by key) from Go values via reflection, and refuses what PHP refuses with PHP's messages; `storage.DecodeSetting` gives integers as `int`, other numbers as `float64`, arrays as `[]any`, objects as `map[string]any`, and `nil` for invalid JSON or nesting past 32 | a stored value written by either port reads back the same in the other |
@@ -691,3 +700,20 @@ Intentional differences, kept up to date as stages land.
 | Store helpers and errors | `Storage\Paging`, `Storage\Pool`, `InvalidArgumentException` | `storage` exports only what a store of one's own (Redis, a framework cache) needs to keep PHP's semantics: `CheckPaging` / `MaxLimit`, `TouchPool` / `PoolMember`, `EncodeSettings` / `DecodeSetting` / `CheckSettingKey` / `MaxSettingDepth`, and the sentinel `ErrInvalidArgument`. The error constructor and the TTL check the module's stores share live in `internal/storeerr` (`storage.ErrInvalidArgument` is `storeerr.ErrInvalidArgument`) | a printf-style error constructor is not API worth freezing under semver |
 | Shared store suites | `tests/Contracts/*.php`, loaded by `tests/Pest.php`; any package's tests can call them | `internal/storetest`, so only this module's stores run them for now. Decision: they stay internal while their signatures still change (the AlertThrottle case and the `DesiredBlocklist` predicate come in stage 7) and are promoted to an exported `storage/storetest` before 1.0, so third-party stores can run `storetest.CounterStore(t, ...)` and the rest | an exported suite is API; freezing it before stage 7 would mean a breaking change |
 | `Dashboard` clock | `new Dashboard($rules, $logs, Clock $clock, $days = 7)`: the clock is required and typed, so it cannot be null | `queries.NewDashboard(rules, logs, clock, days)`; a nil clock is `clock.System`, as in the stores, instead of a panic in `Stats` | a nil interface is the Go value PHP's type forbids |
+| CAPTCHA calls | `CaptchaInterface::form(Visitor, FormOptions): string`, `verify(Visitor, array $input): bool`, every error a plain `false` | `captcha.Captcha`: `Form(ctx, visitor, options) (string, error)` and `Verify(ctx, visitor, url.Values) (bool, error)`. A store, background file or browser script that fails is an error (from `Form`, or with `false` from `Verify`), never a pass, so the caller can log it; a missing or wrong answer is `false, nil`. A failed `Forget` after a right slider answer is `false` with the error | I/O takes a context and returns errors; PHP's throwing calls (`CounterStore`, GD) have no error value to return |
+| CAPTCHA input | the parsed body: a field may be a string or an array (`name[]=`), and only a string counts | `url.Values`: a field counts only when sent exactly once, so a repeated field is refused as PHP refuses an array (`r.PostForm` keys `name[]` apart, and PHP keeps the last of repeated plain fields) | Go's form parser has no arrays; refusing ambiguity is the safe reading |
+| CAPTCHA options | named constructor arguments with defaults (`new SliderCaptcha($secret, $counters, $clock, tolerance: 2)`) | an options struct per driver with `Default*Options()` (`ImageOptions`, `ProofOfWorkOptions`, `SliderOptions`, `ReCaptchaV3Options`), checked by the constructor with PHP's messages; a zero field is a value, not "the default" (a `MinDuration` or `MaxMisses` of 0 means something) | Go has no default arguments |
+| `FormOptions` | constructor normalizes the locale; `?string $nonce` | a plain struct whose zero value is PHP's defaults; `Language()` normalizes the locale when read, `TextOr()` is `text()`; `Nonce` "" is PHP's null (PHP treats null and "" alike) | a value type needs no constructor |
+| CAPTCHA constants | `ImageCaptcha::ANSWER`, `SliderCaptcha::MAX_BLIND_RATE`, ... | exported package constants with the driver as prefix (`ImageAnswer`, `PowToken`, `SliderMaxBlindRate`, `ReCaptchaField`, `TurnstileVerifyURL`, ...); `SiteVerification` and `Html` stay unexported (`@internal` in PHP) | one package holds every driver |
+| `Psr18FormPoster` | PSR-18 client and PSR-17 factories; `null` for a failed request, a non-2xx status or a body that is not a JSON array | `captcha.HTTPFormPoster` over `contracts.HTTPClient` with the context on the request; those failures are errors wrapping `ErrFormPost`. The body is `http_build_query()`'s RFC 1738 encoding byte for byte, but with the field names sorted (the stage 1 `contracts.FormPoster` takes a map); a JSON list is refused (only an object is an answer); at most 1 MiB of the answer is read | a Go map has no order; siteverify answers are small objects |
+| `FakeFormPoster` | a `null` reply stands for a provider that cannot be reached | `fakes.FormPoster` with a nil `Reply` returns `fakes.ErrUnreachable` | the poster reports failures as errors |
+| CAPTCHA scripts and styles | read from `scripts/` and `styles/` with `file_get_contents()`, once per process; `RuntimeException` / `LogicException` when a file is missing or could end its element; `styles()` throws `LogicException` | copied verbatim into `captcha/assets/` and embedded (`go:embed`), still read once per process and checked the same way; a failure is an error wrapping `ErrScript` from `Form`. `Styles()` returns the embedded stylesheet and cannot fail; `TestHTMLShipsUsableScripts` checks the shipped files instead. The `HtmlTest` cases run on an in-memory file system instead of temporary files | no file to go missing at run time |
+| HTML escaping | `htmlspecialchars(ENT_QUOTES \| ENT_SUBSTITUTE \| ENT_HTML5)`, `json_encode(JSON_HEX_*)`, `rawurlencode()` | the same, byte for byte (`escape` over `phpstr.Scrub`, `jsString`, `rawURLEncode`). A reCAPTCHA v3 site key that is not UTF-8 makes `Form` return an error where `json_encode` throws | |
+| reCAPTCHA v3 score message | `sprintf('%s', $minScore)` | `strconv.FormatFloat(f, 'f', -1, 64)`: the same for every score a person types (`1.5`, `-0.5`, `2`); very large or tiny numbers are written out instead of PHP's `1.0E+25` | |
+| Image CAPTCHA drawing | GD: `imagestring()` in font 5, `imagecopyresampled()`, `imageline()` with thickness 2, `imagepng()`; `RuntimeException` without GD | the standard library: GD's font 5 glyphs (9 x 15, `-Misc-Fixed-Bold-R-Normal-Sans-15`) for the alphabet's characters in `image_font.go`, an area-averaging resample like GD's, the same canvas sizes, colours, offsets and noise, `image/png`. The picture is not byte-identical to GD's (it is random anyway); its size, look and difficulty are the same. No extension to check | no GD in Go, and no dependencies |
+| Slider CAPTCHA drawing | GD truecolour images with 7-bit alpha, `imagefilledellipse` / `imagefilledrectangle` / `imagefilledpolygon` blended, `imagetruecolortopalette(false, 256)`, `imagejpeg(70)` for photos only where GD has JPEG, `imagescale()` | the same shapes, colours, alpha arithmetic (GD's `gdAlphaBlend` and PNG alpha conversion) and random draws on `image.RGBA` / `image.NRGBA`; the 256-colour palette by an own median cut over a 5-bit-per-channel histogram (no dither), each colour the mean of its pixels, so a flat picture keeps its colour; a photo is always a JPEG (quality 70), as the standard library always has JPEG, so PHP's "sends a photo as PNG when GD has no JPEG" case becomes "a drawn picture is always a PNG" in `TestSliderSendsAPhotoOfTheSitesAsJPEG` | no GD in Go |
+| Slider backgrounds | JPEG, PNG, GIF or WebP that GD supports; "must be a readable JPEG, PNG, GIF or WebP file that GD supports." | JPEG, PNG or GIF (the standard library has no WebP decoder); the message says "must be a readable JPEG, PNG or GIF file." A background that can no longer be read when a form is drawn is an error wrapping `ErrBackground` (`The slider CAPTCHA background "..." cannot be read.`) where GD throws | no dependencies |
+| Slider cache directory | `?string $cacheDirectory`: null for none, `''` refused | `SliderOptions.CacheDirectory`: "" for none, so PHP's "an empty cache directory" case has no Go counterpart. The scaled copy's name, HMAC keys, stamp (`realpath\|mtime\|size\|width\|height`), 0600 mode, temporary name and clean-up match PHP; the owner check is `syscall.Stat_t.Uid` against `os.Geteuid()` on Unix (`owner_unix.go`) and always passes elsewhere (`owner_other.go`), and the tests stand in for another user's file through the `fileOwned` variable instead of needing root. The processes of the PHP cache tests are emulated by forgetting the in-process copies | one Go process serves every request |
+| Slider shared state | `static` arrays in `shape()` and `background()`, per PHP process | package-level maps behind a `sync.Mutex` (`shapes`, `backgrounds`), shared by every `SliderCaptcha` of the process | concurrent requests in one process |
+| Slider trail check | `TRAIL_PATTERN` (a PCRE with `{0,299}`) | parsed by hand (`parseTrail`), accepting exactly the same strings (`TestSliderRefusesMalformedOrOversizedAnswersBeforeWritingTheStore` adds a case per part of a point) | simpler than a 300-fold bounded repetition in RE2, and it yields the points the drag check reads |
+| Slider concurrency test | "counts answers posted at once as they arrive" runs ten `Fiber`s that suspend after each store call | ten goroutines on a store that holds each call until every running request has made its call of the same round (`lockstep`), under `-race` | Go has goroutines, not fibers |

@@ -412,6 +412,9 @@ var moduleImportsAllowed = map[string][]string{
 	"storage/sqlstore":   {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/storeerr", "logs", "rules", "storage"},
 	"queries":            {"clock", "contracts", "enums", "logs", "rules"},
 	"internal/storetest": {"clock", "contracts", "edge", "enums", "logs", "rules"},
+	// Stage 5: the CAPTCHAs. They read the visitor and the shared counter
+	// store, nothing of the firewall.
+	"captcha": {"contracts", "inspection", "internal/phpstr", "ipnet"},
 }
 
 func checkDependencyDirection(tr tree) []string {

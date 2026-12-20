@@ -1,13 +1,13 @@
-package logs
+package phpstr
 
 import "strings"
 
-// scrub replaces each invalid UTF-8 sequence of s with U+FFFD, sequence for
+// Scrub replaces each invalid UTF-8 sequence of s with U+FFFD, sequence for
 // sequence as PHP's htmlspecialchars(ENT_SUBSTITUTE) does: the decoder is
 // php_next_utf8_char() of ext/standard/html.c, which rejects overlong
 // forms, surrogates and code points above U+10FFFF, and decides how many
 // bytes one failure spans by the bytes that follow the lead byte.
-func scrub(s string) string {
+func Scrub(s string) string {
 	var b strings.Builder
 	for pos := 0; pos < len(s); {
 		width, ok := nextUTF8(s, pos)
