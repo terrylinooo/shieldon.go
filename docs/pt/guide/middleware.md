@@ -31,10 +31,10 @@ Para cada requisição, o middleware cria o `Visitor`, passa-o pelo firewall e a
 
 | Veredicto | Resposta |
 |---|---|
-| Permitir | Seu handler atende a requisição. |
-| Desafio | 403 e uma página com o formulário do CAPTCHA. O formulário é enviado de volta para a mesma URL; uma resposta correta suspende o banimento temporário do visitante, reinicia suas contagens e o redireciona (303) para a URL que ele solicitou. Uma resposta errada exibe o formulário de novo, informando o erro. |
-| Negar | 403 e a página de bloqueio, com `Retry-After` quando o bloqueio tem fim. |
-| Fila | 503 e a página de bloqueio ("o site está ocupado"). |
+| allow | Seu handler atende a requisição. |
+| challenge | 403 e uma página com o formulário do CAPTCHA. O formulário é enviado de volta para a mesma URL; uma resposta correta suspende o banimento temporário do visitante, reinicia suas contagens e o redireciona (303) para a URL que ele solicitou. Uma resposta errada exibe o formulário de novo, informando o erro. |
+| deny | 403 e a página de bloqueio, com `Retry-After` quando o bloqueio tem fim. |
+| queue | 503 e a página de bloqueio ("o site está ocupado"). |
 
 Sem um CAPTCHA (`Options.Captcha` nil), um visitante desafiado recebe a página de bloqueio. As páginas são enviadas com `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`.
 
@@ -55,7 +55,7 @@ Apenas o firewall é obrigatório. `New` retorna um erro que envolve `middleware
 | `Alerts` | nenhum | `alerts.DeferredAlerts`: os alertas de banimento da requisição são enviados depois que seu handler retorna e a resposta é descarregada. |
 | `Skip` | nenhum | Deixa uma requisição passar sem inspeção quando retorna true (uma verificação de saúde, suas próprias páginas de administração). |
 | `FailOpen` | false | Deixa passar uma requisição que não pode ser inspecionada; consulte [abaixo](#when-the-firewall-cannot-decide). |
-| `MaxFormBytes` | 64 KiB | O maior corpo de resposta lido. |
+| `MaxFormBytes` | 64 KiB | O tamanho máximo lido do corpo da requisição com a resposta do CAPTCHA. |
 | `Logger` | `slog.Default()` | Recebe o que der errado: um armazenamento, um CAPTCHA, uma página. |
 
 O middleware não inicia goroutines nem mantém estado próprio: as contagens, os banimentos e os tokens de CAPTCHA já usados ficam nos armazenamentos que você fornece aos estágios; por isso ele é seguro para uso concorrente e funciona da mesma forma em vários servidores que compartilham esses armazenamentos ([Armazenamento](storage.md)).

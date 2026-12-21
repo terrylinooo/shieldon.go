@@ -20,7 +20,7 @@ O middleware não inicia nenhuma goroutine nem mantém estado próprio, e os est
 | Logs | o armazenamento de logs, `sqlstore.NewLogRepository` (`<prefix>logs`), se você os gravar | o banco de dados |
 | Configurações em tempo de execução, a ordem dos estágios e quais estão ativados | o armazenamento de configurações, `sqlstore.NewSettingsRepository` (`<prefix>settings`) | o banco de dados; cada servidor deve reconstruir seus estágios quando elas mudam |
 | Estado da sincronização com a borda (última execução, entradas mantidas) | `sqlstore.NewEdgeStateRepository` (`<prefix>edge_syncs`, `<prefix>edge_entries`) | o banco de dados |
-| Contadores dos filtros (frequência, cookie, referer, sessões), as sondas contadas antes de um banimento, os visitantes on-line, os tokens de CAPTCHA já usados, o limite de erros do quebra-cabeça deslizante, os orçamentos de consultas dos rastreadores confiáveis, a proteção contra inundação de mensagens dos alertas | o armazenamento de contadores (`contracts.CounterStore`): `sqlstore.NewCounterStore` ou `cachestore.NewCounterStore` | o banco de dados ou um cache compartilhado |
+| Contadores dos filtros (frequência, cookie, referer, sessões), as sondas contadas antes de um banimento, os visitantes on-line, os tokens de CAPTCHA já usados, o limite de erros do quebra-cabeça deslizante, os orçamentos de consultas dos rastreadores confiáveis, a limitação de envio dos alertas | o armazenamento de contadores (`contracts.CounterStore`): `sqlstore.NewCounterStore` ou `cachestore.NewCounterStore` | o banco de dados ou um cache compartilhado |
 | Respostas DNS das regras de rastreadores confiáveis e de DNS reverso | `dns.CachedResolver` sobre qualquer `contracts.Cache` | nada é necessário: um cache por servidor apenas consulta de novo |
 | ID de sessão (os filtros de sessão contam com base nele) | seu cookie de sessão; as contagens ficam no armazenamento de contadores | um ID de sessão que todos os servidores leiam da mesma forma |
 | Tokens de CAPTCHA | o formulário do visitante, assinado com o segredo do driver | o mesmo segredo em todos os servidores |
@@ -49,7 +49,7 @@ Execute cada tarefa agendada em um único servidor, via cron, um CronJob do Kube
 
 - A limpeza (`actions.PruneExpired`, o `Prune` do armazenamento de contadores SQL), por exemplo, diariamente; consulte [Armazenamento](storage.md#scheduled-clean-up).
 - A sincronização com a borda (`edge.Sync` ou `actions.SyncEdge`), por exemplo, a cada cinco minutos. Execute uma sincronização por vez para cada lista; consulte [Firewalls de borda](edge-firewalls.md#running-the-sync).
-- Os resumos de alertas (`send.Flush(ctx)`), pelo menos uma vez por janela da proteção contra inundação de mensagens, construídos da mesma forma que as requisições os constroem; consulte [Alertas](alerts.md#the-throttle).
+- Os resumos de alertas (`send.Flush(ctx)`), pelo menos uma vez por janela da limitação de envio, construídos da mesma forma que as requisições os constroem; consulte [Alertas](alerts.md#the-throttle).
 
 ## Proxies confiáveis atrás de um load balancer e de uma borda {#trusted-proxies-behind-a-load-balancer-and-an-edge}
 

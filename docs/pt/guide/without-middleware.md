@@ -155,7 +155,7 @@ _, _ = firewall, ban
 // send.Flush(ctx) sends the summaries no later ban brings.
 ```
 
-Consulte [Alertas](alerts.md) para conhecer os canais, a proteção contra inundação de mensagens e o que falha e de que forma. Sem o middleware, chame `deferred.Begin(ctx)` antes da inspeção e `deferred.Send(ctx)` depois que a resposta for escrita, usando o contexto retornado por `Begin`.
+Consulte [Alertas](alerts.md) para conhecer os canais, a limitação de envio e o que falha e de que forma. Sem o middleware, chame `deferred.Begin(ctx)` antes da inspeção e `deferred.Send(ctx)` depois que a resposta for escrita, usando o contexto retornado por `Begin`.
 
 ## Firewall de borda {#edge-firewall}
 

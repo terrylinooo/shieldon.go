@@ -115,7 +115,7 @@ Outras protegem o que um administrador espera dos estágios do próprio Shieldon
 | `custom_allow_before_ip`: um componente ou um estágio seu que pode permitir é executado acima da regra de IP | aviso | Quem ele deixa entrar escapa da lista de negação de IP. |
 | `crawlers_blocked`: um estágio que bloqueia (que não é um filtro), exceto a regra de IP, as regras armazenadas e um estágio que solicita banimentos, é executado acima dos rastreadores confiáveis | aviso | Um mecanismo de busca legítimo que ele identifica é bloqueado antes de ser verificado. |
 | `ban_before_allow`: um estágio que solicita banimentos (o honeypot, as sondas de scanner) é executado acima de um estágio que pode permitir, exceto a regra de IP e as regras armazenadas | aviso | Quem quer que esse outro estágio deixasse entrar, como um rastreador confiável, acaba banido. |
-| `session_limit_unguarded`: o limite de usuários on-line é executado sem o filtro de frequência acima dele | aviso | Um bot que descarta seu cookie ocupa um novo lugar a cada requisição. |
+| `session_limit_unguarded`: o limite de visitantes on-line é executado sem o filtro de frequência acima dele | aviso | Um bot que descarta seu cookie ocupa um novo lugar a cada requisição. |
 | `stored_rules_off`: as regras armazenadas estão desativadas enquanto os banimentos temporários estão ativados | aviso | Os banimentos são armazenados, mas nada age sobre eles. |
 
 Os avisos que afrouxam o firewall (`custom_bans_skipped`, `custom_allow_before_ip`, `stored_rules_off`, `nothing_enabled`) retornam `NeedsConfirmation()` no seu `enums.OrderProblem`: o painel PHP pede a senha novamente antes de salvá-los, e uma página administrativa sua também deve pedir uma confirmação.

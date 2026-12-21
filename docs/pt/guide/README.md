@@ -29,7 +29,7 @@ Este módulo é a versão para Go do Core do projeto PHP, a parte do Shieldon 3.
 
 | Documento | O que aborda |
 |---|---|
-| [Alertas](alerts.md) | Alertas de banimento para Slack, Discord e Telegram, a proteção contra inundação de mensagens, o envio após a resposta. |
+| [Alertas](alerts.md) | Alertas de banimento para Slack, Discord e Telegram, a limitação de envio, o envio após a resposta. |
 | [Firewalls de borda](edge-firewalls.md) | Como enviar banimentos permanentes ao Cloudflare, AWS WAF, Google Cloud Armor ou Azure WAF, e como ler o endereço do cliente atrás de uma borda. |
 | [Armazenamento](storage.md) | Os armazenamentos SQL, em cache e em memória, e a limpeza agendada. |
 | [Execução em vários servidores](several-servers.md) | Onde fica cada estado e o que todos os servidores devem compartilhar. |

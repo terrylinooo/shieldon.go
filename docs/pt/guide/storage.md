@@ -2,7 +2,7 @@
 
 [Toda a documentação](README.md)
 
-O Shieldon mantém quatro tipos de estado: regras (banimentos e permissões), contadores (as contagens dos filtros, os tokens de CAPTCHA já utilizados, o controle de envio de alertas), logs e configurações. Cada um tem um contrato e vários armazenamentos.
+O Shieldon mantém quatro tipos de estado: regras (banimentos e permissões), contadores (as contagens dos filtros, os tokens de CAPTCHA já utilizados, a limitação de envio dos alertas), logs e configurações. Cada um tem um contrato e vários armazenamentos.
 
 | Estado | Contrato | Armazenamentos |
 |---|---|---|

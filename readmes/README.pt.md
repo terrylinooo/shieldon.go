@@ -47,7 +47,7 @@ Cada requisição percorre um pipeline de estágios dentro da sua aplicação. A
 - **[Sondas de scanner](https://terrylinooo.github.io/shieldon.go/pt/guide/scanner-probes.html)**: `/.env`, `/wp-login.php` e os demais caminhos que scanners tentam acessar são negados, e um scanner que insiste é banido.
 - **[Componentes de regras](https://terrylinooo.github.io/shieldon.go/pt/guide/rule-components.html)**: reordene e ative ou desative os estágios em tempo de execução, com verificação de ordem, e crie regras sem escrever código.
 - **[Firewalls de borda](https://terrylinooo.github.io/shieldon.go/pt/guide/edge-firewalls.html)**: banimentos permanentes enviados ao Cloudflare, AWS WAF, Google Cloud Armor ou Azure WAF, sem nenhum SDK de nuvem.
-- **[Alertas](https://terrylinooo.github.io/shieldon.go/pt/guide/alerts.html)**: Slack, Discord e Telegram, com proteção contra inundação de mensagens, enviados após a resposta.
+- **[Alertas](https://terrylinooo.github.io/shieldon.go/pt/guide/alerts.html)**: Slack, Discord e Telegram, com limitação de envio, enviados após a resposta.
 - **[Configurações e ações em tempo de execução](https://terrylinooo.github.io/shieldon.go/pt/guide/configuration.html)**: bana, permita e desbana endereços, altere limites e reordene os estágios com o site em funcionamento.
 - **[Armazenamento](https://terrylinooo.github.io/shieldon.go/pt/guide/storage.html)**: MySQL, PostgreSQL ou SQLite via `database/sql`, qualquer cache para os contadores, ou memória para um único processo; [vários servidores](https://terrylinooo.github.io/shieldon.go/pt/guide/several-servers.html) podem compartilhá-los.
 - **[Frameworks](https://terrylinooo.github.io/shieldon.go/pt/guide/frameworks.html)**: `net/http`, Chi, Gorilla, Echo, Gin e Fiber.

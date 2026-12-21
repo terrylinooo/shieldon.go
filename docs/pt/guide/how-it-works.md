@@ -11,8 +11,8 @@ Esta página explica o que o Shieldon faz com uma requisição: os termos que ut
 | Estágio | Uma etapa do pipeline de inspeção: uma regra ou um filtro (`inspection.Stage`). |
 | Regra | Um estágio que decide com base na aparência da requisição (seu endereço, user agent, cabeçalhos, caminho). Pacote `inspection/checks`. |
 | Filtro | Um estágio que decide com base em como o cliente se comporta ao longo do tempo (suas contagens). Pacote `inspection/filters`. |
-| Veredicto | O que um estágio decide: permitir, negar, desafio ou fila (`inspection.Verdict`). |
-| Bloqueada | Uma requisição que recebeu qualquer veredicto diferente de permitir. |
+| Veredicto | O que um estágio decide: `allow` (permitir), `deny` (negar), `challenge` (desafiar) ou `queue` (enfileirar) (`inspection.Verdict`). |
+| Bloqueada | Uma requisição que recebeu qualquer veredicto diferente de `allow`. |
 | Rastreador confiável | Um rastreador de mecanismo de busca (Google, Bing e outros) verificado por DNS. |
 | Banimento temporário | Um banimento que começa quando um estágio (geralmente um filtro) desafia um visitante; ele termina após algum tempo ou quando o visitante resolve o CAPTCHA. |
 | Banimento permanente | Um banimento que nunca expira sozinho e que um CAPTCHA não pode suspender: um banimento escalado, um banimento manual sem expiração ou um banimento solicitado por estágio sem expiração. Estes, assim como banimentos manuais com expiração, são enviados aos [firewalls de borda](edge-firewalls.md). |
@@ -90,7 +90,7 @@ Um cliente é um endereço IPv4 ou uma rede IPv6 (`/64` por padrão, `IPv6Prefix
 - **Banimentos temporários** (`rules.NewTemporaryBans`, passado com `shieldon.WithTemporaryBans`). Um visitante que um estágio desafia é banido pelos segundos que você definir (uma hora nos padrões do PHP) e vê o CAPTCHA em todas as requisições até resolvê-lo ou até o banimento terminar. Sem isso, o desafio dura apenas enquanto a janela que o disparou estiver ativa.
 - **Escalada** (desativada por padrão, como no PHP). Passe `rules.DefaultEscalation()` (ou `rules.NewEscalation`) para `checks.NewRuleListRule`: um visitante banido que continua enviando requisições em rápida sucessão (10 requisições, cada uma no máximo 5 segundos após a anterior; uma pausa de 1.800 segundos reinicia a contagem) é banido em definitivo. Isso custa uma gravação por requisição de um visitante banido. Ative com cautela: pessoas também acabam acionando isso (alguém recarregando a página de desafio, uma single-page app que dispara várias requisições por visualização, muitos usuários atrás de um único endereço).
 - **Banimentos manuais** são criados com `actions.BanIP`; um CAPTCHA não pode suspendê-los. `actions.UnbanIP` remove um banimento, e `actions.AllowIP` permite um endereço.
-- **Banimentos solicitados por estágio.** O [honeypot](honeypot.md) e as [sondas de scanner](scanner-probes.md) banem o próprio cliente; um estágio próprio seu também pode fazê-lo, retornando `inspection.Deny(reason, detail, ctx, inspection.BanFor(3600))` (ou `inspection.BanForGood()`). Eles são armazenados pelo `rules.RequestedBans` que você passa com `shieldon.WithRequestedBans`.
+- **Banimentos solicitados por estágio.** O [honeypot](honeypot.md) e as [sondas de scanner](scanner-probes.md) banem o cliente por conta própria; um estágio seu também pode fazê-lo, retornando `inspection.Deny(reason, detail, ctx, inspection.BanFor(3600))` (ou `inspection.BanForGood()`). Eles são armazenados pelo `rules.RequestedBans` que você passa com `shieldon.WithRequestedBans`.
 
 Os banimentos são lidos pelo estágio de lista de regras. Sem ele, banimentos temporários ainda são armazenados, mas nada age sobre eles. Banimentos permanentes podem ser enviados aos [firewalls de borda](edge-firewalls.md).
 

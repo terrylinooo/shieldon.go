@@ -2,7 +2,7 @@
 
 [Toda a documentação](README.md)
 
-O que o Shieldon para Go não faz, ou faz com uma concessão que você precisa conhecer antes de depender dele.
+O que o Shieldon for Go não faz, ou faz com uma concessão que você precisa conhecer antes de depender dele.
 
 - **Banimentos são por endereço, contagens são por rede**. Banimentos temporários e a escalada valem por endereço IP, enquanto os filtros contam clientes IPv6 por `/64` (`IPv6Prefix` na configuração de cada filtro). Como a contagem é compartilhada, um cliente que alterna endereços dentro do seu `/64` aciona os filtros de novo imediatamente, mas cada novo endereço recebe seu próprio banimento. Associar os banimentos à rede baniria também todos que a compartilham, e um banimento permanente sobre um `/64` é drástico demais para ser o padrão.
 - **O firewall bloqueia em caso de falha (fail closed)**. Se um armazenamento estiver fora do ar, as requisições que passam pelo middleware recebem um 503 em vez de seguirem sem verificação, a menos que você defina `FailOpen` (consulte [O middleware](middleware.md#when-the-firewall-cannot-decide)).

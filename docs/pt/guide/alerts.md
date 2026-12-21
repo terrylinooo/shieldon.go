@@ -2,7 +2,7 @@
 
 [Toda a documentação](README.md)
 
-O pacote `alerts` envia alertas de banimento ao Slack, ao Discord e ao Telegram por meio de qualquer `contracts.HTTPClient` (um `*http.Client` serve), com proteção contra inundação de mensagens, e pode retê-los até que o seu handler tenha retornado.
+O pacote `alerts` envia alertas de banimento ao Slack, ao Discord e ao Telegram por meio de qualquer `contracts.HTTPClient` (um `*http.Client` serve), com limitação de envio, e pode retê-los até que o seu handler tenha retornado.
 
 ## Como configurar {#setting-it-up}
 

@@ -62,7 +62,7 @@ O que a descrição promete é levado em conta: `Verdicts` lista todas as açõe
 
 ### Solicitando um banimento {#asking-for-a-ban}
 
-Um estágio pode pedir ao firewall que banir o visitante, como fazem o honeypot e as sondas de scanner: retorne uma negação com um `inspection.BanRequest` e descreva o estágio com `Bans: true`, para que a verificação de ordem avise quando ele for executado acima de um estágio que deixa visitantes passarem.
+Um estágio pode pedir ao firewall que bana o visitante, como fazem o honeypot e as sondas de scanner: retorne uma negação com um `inspection.BanRequest` e descreva o estágio com `Bans: true`, para que a verificação de ordem avise quando ele for executado acima de um estágio que deixa visitantes passarem.
 
 ```go
 ban, err := inspection.BanFor(3600)

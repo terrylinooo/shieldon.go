@@ -1,8 +1,8 @@
-# Banir requisições feitas a mando de outros sites {#ban-requests-made-for-other-sites}
+# Banir requisições feitas para outros sites {#ban-requests-made-for-other-sites}
 
 [Toda a documentação](README.md)
 
-O [honeypot](honeypot.md) e as [sondas de scanner](scanner-probes.md) banem um cliente que requisita uma URL que nenhum visitante do seu site acessa. Esta página explica por que uma requisição que um navegador fez a mando de outro site é negada, mas não gera banimento por padrão. Explica também o que a opção que passa a banir essas requisições consegue pegar e qual é o custo disso.
+O [honeypot](honeypot.md) e as [sondas de scanner](scanner-probes.md) banem um cliente que requisita uma URL que nenhum visitante do seu site acessa. Esta página explica por que uma requisição que um navegador fez para outro site é negada, mas não gera banimento por padrão. Explica também o que a opção que passa a banir essas requisições consegue pegar e qual é o custo disso.
 
 ## O risco {#the-risk}
 
@@ -19,7 +19,7 @@ Os navegadores informam de onde vem uma requisição no cabeçalho `Sec-Fetch-Si
 | `same-site` | Feita por outra origem do mesmo site (um subdomínio irmão). |
 | `cross-site` | Feita por qualquer outro site. |
 
-Por padrão, uma requisição feita a mando de outro site ou de outra origem (`cross-site` ou `same-site`) é negada e registrada, mas ninguém é banido. Cada estágio tem uma opção para banir também essas requisições: `BanCrossSite` em `checks.HoneypotConfig` e em `checks.ProbeConfig` (nas configurações em tempo de execução, `honeypot.ban_cross_site` e `probes.ban_cross_site`). As duas são falsas por padrão:
+Por padrão, uma requisição feita para outro site ou para outra origem (`cross-site` ou `same-site`) é negada e registrada, mas ninguém é banido. Cada estágio tem uma opção para banir também essas requisições: `BanCrossSite` em `checks.HoneypotConfig` e em `checks.ProbeConfig` (nas configurações em tempo de execução, `honeypot.ban_cross_site` e `probes.ban_cross_site`). As duas são falsas por padrão:
 
 ```go
 config := checks.DefaultProbeConfig()
