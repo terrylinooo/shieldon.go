@@ -1,4 +1,4 @@
-# Bannare le richieste fatte per altri siti {#ban-requests-made-for-other-sites}
+# Bannare le richieste effettuate per altri siti {#ban-requests-made-for-other-sites}
 
 [Tutta la documentazione](README.md)
 

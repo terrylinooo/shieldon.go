@@ -2,7 +2,7 @@
 
 [Tutta la documentazione](README.md)
 
-Cosa non fa Shieldon per Go, oppure cosa fa con un compromesso che dovresti conoscere prima di farvi affidamento.
+Cosa non fa Shieldon for Go, oppure cosa fa con un compromesso che dovresti conoscere prima di farvi affidamento.
 
 - **I ban valgono per indirizzo, i conteggi per rete**. I ban temporanei e l'escalation valgono per singolo indirizzo IP, mentre i filtri contano i client IPv6 per `/64` (`IPv6Prefix` nella configurazione di ciascun filtro). Un client che cambia indirizzo all'interno del proprio `/64` fa scattare di nuovo i filtri immediatamente, perché il conteggio è condiviso, ma ogni nuovo indirizzo riceve un ban a sé. Applicare i ban all'intera rete bannerebbe anche chiunque la condivida, e un ban permanente su un `/64` è uno strumento troppo grossolano per essere il comportamento predefinito.
 - **Il firewall è fail-closed**. Se uno store non è disponibile, le richieste che passano dal middleware ricevono un 503 invece di proseguire senza controlli, a meno che tu non imposti `FailOpen` (consulta [Il middleware](middleware.md#when-the-firewall-cannot-decide)).

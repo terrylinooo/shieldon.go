@@ -13,7 +13,7 @@ export default {
     nav: {
       gettingStarted: 'Per iniziare',
       protection: 'Protezione',
-      operations: 'Operazioni',
+      operations: 'Operatività',
       apiReference: 'Riferimento API',
       docsIndex: 'Indice della documentazione',
       changelog: 'Changelog',
@@ -24,7 +24,7 @@ export default {
       groups: {
         gettingStarted: 'Per iniziare',
         protection: 'Protezione',
-        operations: 'Operazioni',
+        operations: 'Operatività',
         beyond: 'Oltre il middleware',
       },
       pages: {
@@ -37,7 +37,7 @@ export default {
         'rule-components': 'Componenti delle regole',
         'honeypot': 'Honeypot',
         'scanner-probes': 'Sonde degli scanner',
-        'cross-site-bans': 'Ban cross-site',
+        'cross-site-bans': 'Bannare le richieste effettuate per altri siti',
         'javascript-cookie': 'Il cookie JavaScript',
         'captcha': 'Driver CAPTCHA',
         'alerts': 'Avvisi',

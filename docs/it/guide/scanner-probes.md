@@ -36,7 +36,7 @@ La fase vede soltanto le richieste che la raggiungono, e la maggior parte delle 
 
 ## Cosa fa {#what-it-does}
 
-Una richiesta verso un percorso esca, con qualsiasi metodo, viene negata (motivo `scan_probe`), e il client viene bannato non appena ha effettuato `BanAfter` richieste di questo tipo entro `BanWindow` secondi (3 entro 10 minuti per impostazione predefinita) per `BanSeconds` (un giorno; nil per un ban definitivo, che viene inoltre inviato ai [firewall edge](edge-firewalls.md)). Il conteggio serve solo a risparmiare una persona che ha seguito un link obsoleto, mentre uno scanner ne prova decine.
+Una richiesta verso un percorso del catalogo delle sonde, con qualsiasi metodo, viene negata (motivo `scan_probe`), e il client viene bannato non appena ha effettuato `BanAfter` richieste di questo tipo entro `BanWindow` secondi (3 entro 10 minuti per impostazione predefinita) per `BanSeconds` (un giorno; nil per un ban definitivo, che viene inoltre inviato ai [firewall edge](edge-firewalls.md)). Il conteggio serve solo a risparmiare una persona che ha seguito un link obsoleto, mentre uno scanner ne prova decine.
 
 - Il conteggio viene mantenuto nello store dei contatori passato a `RequestedBans`, quindi è condiviso tra i tuoi server se lo è lo store. Senza uno store dei contatori, il ban viene salvato alla prima sonda.
 - Somma la finestra corrente e quella precedente, così uno scanner che cadenza le sonde sul limite della finestra viene comunque conteggiato.
@@ -76,7 +76,7 @@ Maiuscole e minuscole vengono ignorate. Un pattern richiede almeno 3 caratteri o
 
 ## Una route della tua app vince sempre {#a-route-of-your-app-always-wins}
 
-Un percorso servito dalla tua app non è mai una sonda, qualunque cosa dicano i pattern. Passa le route come `ProbeConfig.Routes`, un `probes.AppRoutes` (un solo metodo: la route che risponde a un percorso, se esiste). `probes.NewStaticAppRoutes` accetta un elenco di percorsi, scritti come pattern. Una route che risponde a qualsiasi cosa (il catch-all di una single-page app) non deve essere elencata: altrimenti nessun percorso esca risulterebbe «estraneo». I percorsi che ti appartengono ma a cui nessuna route dell'app risponde (una pagina servita da un web server posto davanti, un vecchio link mantenuto attivo) vanno inseriti nelle eccezioni del catalogo.
+Un percorso servito dalla tua app non è mai una sonda, qualunque cosa dicano i pattern. Passa le route come `ProbeConfig.Routes`, un `probes.AppRoutes` (un solo metodo: la route che risponde a un percorso, se esiste). `probes.NewStaticAppRoutes` accetta un elenco di percorsi, scritti come pattern. Una route che risponde a qualsiasi cosa (il catch-all di una single-page app) non deve essere elencata: altrimenti nessun percorso sonda risulterebbe «estraneo». I percorsi che ti appartengono ma a cui nessuna route dell'app risponde (una pagina servita da un web server posto davanti, un vecchio link mantenuto attivo) vanno inseriti nelle eccezioni del catalogo.
 
 ## Richieste che non portano a un ban {#hits-that-do-not-ban}
 

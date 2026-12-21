@@ -2,7 +2,7 @@
 
 [Tutta la documentazione](README.md)
 
-Il pacchetto `github.com/terrylinooo/shieldon.go/middleware` esegue il firewall davanti a qualsiasi handler `net/http`. `middleware.New` restituisce una `func(http.Handler) http.Handler`, la forma accettata da ogni router Go; consulta [Framework](frameworks.md). Questa pagina spiega come il middleware gestisce ciascun verdetto e descrive le sue opzioni, l'indirizzo del client dietro un proxy, le sessioni, le pagine e il loro aspetto, oltre a cosa succede quando uno store non è disponibile.
+Il package `github.com/terrylinooo/shieldon.go/middleware` esegue il firewall davanti a qualsiasi handler `net/http`. `middleware.New` restituisce una `func(http.Handler) http.Handler`, la forma accettata da ogni router Go; consulta [Framework](frameworks.md). Questa pagina spiega come il middleware gestisce ciascun verdetto e descrive le sue opzioni, l'indirizzo del client dietro un proxy, le sessioni, le pagine e il loro aspetto, oltre a cosa succede quando uno store non è disponibile.
 
 - [Cosa fa](#what-it-does)
 - [Opzioni](#options)

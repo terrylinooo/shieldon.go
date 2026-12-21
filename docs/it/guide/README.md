@@ -21,7 +21,7 @@ Questo modulo è il port in Go del Core del progetto PHP, la parte di Shieldon 3
 | [Componenti delle regole](rule-components.md) | Ordinare le fasi e attivarle o disattivarle a runtime, il controllo dell'ordine, i componenti creati senza codice, la prova di una richiesta. |
 | [Honeypot](honeypot.md) | URL esca nascosti nel tuo JavaScript che bannano chiunque ne richieda uno. |
 | [Sonde degli scanner](scanner-probes.md) | Rifiutare i percorsi provati dagli scanner di vulnerabilità e bannare chi continua a provarli. |
-| [Bannare le richieste fatte per altri siti](cross-site-bans.md) | Perché una richiesta che un browser ha effettuato per un altro sito non viene bannata per impostazione predefinita, e l'opzione che la fa bannare. |
+| [Bannare le richieste effettuate per altri siti](cross-site-bans.md) | Perché una richiesta che un browser ha effettuato per un altro sito non viene bannata per impostazione predefinita, e l'opzione che la fa bannare. |
 | [Il cookie JavaScript](javascript-cookie.md) | Sottoporre una sfida ai client che non eseguono JavaScript, senza compromettere il funzionamento dei client AJAX e API. |
 | [Driver CAPTCHA](captcha.md) | Immagine, proof of work, puzzle a scorrimento, reCAPTCHA e Turnstile: cosa dimostra e quanto costa ciascuno. |
 

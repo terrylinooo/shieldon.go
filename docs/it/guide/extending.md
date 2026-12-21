@@ -102,7 +102,7 @@ schema := settings.DefaultSchema().With(blocked)
 
 - Ogni store è un'interfaccia: `rules.RuleRepository`, `contracts.CounterStore`, `logs.Repository`, `contracts.SettingsRepository`, `edge.StateRepository` e `components.Repository`. Implementane una per conservare quello stato altrove; [Archiviazione](storage.md) elenca quelle incluse. `cachestore.NewCounterStore` accetta qualsiasi `contracts.Cache` (`Get`, `Set` con un TTL, `Delete`), il che di solito richiede meno lavoro che scrivere uno store dei contatori da zero.
 - Per un altro canale di avviso, implementa `alerts.Sender` e passalo a `alerts.NewChannels` come `alerts.Channel{Name: "...", Sender: ...}`. Per inviare tramite un altro client HTTP, implementa `alerts.WebhookPoster`. Consulta [Avvisi](alerts.md#channels).
-- Gli eventi (pacchetto `events`) vengono inviati a qualsiasi `contracts.EventDispatcher`; quello incluso è `dispatch.New`. Consulta [Come funziona](how-it-works.md#events).
+- Gli eventi (package `events`) vengono inviati a qualsiasi `contracts.EventDispatcher`; quello incluso è `dispatch.New`. Consulta [Come funziona](how-it-works.md#events).
 
 ## Vedi anche {#see-also}
 
