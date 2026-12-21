@@ -274,8 +274,9 @@ func address(value string) string {
 // requestPath returns the path of a request target: cut at "#" and "?",
 // then, for a target not starting with "/", what PHP's parse_url() gives as
 // the path (internal/phpurl), or "/" when it has none or the target is
-// malformed. The path is kept byte for byte: no decoding or re-escaping,
-// so probes and the honeypot see exactly what was asked for.
+// malformed. The path is not decoded or re-escaped, so probes and the
+// honeypot see what was asked for; the one change is that parse_url, and so
+// phpurl, turns control characters into "_" in a target not starting with "/".
 func requestPath(target string) string {
 	path, _, _ := strings.Cut(target, "#")
 	path, _, _ = strings.Cut(path, "?")
