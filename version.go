@@ -5,7 +5,7 @@
 package shieldon
 
 // Version is the version of this port.
-const Version = "0.1.0"
+const Version = "1.0.0"
 
 // UserAgent returns the User-Agent string the library sends on outgoing
 // HTTP requests (CAPTCHA checks, alert webhooks, edge firewall updates).

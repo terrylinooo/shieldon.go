@@ -6,7 +6,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.0]
+## [1.0.0]
 
 The first release of the port: everything of Shieldon 3.x Core, with
 `net/http` middleware in front of it. Not tagged yet.
