@@ -4,8 +4,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -86,5 +88,25 @@ func TestReturnsAnErrorForErrorsOtherStatusesAndBodiesThatAreNotJSONObjects(t *t
 func TestHTTPFormPosterRefusesABadURL(t *testing.T) {
 	if _, err := NewHTTPFormPoster(&formClient{}).Post(ctx, "https://exa mple.com/\x7f", nil); !errors.Is(err, ErrFormPost) {
 		t.Fatalf("error %v", err)
+	}
+}
+
+// Go only: the default client follows no redirects and has a timeout, as
+// the alerts' and the edge drivers' do: a redirect fails as its status,
+// without a second request.
+func TestTheDefaultFormClientFollowsNoRedirects(t *testing.T) {
+	poster := NewHTTPFormPoster(nil)
+	if c, ok := poster.client.(*http.Client); !ok || c.Timeout != DefaultTimeout {
+		t.Fatalf("client = %#v", poster.client)
+	}
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+	}))
+	defer server.Close()
+	_, err := poster.Post(t.Context(), server.URL+"/verify", map[string]string{"secret": "s"})
+	if !errors.Is(err, ErrFormPost) || !strings.Contains(err.Error(), "status 302") || requests.Load() != 1 {
+		t.Errorf("err = %v after %d requests", err, requests.Load())
 	}
 }

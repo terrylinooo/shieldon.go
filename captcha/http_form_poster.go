@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/terrylinooo/shieldon.go/contracts"
 )
@@ -22,17 +23,37 @@ const maxAnswerBytes = 1 << 20
 // (PHP Psr18FormPoster returns null for all three).
 var ErrFormPost = errors.New("captcha: the verification request failed")
 
+// DefaultTimeout bounds a verification request through the default HTTP
+// client of HTTPFormPoster.
+const DefaultTimeout = 5 * time.Second
+
 // HTTPFormPoster is a contracts.FormPoster on any contracts.HTTPClient,
 // such as an *http.Client (PHP Psr18FormPoster). Give the client a short
 // timeout (a few seconds): the visitor waits for the answer.
+//
+// Redirects are the client's: an *http.Client follows them by default,
+// and a 301, 302 or 303 turns the POST into a GET without the form, which
+// the provider answers with an error, so the answer is refused either way.
+// Turn them off (CheckRedirect returning http.ErrUseLastResponse), as
+// some PSR-18 clients do, and a redirect fails as its 3xx status, with no
+// second request. NewHTTPFormPoster with a nil client builds one so.
 type HTTPFormPoster struct {
 	client contracts.HTTPClient
 }
 
 var _ contracts.FormPoster = (*HTTPFormPoster)(nil)
 
-// NewHTTPFormPoster returns a form poster on client.
+// NewHTTPFormPoster returns a form poster on client. A nil client means an
+// *http.Client with a DefaultTimeout timeout that follows no redirects.
 func NewHTTPFormPoster(client contracts.HTTPClient) *HTTPFormPoster {
+	if client == nil {
+		client = &http.Client{
+			Timeout: DefaultTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+	}
 	return &HTTPFormPoster{client: client}
 }
 

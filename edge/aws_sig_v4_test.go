@@ -109,15 +109,17 @@ func TestBuildsTheCanonicalFormOfPathsQueriesPortsAndHeaderValues(t *testing.T) 
 	if want := strings.Join([]string{"GET", "/", "", "", "", empty}, "\n"); bare != want {
 		t.Errorf("bare =\n%s", bare)
 	}
-	// Go only: the other shapes of URL parse_url() reads.
+	// Go only: the other shapes of URL parse_url() reads (internal/phpurl);
+	// each expected prefix is what AwsSigV4::canonicalRequest() gives on PHP.
 	for url, want := range map[string]string{
-		"https://user:pw@example.com:x/p#frag":  "GET\n/p\n\nhost:example.com\n",
+		"https://user:pw@example.com:x/p#frag":  "GET\n/\n\n\n", // the port "x" fails parse_url()
 		"https://[2001:db8::1]:443?q=%7e#x":     "GET\n/\nq=~\nhost:[2001:db8::1]:443\n",
 		"https://[2001:db8::1]/":                "GET\n/\n\nhost:[2001:db8::1]\n",
 		"https://Example.com":                   "GET\n/\n\nhost:example.com\n",
 		"https://example.com/?A=%7E%2F%2f":      "GET\n/\nA=~%2F%2F\nhost:example.com\n",
-		"no-scheme/path":                        "GET\n/\n\n\n",
-		"://example.com/":                       "GET\n/\n\n\n",
+		"no-scheme/path":                        "GET\nno-scheme/path\n\n\n",
+		"https://h:0/":                          "GET\n/\n\nhost:h:0\n",
+		"://example.com/":                       "GET\n%3A//example.com/\n\n\n",
 		"https://example.com/%e4%b8%ad?%zz=%41": "GET\n/%25e4%25b8%25ad\n%25zz=A\nhost:example.com\n",
 	} {
 		if got, _ := edge.AWSCanonicalRequest("GET", url, nil, ""); !strings.HasPrefix(got, want) {

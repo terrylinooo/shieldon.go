@@ -41,7 +41,14 @@ func WithForward(lookup LookupFunc) SystemResolverOption {
 // NewSystemResolver returns a resolver using the system's lookups, or those
 // the options give.
 func NewSystemResolver(opts ...SystemResolverOption) *SystemResolver {
-	r := &SystemResolver{reverse: lookupAddr, forward: lookupIPAddr}
+	return newSystemResolverOn(net.DefaultResolver, opts...)
+}
+
+// newSystemResolverOn is NewSystemResolver with the default lookups on
+// system, which the tests stand in for so they do not depend on the
+// host's resolver (a parameter, not a package variable they would swap).
+func newSystemResolverOn(system netResolver, opts ...SystemResolverOption) *SystemResolver {
+	r := &SystemResolver{reverse: system.LookupAddr, forward: lookupIPAddr(system)}
 	for _, opt := range opts {
 		opt(r)
 	}
@@ -54,21 +61,16 @@ type netResolver interface {
 	LookupIPAddr(ctx context.Context, host string) ([]net.IPAddr, error)
 }
 
-// systemResolver is the resolver behind the default lookups; tests replace
-// it so they do not depend on the host's resolver.
-var systemResolver netResolver = net.DefaultResolver
-
-func lookupAddr(ctx context.Context, ip string) ([]string, error) {
-	return systemResolver.LookupAddr(ctx, ip)
-}
-
-func lookupIPAddr(ctx context.Context, hostname string) ([]string, error) {
-	addrs, err := systemResolver.LookupIPAddr(ctx, hostname)
-	out := make([]string, 0, len(addrs))
-	for _, a := range addrs {
-		out = append(out, a.String())
+// lookupIPAddr is the default A and AAAA lookup on system, as strings.
+func lookupIPAddr(system netResolver) LookupFunc {
+	return func(ctx context.Context, hostname string) ([]string, error) {
+		addrs, err := system.LookupIPAddr(ctx, hostname)
+		out := make([]string, 0, len(addrs))
+		for _, a := range addrs {
+			out = append(out, a.String())
+		}
+		return out, err
 	}
-	return out, err
 }
 
 // Hostname returns the PTR hostname of ip, normalized, or "" when ip is not

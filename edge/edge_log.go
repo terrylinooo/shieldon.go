@@ -39,7 +39,7 @@ func edgeReport(logger *slog.Logger, fn ReportFunc, err error, source, what stri
 // Describe returns what err says, safe to log (PHP EdgeLog::describe): the
 // message of this package's own errors (*SyncFailedError,
 // *InvalidSettingError), and only the type of any other, such as an HTTP
-// client's error from an HTTP of your own or a store's error from the rule
+// client's error from a Sender of your own or a store's error from the rule
 // repository, which may quote a URL, a header or a DSN: its
 // package-qualified name ("url.Error"), or "an error" for an unexported
 // type (errors.New, fmt.Errorf). A cancelled context or a passed deadline

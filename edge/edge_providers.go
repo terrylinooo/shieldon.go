@@ -98,7 +98,7 @@ var providerKeys = []struct {
 // A provider whose settings are all empty or missing is left out,
 // quietly; one that is set but malformed or incomplete is left out and
 // reported as Build does. Other keys are ignored.
-func FromSettings(http HTTP, settings map[string]any, report ReportFunc, logger *slog.Logger) []Provider {
+func FromSettings(http Sender, settings map[string]any, report ReportFunc, logger *slog.Logger) []Provider {
 	var factories []ProviderFactory
 	for _, group := range providerKeys {
 		s := map[string]string{}
@@ -110,7 +110,7 @@ func FromSettings(http HTTP, settings map[string]any, report ReportFunc, logger 
 		if joined == "" {
 			continue
 		}
-		build := map[string]func(HTTP, map[string]string) (Blocklist, error){
+		build := map[string]func(Sender, map[string]string) (Blocklist, error){
 			"cloudflare": cloudflareFromSettings,
 			"aws":        awsFromSettings,
 			"google":     googleFromSettings,
@@ -181,7 +181,7 @@ func require(s map[string]string, keys []string, message string) error {
 	return nil
 }
 
-func cloudflareFromSettings(http HTTP, s map[string]string) (Blocklist, error) {
+func cloudflareFromSettings(http Sender, s map[string]string) (Blocklist, error) {
 	if err := require(s, []string{"cloudflare_api_token", "cloudflare_account_id", "cloudflare_list_id"}, "The Cloudflare edge needs cloudflare_api_token, cloudflare_account_id and cloudflare_list_id."); err != nil {
 		return nil, err
 	}
@@ -190,7 +190,7 @@ func cloudflareFromSettings(http HTTP, s map[string]string) (Blocklist, error) {
 	return NewCloudflareIPList(http, cfg)
 }
 
-func awsFromSettings(http HTTP, s map[string]string) (Blocklist, error) {
+func awsFromSettings(http Sender, s map[string]string) (Blocklist, error) {
 	if err := require(s, []string{"aws_access_key_id", "aws_secret_access_key", "aws_region"}, "The AWS WAF edge needs aws_access_key_id, aws_secret_access_key, aws_region and an IP set."); err != nil {
 		return nil, err
 	}
@@ -210,7 +210,7 @@ func awsFromSettings(http HTTP, s map[string]string) (Blocklist, error) {
 	return NewAWSWAFIPSets(http, cfg)
 }
 
-func googleFromSettings(http HTTP, s map[string]string) (Blocklist, error) {
+func googleFromSettings(http Sender, s map[string]string) (Blocklist, error) {
 	if err := require(s, []string{"google_credentials"}, "The Google Cloud Armor edge needs google_credentials and an address group."); err != nil {
 		return nil, err
 	}
@@ -245,7 +245,7 @@ func readKeyFile(path string) string {
 
 var settingNumber = regexp.MustCompile(`^[0-9]{1,9}$`)
 
-func azureFromSettings(http HTTP, s map[string]string) (Blocklist, error) {
+func azureFromSettings(http Sender, s map[string]string) (Blocklist, error) {
 	if err := require(s, []string{"azure_tenant_id", "azure_client_id", "azure_client_secret", "azure_subscription_id", "azure_resource_group", "azure_policy_name"},
 		"The Azure WAF edge needs azure_tenant_id, azure_client_id, azure_client_secret, azure_subscription_id, azure_resource_group and azure_policy_name."); err != nil {
 		return nil, err

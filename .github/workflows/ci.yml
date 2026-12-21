@@ -45,3 +45,50 @@ jobs:
       # 100% statement coverage) runs from the one script developers run.
       - name: Gates
         run: scripts/check.sh
+
+  # The SQL stores against real servers (integration/, a module of its own,
+  # so the drivers stay out of the library's go.mod). The library's own
+  # tests run the PostgreSQL statements over SQLite and check the
+  # MySQL-only ones as text; this job runs them on the engines.
+  sql-engines:
+    runs-on: ubuntu-latest
+    name: SQL stores on MySQL and PostgreSQL
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: shieldon
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -psecret"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: shieldon
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: integration/go.mod
+          cache: true
+          cache-dependency-path: integration/go.sum
+
+      - name: SQL stores on real engines
+        working-directory: integration
+        env:
+          SHIELDON_TEST_ENGINES_REQUIRED: '1'
+          SHIELDON_TEST_MYSQL_DSN: 'root:secret@tcp(127.0.0.1:3306)/shieldon'
+          SHIELDON_TEST_POSTGRES_DSN: 'postgres://postgres:secret@127.0.0.1:5432/shieldon?sslmode=disable'
+        run: |
+          go vet ./...
+          go test -count=1 -race ./...

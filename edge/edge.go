@@ -6,8 +6,8 @@
 // nothing else (reconciliation, not a stream of changes): a
 // DesiredBlocklist works out what the list should hold, the provider's
 // Blocklist driver reads what it holds, and the difference is applied in
-// batches. FromSettings builds the built-in drivers from settings, over an
-// HTTP (ClientHTTP on any contracts.HTTPClient).
+// batches. FromSettings builds the built-in drivers from settings, over a
+// Sender (HTTPSender on any contracts.HTTPClient).
 //
 // Credentials are kept in secrets: they never appear in an error, a log
 // line or what fmt prints of a driver. The config structs the drivers are

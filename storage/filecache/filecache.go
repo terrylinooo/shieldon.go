@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,9 +26,14 @@ import (
 
 const (
 	suffix      = ".cache"
-	tempPattern = ".shieldon-cache-*"
+	tempPrefix  = ".shieldon-cache-"
+	tempPattern = tempPrefix + "*"
 	claimPrefix = ".shieldon-expired-"
 	headerSize  = 8
+	// leftoverAge is how old a temporary file or an entry moved aside for
+	// deletion must be before Prune deletes it as left behind by a process
+	// that died mid-write or mid-removal; younger ones may still be in use.
+	leftoverAge = time.Minute
 )
 
 // Cache is a contracts.Cache in a directory. Each entry is a file named
@@ -107,7 +113,10 @@ func (c *Cache) Delete(ctx context.Context, key string) error {
 }
 
 // Prune deletes every expired entry and returns how many it deleted.
-// Meant for a scheduled clean-up.
+// Meant for a scheduled clean-up. It also deletes, without counting them,
+// the files a process that died mid-write or mid-removal left behind (a
+// temporary file, an entry moved aside for deletion) once they are
+// leftoverAge old.
 func (c *Cache) Prune(ctx context.Context) (int, error) {
 	entries, err := os.ReadDir(c.dir)
 	if err != nil {
@@ -117,6 +126,12 @@ func (c *Cache) Prune(ctx context.Context) (int, error) {
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return pruned, err
+		}
+		if leftover(entry) {
+			if _, err := removeFile(filepath.Join(c.dir, entry.Name())); err != nil {
+				return pruned, err
+			}
+			continue
 		}
 		if !strings.HasSuffix(entry.Name(), suffix) {
 			continue
@@ -139,6 +154,27 @@ func (c *Cache) Prune(ctx context.Context) (int, error) {
 	return pruned, nil
 }
 
+// leftover reports whether entry is a temporary file or an entry moved
+// aside (removeExpired) that is leftoverAge old. A moved-aside entry keeps
+// the modification time of the entry, so its age is in its name; a
+// moved-aside name without one is taken as old. Ages are wall-clock time,
+// as file times are, not the cache's clock: they measure how long another
+// process may still be at work, not an entry's life.
+func leftover(entry fs.DirEntry) bool {
+	cutoff := time.Now().Add(-leftoverAge)
+	name := entry.Name()
+	if rest, ok := strings.CutPrefix(name, claimPrefix); ok {
+		stamp, _, _ := strings.Cut(rest, "-")
+		nanos, err := strconv.ParseInt(stamp, 10, 64)
+		return err != nil || !time.Unix(0, nanos).After(cutoff)
+	}
+	if !strings.HasPrefix(name, tempPrefix) {
+		return false
+	}
+	info, err := entry.Info()
+	return err == nil && !info.ModTime().After(cutoff)
+}
+
 func (c *Cache) expired(data []byte) bool {
 	return int64(binary.BigEndian.Uint64(data)) <= c.clock.Now().UnixNano()
 }
@@ -151,7 +187,8 @@ func (c *Cache) expired(data []byte) bool {
 // whatever is there now) and read again. A fresh entry is linked back,
 // unless an even newer one has arrived meanwhile, which wins.
 func (c *Cache) removeExpired(file string) (int, error) {
-	claimed := filepath.Join(c.dir, claimPrefix+rand.Text())
+	// The time in the name tells Prune when a claim was left behind.
+	claimed := filepath.Join(c.dir, claimPrefix+strconv.FormatInt(time.Now().UnixNano(), 10)+"-"+rand.Text())
 	if err := os.Rename(file, claimed); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return 0, nil

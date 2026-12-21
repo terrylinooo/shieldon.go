@@ -90,7 +90,7 @@ func (g *GoogleServiceAccount) ProjectID() string { return g.projectID }
 // in through http when the one kept has expired or is about to. It
 // returns a *SyncFailedError when Google refuses the key or cannot be
 // reached.
-func (g *GoogleServiceAccount) AccessToken(ctx context.Context, http HTTP, clock contracts.Clock) (string, error) {
+func (g *GoogleServiceAccount) AccessToken(ctx context.Context, http Sender, clock contracts.Clock) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := clock.Now()

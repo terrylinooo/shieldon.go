@@ -6,12 +6,12 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/terrylinooo/shieldon.go/enums"
 	"github.com/terrylinooo/shieldon.go/inspection"
 	"github.com/terrylinooo/shieldon.go/internal/phpstr"
+	"github.com/terrylinooo/shieldon.go/internal/phpurl"
 	"github.com/terrylinooo/shieldon.go/ipnet"
 )
 
@@ -273,99 +273,19 @@ func address(value string) string {
 
 // requestPath returns the path of a request target: cut at "#" and "?",
 // then, for a target not starting with "/", what PHP's parse_url() gives as
-// the path ("/" when it has none or the target is malformed). The path is
-// kept byte for byte: no decoding or re-escaping, so probes and the
-// honeypot see exactly what was asked for.
+// the path (internal/phpurl), or "/" when it has none or the target is
+// malformed. The path is kept byte for byte: no decoding or re-escaping,
+// so probes and the honeypot see exactly what was asked for.
 func requestPath(target string) string {
 	path, _, _ := strings.Cut(target, "#")
 	path, _, _ = strings.Cut(path, "?")
 	if path == "" || strings.HasPrefix(path, "/") {
 		return path
 	}
-	rest := path
-	if i := strings.IndexByte(path, ':'); i > 0 && isScheme(path[:i]) {
-		after := path[i+1:]
-		if port, tail := leadingDigits(after); port != "" && (tail == "" || tail[0] == '/') {
-			// "host:80/path" is a host and a port, not a scheme.
-			return orRoot(tail)
-		}
-		rest = after
+	if u, ok := phpurl.Parse(path); ok && u.Path != "" {
+		return u.Path
 	}
-	if authority, found := strings.CutPrefix(rest, "//"); found {
-		// Absolute-form request target: http://example.com/path
-		slash := strings.IndexByte(authority, '/')
-		if slash < 0 {
-			slash = len(authority)
-		}
-		if !validAuthority(authority[:slash]) {
-			return "/"
-		}
-		return orRoot(authority[slash:])
-	}
-	return orRoot(rest)
-}
-
-// isScheme reports whether s is a URL scheme: a letter, then letters,
-// digits, "+", "-" or ".".
-func isScheme(s string) bool {
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		letter := 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
-		if !letter && (i == 0 || !('0' <= c && c <= '9' || c == '+' || c == '-' || c == '.')) {
-			return false
-		}
-	}
-	return true
-}
-
-// leadingDigits splits s after its leading ASCII digits.
-func leadingDigits(s string) (string, string) {
-	i := 0
-	for i < len(s) && '0' <= s[i] && s[i] <= '9' {
-		i++
-	}
-	return s[:i], s[i:]
-}
-
-// validAuthority reports whether parse_url() accepts an authority: a
-// bracketed IPv6 host must be closed, and a port must be digits up to
-// 65535.
-func validAuthority(authority string) bool {
-	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
-		authority = authority[at+1:]
-	}
-	if strings.HasPrefix(authority, "[") {
-		end := strings.IndexByte(authority, ']')
-		if end < 0 {
-			return false
-		}
-		authority = authority[end+1:]
-		if authority == "" {
-			return true
-		}
-		if authority[0] != ':' {
-			return false
-		}
-	}
-	colon := strings.LastIndexByte(authority, ':')
-	if colon < 0 {
-		return true
-	}
-	port := authority[colon+1:]
-	digits, tail := leadingDigits(port)
-	if tail != "" {
-		return false
-	}
-	n, err := strconv.Atoi(digits)
-	return digits == "" || err == nil && n <= 65535
-}
-
-// orRoot returns path, or "/" when it is empty.
-func orRoot(path string) string {
-	if path == "" {
-		return "/"
-	}
-	return path
+	return "/"
 }
 
 // remoteHost drops the port of "host:port" or "[host]:port"; anything else

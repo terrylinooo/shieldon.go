@@ -67,7 +67,7 @@ func (c *AzureClientCredentials) ClientID() string { return c.clientID }
 // in through http when the one kept has expired or is about to. It
 // returns a *SyncFailedError when Entra ID refuses the credentials or
 // cannot be reached.
-func (c *AzureClientCredentials) AccessToken(ctx context.Context, http HTTP, clock contracts.Clock) (string, error) {
+func (c *AzureClientCredentials) AccessToken(ctx context.Context, http Sender, clock contracts.Clock) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := clock.Now()

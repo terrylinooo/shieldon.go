@@ -2,7 +2,7 @@ package captcha
 
 import (
 	"errors"
-	"image"
+	"image/color"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,13 +14,17 @@ import (
 )
 
 // otherProcess renders the puzzle as the next process would, where nothing
-// is kept from this one: the in-process copies are forgotten first.
-func (s *sliderT) otherProcess(t *testing.T, file, directory string) string {
+// is kept from this one: the in-process copies are forgotten first. adjust
+// changes the captcha before it draws.
+func (s *sliderT) otherProcess(t *testing.T, file, directory string, adjust ...func(*SliderCaptcha)) string {
 	t.Helper()
 	backgrounds.Lock()
-	backgrounds.byStamp = map[string]*image.RGBA{}
+	backgrounds.byFile = map[string]heldBackground{}
 	backgrounds.Unlock()
 	captcha := s.make(t, func(o *SliderOptions) { o.Backgrounds, o.CacheDirectory = []string{file}, directory })
+	for _, a := range adjust {
+		a(captcha)
+	}
 	return mustForm(t, captcha, s.visitor, FormOptions{})
 }
 
@@ -131,10 +135,8 @@ func TestSliderIgnoresACopyAnotherUserOwns(t *testing.T) {
 	mustForm(t, s.make(t, func(o *SliderOptions) { o.Backgrounds, o.CacheDirectory = []string{file}, directory }), s.visitor, FormOptions{})
 	writePNG(t, copies(t, directory)[0], 640, 320, blue)
 
-	fileOwned = func(fs.FileInfo) bool { return false }
-	defer func() { fileOwned = ownedByCurrentUser }()
-
-	if sliderBlue(t, s.otherProcess(t, file, directory)) {
+	another := func(c *SliderCaptcha) { c.owned = func(fs.FileInfo) bool { return false } }
+	if sliderBlue(t, s.otherProcess(t, file, directory, another)) {
 		t.Error("the copy was used")
 	}
 }
@@ -264,5 +266,62 @@ func TestSliderReportsABackgroundThatCannotBeReadAnyMore(t *testing.T) {
 				t.Fatalf("error %v", err)
 			}
 		})
+	}
+}
+
+// Go only: the process holds one picture per background file and puzzle
+// size, that of the file's latest version, so replacing backgrounds on a
+// running server does not keep every old version in memory. Regression:
+// one scaled copy was held per version for good.
+func TestSliderHoldsOnlyTheLatestVersionOfABackground(t *testing.T) {
+	s := newSlider(t)
+	file := sliderBackground(t, 2000, 1000, red)
+	captcha := s.make(t, func(o *SliderOptions) { o.Backgrounds = []string{file} })
+	real, err := realPath(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := func() int {
+		backgrounds.Lock()
+		defer backgrounds.Unlock()
+		n := 0
+		for key := range backgrounds.byFile {
+			if strings.HasPrefix(key, real+"|") {
+				n++
+			}
+		}
+		return n
+	}
+	for i, c := range []color.RGBA{red, blue, red} {
+		writePNG(t, file, 2000, 1000, c)
+		later := time.Now().Add(time.Duration(10*(i+1)) * time.Second)
+		if err := os.Chtimes(file, later, later); err != nil {
+			t.Fatal(err)
+		}
+		if html := mustForm(t, captcha, s.visitor, FormOptions{}); sliderBlue(t, html) != (c == blue) {
+			t.Errorf("version %d: an older version was drawn", i)
+		}
+	}
+	if n := held(); n != 1 {
+		t.Errorf("%d pictures held for one file", n)
+	}
+}
+
+// Go only: as in PHP, a picture already held is checked with a stat, not
+// opened and its header read again on every form.
+func TestSliderDrawsAHeldBackgroundWithoutReadingTheFile(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file of mode 0")
+	}
+	s := newSlider(t)
+	file := sliderBackground(t, 2000, 1000, red)
+	captcha := s.make(t, func(o *SliderOptions) { o.Backgrounds = []string{file} })
+	mustForm(t, captcha, s.visitor, FormOptions{})
+	if err := os.Chmod(file, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(file, 0o600) }()
+	if _, err := captcha.Form(t.Context(), s.visitor, FormOptions{}); err != nil {
+		t.Errorf("form = %v", err)
 	}
 }

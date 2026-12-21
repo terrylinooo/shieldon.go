@@ -82,7 +82,7 @@ type googleGroup struct {
 // cloud-platform scope; the account needs networksecurity.addressGroups.get,
 // networksecurity.addressGroups.update and networksecurity.operations.get.
 type GoogleAddressGroups struct {
-	http       HTTP
+	http       Sender
 	account    *GoogleServiceAccount
 	groups     []googleGroup
 	projectID  string
@@ -106,8 +106,8 @@ var (
 // NewGoogleAddressGroups returns the driver of the groups cfg names,
 // signing in as account. It returns an *InvalidSettingError when the
 // project, the location, a group or a number is malformed, or account is
-// nil (key "google_credentials"). A nil http means NewClientHTTP(nil).
-func NewGoogleAddressGroups(http HTTP, account *GoogleServiceAccount, cfg GoogleConfig) (*GoogleAddressGroups, error) {
+// nil (key "google_credentials"). A nil http means NewHTTPSender(nil).
+func NewGoogleAddressGroups(http Sender, account *GoogleServiceAccount, cfg GoogleConfig) (*GoogleAddressGroups, error) {
 	if account == nil {
 		return nil, invalidSetting("google_credentials", "The Google Cloud Armor edge needs a service account.")
 	}

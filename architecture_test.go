@@ -50,7 +50,8 @@ func (tr tree) pos(p token.Pos) string {
 }
 
 // parseTree parses every .go file under root, skipping hidden, "_"-prefixed
-// and testdata directories below it.
+// and testdata directories below it, and nested modules (a directory with a
+// go.mod of its own, such as integration/), which are not part of this one.
 func parseTree(root string) (tree, error) {
 	tr := tree{fset: token.NewFileSet()}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -60,6 +61,9 @@ func parseTree(root string) (tree, error) {
 		if d.IsDir() {
 			name := d.Name()
 			if p != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "testdata") {
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(p, "go.mod")); p != root && err == nil {
 				return filepath.SkipDir
 			}
 			return nil
@@ -364,10 +368,11 @@ func checkContracts(tr tree) []string {
 	return v
 }
 
-// moduleImportsAllowed lists, for the low-level packages, which module
-// packages they may import (stdlib is always allowed). Packages not listed
-// may import any module package; Go itself rejects cycles. This keeps the
-// leaves leaves, so later stages cannot create a cycle through them.
+// moduleImportsAllowed lists, for every library package, which module
+// packages it may import (stdlib is always allowed); "" is the module's
+// root. A package missing from it fails the gate, so a new package is
+// placed in the dependency order deliberately. This keeps the leaves
+// leaves, so later stages cannot create a cycle through them.
 var moduleImportsAllowed = map[string][]string{
 	"internal/phpstr": {},
 	"enums":           {"internal/phpstr"},
@@ -397,7 +402,7 @@ var moduleImportsAllowed = map[string][]string{
 	"rules":                {"clock", "contracts", "enums", "inspection", "ipnet"},
 	"probes":               {"inspection", "internal/glob", "internal/phpstr"},
 	"honeypot":             {"inspection", "internal/atomicfile", "internal/phpstr"},
-	"httpx":                {"enums", "inspection", "internal/atomicfile", "internal/phpstr", "internal/requestpath", "ipnet"},
+	"httpx":                {"enums", "inspection", "internal/atomicfile", "internal/phpstr", "internal/phpurl", "internal/requestpath", "ipnet"},
 	"inspection/checks":    {"contracts", "dns", "enums", "honeypot", "inspection", "inspection/filters", "internal/phpstr", "ipnet", "probes", "rules"},
 	// Stage 3: the components, the pipeline and the Firewall's events.
 	"components": {"enums", "inspection", "internal/glob", "internal/phpstr", "internal/requestpath", "ipnet"},
@@ -409,7 +414,7 @@ var moduleImportsAllowed = map[string][]string{
 	"internal/paging":    {},
 	"internal/storeerr":  {},
 	"logs":               {"clock", "enums", "inspection", "internal/paging", "internal/phpstr", "ipnet"},
-	"edge":               {"clock", "contracts", "edge/edgeresult", "enums", "internal/errname", "internal/phpstr", "internal/textlimit", "internal/vault", "ipnet", "rules"},
+	"edge":               {"clock", "contracts", "edge/edgeresult", "enums", "internal/errname", "internal/phpstr", "internal/phpurl", "internal/textlimit", "internal/vault", "ipnet", "rules"},
 	"edge/edgeresult":    {"clock", "enums", "ipnet", "rules"},
 	"internal/edgestate": {"edge", "internal/phpstr", "ipnet"},
 	"storage":            {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/paging", "internal/storeerr", "logs", "rules"},
@@ -423,13 +428,17 @@ var moduleImportsAllowed = map[string][]string{
 	"captcha": {"contracts", "inspection", "internal/phpstr", "ipnet"},
 	// Stage 6: the alerts. They read the ban events and the shared counter
 	// store, and post through contracts.HTTPClient.
-	"alerts": {"clock", "contracts", "dispatch", "enums", "events", "internal/errname", "internal/phpstr", "internal/textlimit", "internal/vault"},
+	"alerts": {"clock", "contracts", "dispatch", "enums", "events", "internal/errname", "internal/phpstr", "internal/phpurl", "internal/textlimit", "internal/vault"},
 	// Stage 7: what the alerts and the edge drivers share (the secret
 	// holder, the truncation and the safe naming of errors), moved out of
 	// alerts so that edge needs nothing of it.
 	"internal/vault":     {},
 	"internal/textlimit": {},
 	"internal/errname":   {},
+	// PHP's parse_url(), which the visitor factory (the request path),
+	// the alerts (the pieces of a URL to redact) and the AWS signer read
+	// URLs with.
+	"internal/phpurl": {"internal/phpstr"},
 	// Stage 8: the run-time settings and the actions. settings reads the
 	// stores' key rules and the stages' limits; the actions sit on top of
 	// everything but the Firewall and the middleware.
@@ -440,6 +449,10 @@ var moduleImportsAllowed = map[string][]string{
 	// deferred alerts; no library package imports it
 	// (checkMiddlewareIsTop).
 	"middleware": {"", "actions", "alerts", "captcha", "enums", "httpx", "inspection"},
+	// The Firewall (stage 3): the pipeline runs through inspection, the
+	// rules are its bans and allows, and it dispatches its events. It
+	// compiles in neither the stores, the edge providers nor the alerts.
+	"": {"clock", "contracts", "events", "inspection", "rules"},
 }
 
 // The middleware is the top of the module: no library package imports it,
@@ -463,9 +476,15 @@ func checkMiddlewareIsTop(tr tree) []string {
 
 func checkDependencyDirection(tr tree) []string {
 	var v []string
+	unlisted := map[string]bool{}
 	for _, f := range tr.libraryFiles() {
-		allowed, listed := moduleImportsAllowed[f.dir]
+		dir := strings.TrimPrefix(f.dir, ".") // the root is "" in the map
+		allowed, listed := moduleImportsAllowed[dir]
 		if !listed {
+			if !unlisted[f.dir] {
+				unlisted[f.dir] = true
+				v = append(v, fmt.Sprintf("package %s is not listed in moduleImportsAllowed; add it with the module packages it may import", f.dir))
+			}
 			continue
 		}
 		for _, imp := range f.file.Imports {
@@ -707,6 +726,13 @@ func TestArchRulesCatchViolations(t *testing.T) {
 			"contracts/contracts.go:3: package contracts must not import github.com/terrylinooo/shieldon.go/enums",
 			"enums/enums.go:3: package enums must not import github.com/terrylinooo/shieldon.go/ipnet",
 			"ipnet/ipnet.go:4: package ipnet must not import github.com/terrylinooo/shieldon.go/contracts",
+			"package debug is not listed in moduleImportsAllowed; add it with the module packages it may import",
+			"package http is not listed in moduleImportsAllowed; add it with the module packages it may import",
+			"package listed is not listed in moduleImportsAllowed; add it with the module packages it may import",
+			"package strayenum is not listed in moduleImportsAllowed; add it with the module packages it may import",
+			"package thirdparty is not listed in moduleImportsAllowed; add it with the module packages it may import",
+			"package topimport is not listed in moduleImportsAllowed; add it with the module packages it may import",
+			"package unlisted is not listed in moduleImportsAllowed; add it with the module packages it may import",
 		},
 		"middleware is top": {
 			"topimport/topimport.go:3: package topimport must not import github.com/terrylinooo/shieldon.go/middleware; nothing in the library sits above the middleware",

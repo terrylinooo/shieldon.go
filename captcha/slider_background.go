@@ -10,6 +10,7 @@ import (
 	"image/draw"
 	_ "image/gif" // backgrounds may be GIF files
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -31,17 +32,21 @@ func (e *backgroundError) Error() string {
 }
 func (e *backgroundError) Unwrap() error { return ErrBackground }
 
-// backgrounds holds each background decoded and scaled, by file, version
-// and puzzle size, for the rest of the process.
+// backgrounds holds each background decoded and scaled, for the rest of
+// the process: one picture per file and puzzle size, the one of the
+// file's latest version (its stamp), so a background replaced on a
+// running server takes the place of the old one instead of adding to it.
 var backgrounds = struct {
 	sync.Mutex
-	byStamp map[string]*image.RGBA
-}{byStamp: map[string]*image.RGBA{}}
+	byFile map[string]heldBackground
+}{byFile: map[string]heldBackground{}}
 
-// fileOwned reports whether a file belongs to the user this process runs
-// as (always true where files have no owners). A variable, so the tests
-// can stand in for a file of another user, which takes root to make.
-var fileOwned = ownedByCurrentUser
+// heldBackground is a scaled background and the stamp of the version it
+// was scaled from.
+type heldBackground struct {
+	stamp   string
+	picture *image.RGBA
+}
 
 // checkPicture checks a background file's header only, so a picture too
 // large to decode is refused here and not on a visitor's page.
@@ -92,43 +97,45 @@ func (c *SliderCaptcha) picture() (*image.RGBA, bool, error) {
 // process.
 func (c *SliderCaptcha) background(file string) (*image.RGBA, error) {
 	real, err := realPath(file)
-	var f *os.File
+	var info fs.FileInfo
 	if err == nil {
-		f, err = os.Open(real)
+		info, err = os.Stat(real)
 	}
 	if err != nil {
 		return nil, &backgroundError{file: file}
 	}
-	defer f.Close()
-	info, err := f.Stat()
+	width, height := strconv.Itoa(c.options.Width), strconv.Itoa(c.options.Height)
+	stamp := strings.Join([]string{
+		real, strconv.FormatInt(info.ModTime().Unix(), 10), strconv.FormatInt(info.Size(), 10), width, height,
+	}, "|")
+	key := strings.Join([]string{real, width, height}, "|")
+
+	// As in PHP, a picture already held costs a stat, not a header read.
+	backgrounds.Lock()
+	held, ok := backgrounds.byFile[key]
+	backgrounds.Unlock()
+	if ok && held.stamp == stamp {
+		return held.picture, nil
+	}
+	f, err := os.Open(real)
 	var config image.Config
 	if err == nil {
+		defer f.Close()
 		config, _, err = image.DecodeConfig(f)
 	}
 	if err != nil {
 		return nil, &backgroundError{file: file}
 	}
-	stamp := strings.Join([]string{
-		real, strconv.FormatInt(info.ModTime().Unix(), 10), strconv.FormatInt(info.Size(), 10),
-		strconv.Itoa(c.options.Width), strconv.Itoa(c.options.Height),
-	}, "|")
-
-	backgrounds.Lock()
-	picture, ok := backgrounds.byStamp[stamp]
-	backgrounds.Unlock()
-	if ok {
-		return picture, nil
-	}
-
-	width, height := float64(config.Width), float64(config.Height)
-	scale := math.Min(1.0, math.Max(2*float64(c.options.Width)/width, 2*float64(c.options.Height)/height))
-	size := image.Point{X: max(1, int(math.Ceil(width*scale))), Y: max(1, int(math.Ceil(height*scale)))}
+	sourceWidth, sourceHeight := float64(config.Width), float64(config.Height)
+	scale := math.Min(1.0, math.Max(2*float64(c.options.Width)/sourceWidth, 2*float64(c.options.Height)/sourceHeight))
+	size := image.Point{X: max(1, int(math.Ceil(sourceWidth*scale))), Y: max(1, int(math.Ceil(sourceHeight*scale)))}
 
 	// A smaller picture is decoded as quickly as its copy would be.
 	var cache, family string
+	var picture *image.RGBA
 	if scale < 1.0 && c.options.CacheDirectory != "" {
 		cache, family = c.cacheFile(real, stamp)
-		picture = cached(cache, size)
+		picture = cached(cache, size, c.owned)
 	}
 
 	if picture == nil {
@@ -145,7 +152,7 @@ func (c *SliderCaptcha) background(file string) (*image.RGBA, error) {
 	}
 
 	backgrounds.Lock()
-	backgrounds.byStamp[stamp] = picture
+	backgrounds.byFile[key] = heldBackground{stamp: stamp, picture: picture}
 	backgrounds.Unlock()
 	return picture, nil
 }
@@ -196,17 +203,17 @@ func hmacHex(secret, value string) string {
 }
 
 // cached returns a kept copy, if it can be trusted: a regular file owned
-// by this process's user (on systems with owners), a PNG and exactly the
-// size the copy has, so a file left by someone else, or a huge one, is not
-// decoded. Else nil, and the background is decoded again.
-func cached(cache string, size image.Point) *image.RGBA {
+// by this process's user (owned; on systems with owners), a PNG and
+// exactly the size the copy has, so a file left by someone else, or a
+// huge one, is not decoded. Else nil, and the background is decoded again.
+func cached(cache string, size image.Point, owned func(fs.FileInfo) bool) *image.RGBA {
 	f, err := os.Open(cache)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() || !fileOwned(info) {
+	if err != nil || !info.Mode().IsRegular() || !owned(info) {
 		return nil
 	}
 	config, format, err := image.DecodeConfig(f)

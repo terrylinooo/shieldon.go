@@ -66,9 +66,9 @@ func TestFromSettingsTakesAzureNumbersDecodedFromJSON(t *testing.T) {
 	}
 }
 
-// Go only: a cancelled or timed-out sync says so through ClientHTTP,
+// Go only: a cancelled or timed-out sync says so through HTTPSender,
 // rather than "network error".
-func TestClientHTTPSaysTheContextEndedTheRequest(t *testing.T) {
+func TestHTTPSenderSaysTheContextEndedTheRequest(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	expired, stop := context.WithTimeout(context.Background(), 0)
@@ -81,7 +81,7 @@ func TestClientHTTPSaysTheContextEndedTheRequest(t *testing.T) {
 		{expired, "Cloudflare could not be reached (context deadline exceeded)."},
 	} {
 		failing := fakes.NewHTTPClientFailing(&url.Error{Op: "Get", URL: "https://api.cloudflare.com/", Err: c.ctx.Err()})
-		_, err := edge.NewClientHTTP(failing).Send(c.ctx, "Cloudflare", "GET", "https://api.cloudflare.com/", map[string]string{"Authorization": edgeToken}, "")
+		_, err := edge.NewHTTPSender(failing).Send(c.ctx, "Cloudflare", "GET", "https://api.cloudflare.com/", map[string]string{"Authorization": edgeToken}, "")
 		if got := edge.Describe(edgeFailure(t, err)); got != c.want {
 			t.Errorf("%q", got)
 		}
@@ -89,7 +89,7 @@ func TestClientHTTPSaysTheContextEndedTheRequest(t *testing.T) {
 }
 
 // Go only: the nil dependencies PHP's types rule out are refused at
-// construction; a nil HTTP means NewClientHTTP(nil).
+// construction; a nil HTTP means NewHTTPSender(nil).
 func TestRefusesTheNilDependenciesPHPsTypesRuleOut(t *testing.T) {
 	if _, err := edge.NewSync(nil, nil); settingKey(t, err) != "" || err.Error() != "An edge sync needs a desired blocklist." {
 		t.Errorf("sync: %v", err)

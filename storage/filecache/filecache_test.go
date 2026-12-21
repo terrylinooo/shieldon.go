@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -90,6 +91,66 @@ func TestPrunesExpiredAndBrokenEntriesOnly(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "other.txt")); err != nil {
 		t.Error("a foreign file was pruned")
+	}
+}
+
+// A process that dies between moving an expired entry aside and deleting
+// it, or in the middle of a write, leaves a file behind that no entry
+// name matches. Prune deletes such files once they are a minute old, and
+// leaves younger ones, which another process may still be using.
+// Regression: the moved-aside entries stayed for good.
+func TestPrunesWhatADeadProcessLeftBehind(t *testing.T) {
+	cache, c, dir := newCache(t)
+	ctx := t.Context()
+	_ = cache.Set(ctx, "live", []byte("x"), time.Hour)
+	now := time.Now() // wall-clock time, as file times are, not the cache's clock
+	stamp := func(at time.Time) string { return strconv.FormatInt(at.UnixNano(), 10) }
+	files := map[string]bool{ // name -> kept
+		".shieldon-expired-" + stamp(now.Add(-time.Minute)) + "-OLD": false,
+		".shieldon-expired-" + stamp(now.Add(-time.Second)) + "-NEW": true,
+		".shieldon-expired-WITHOUTATIME":                             false,
+		".shieldon-cache-old":                                        false,
+		".shieldon-cache-new":                                        true,
+		"other.txt":                                                  true,
+	}
+	for name := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("12345678x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := now.Add(-time.Minute)
+	if err := os.Chtimes(filepath.Join(dir, ".shieldon-cache-old"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, ".shieldon-cache-new"), now, now); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := cache.Prune(ctx); n != 0 || err != nil {
+		t.Errorf("prune = %d %v; leftovers are not entries", n, err)
+	}
+	for name, kept := range files {
+		if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != kept {
+			t.Errorf("%s: kept = %v, want %v", name, err == nil, kept)
+		}
+	}
+	if _, ok, _ := cache.Get(ctx, "live"); !ok {
+		t.Error("a live entry was pruned")
+	}
+
+	// An entry moved aside now is named with the time.
+	_ = cache.Set(ctx, "short", []byte("x"), time.Second)
+	c.Advance(time.Minute)
+	if n, err := cache.Prune(ctx); n != 1 || err != nil {
+		t.Errorf("prune = %d %v", n, err)
+	}
+
+	// A leftover that cannot be deleted is an error.
+	stuck := filepath.Join(dir, ".shieldon-expired-1-STUCK")
+	if err := os.MkdirAll(filepath.Join(stuck, "inside"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cache.Prune(ctx); err == nil {
+		t.Error("a leftover that cannot be deleted was not reported")
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/dispatch"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/events"
 	"github.com/terrylinooo/shieldon.go/httpx"
 	"github.com/terrylinooo/shieldon.go/inspection"
 	"github.com/terrylinooo/shieldon.go/inspection/checks"
@@ -48,6 +49,7 @@ type site struct {
 	firewall *shieldon.Firewall
 	captcha  *fakecaptcha.Captcha
 	http     *fakes.HTTPClient
+	deferred *alerts.DeferredAlerts
 	served   int
 	handler  http.Handler
 	logs     strings.Builder
@@ -69,6 +71,7 @@ func newSiteSending(t *testing.T, client *fakes.HTTPClient, change func(*middlew
 	channels := alerts.FromSettings(alerts.NewHTTPWebhookPoster(s.http), map[string]string{"telegram_bot_token": "123456:ABC-DEF", "telegram_chat_id": "-100"}, nil, nil)
 	send := must(alerts.Unthrottled(channels, alerts.BanAlertsConfig{Writer: composer, Kinds: []enums.AlertKind{enums.AlertKindTemporaryBan}}))
 	deferred := alerts.NewDeferredAlerts(send)
+	s.deferred = deferred
 
 	perMinute := 2
 	config := filters.DefaultFrequencyConfig()
@@ -525,5 +528,29 @@ func TestTakesAResolverOfTheApplicationsOwn(t *testing.T) {
 	response := s.do(t, "POST", "/", "192.0.2.10", url.Values{middleware.ChallengeField: {"1"}, "answer": {"human"}})
 	if response.StatusCode != http.StatusSeeOther || resolver.calls != 1 {
 		t.Errorf("status %d, calls %d", response.StatusCode, resolver.calls)
+	}
+}
+
+// Every request through the middleware has a bucket of its own (Begin):
+// it sends its own alerts only, never those held without Begin by code
+// outside it (a job, a command), which wait for their own Send.
+func TestScopesTheDeferredAlertsOfEachRequest(t *testing.T) {
+	s := newSite(t, nil)
+	outside := context.Background()
+	ban := must(rules.TemporaryDeny("198.51.100.9", enums.ReasonSecondlyLimit, s.clock.Now(), s.clock.Now().Add(time.Hour)))
+	s.deferred.Hold(outside, &events.IPBanned{Rule: ban})
+
+	for range 3 { // the third request is banned and sends its alert
+		_ = s.do(t, "GET", "/", "192.0.2.1", nil)
+	}
+	if len(s.http.Bodies) != 1 || !strings.Contains(string(s.http.Bodies[0]), "192.0.2.1") {
+		t.Fatalf("alerts sent by the requests: %q", s.http.Bodies)
+	}
+	if s.deferred.Pending(outside) != 1 {
+		t.Fatal("a request sent an alert held outside it")
+	}
+	s.deferred.Send(outside)
+	if len(s.http.Bodies) != 2 || !strings.Contains(string(s.http.Bodies[1]), "198.51.100.9") {
+		t.Errorf("alerts: %q", s.http.Bodies)
 	}
 }

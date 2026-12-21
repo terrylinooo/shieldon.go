@@ -109,7 +109,7 @@ The first release of the port: everything of Shieldon 3.x Core, with
   policy's custom rules (Front Door or Application Gateway, client
   credentials, ETag-guarded writes). `FromSettings` and `Build` build the
   drivers from settings and report, without quoting a secret, the ones
-  that cannot be built. `ClientHTTP` sends over any
+  that cannot be built. `HTTPSender` sends over any
   `contracts.HTTPClient`; by default an `*http.Client` with a 10 s timeout
   that follows no redirects, reading at most `MaxBody` bytes. Failures are
   `*SyncFailedError` and `*InvalidSettingError`, safe to log (`Describe`).
@@ -152,3 +152,23 @@ The first release of the port: everything of Shieldon 3.x Core, with
 - `scripts/check.sh` writes the coverage profile to a temporary file
   (`KEEP_COVERAGE=1` keeps it in `coverage.out`), so two runs at once
   do not overwrite each other's.
+- The SQL stores run on real MySQL 8.4 and PostgreSQL 17 servers in CI
+  (job `sql-engines`): `integration/` is a module of its own holding the
+  drivers, so the library's `go.mod` still requires nothing.
+- Every library package has an entry in the architecture test's
+  dependency-direction map; a new package without one fails the gate.
+- URLs are read as PHP's `parse_url()` reads them (`internal/phpurl`, a
+  port of `php_url_parse_ex2()`), for the request path, the AWS signature
+  and the alerts' redaction: a malformed absolute-form target such as
+  `http:///p` gives the path `/`, as in PHP.
+- `filecache.Cache.Prune` also deletes what a process that died mid-write
+  or mid-removal left behind, once a minute old.
+- `captcha.NewHTTPFormPoster(nil)` builds a client with a 5-second timeout
+  that follows no redirects, as the alerts' and edge drivers' do.
+- The slider CAPTCHA holds one scaled picture per background file and
+  size, the latest version's, so replacing backgrounds on a running server
+  does not grow memory.
+- Naming before the first tag: the proof-of-work constants are
+  `ProofOfWork*` (were `Pow*`), and the edge request interface and its
+  implementation are `edge.Sender` and `edge.HTTPSender` (were `edge.HTTP`
+  and `edge.ClientHTTP`).

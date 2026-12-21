@@ -43,7 +43,7 @@ func azureConfig(frontDoor bool) edge.AzureWAFConfig {
 	return cfg
 }
 
-func azureWAF(t *testing.T, http edge.HTTP, pauses *[]int, frontDoor bool, o azureOptions) *edge.AzureWAFPolicy {
+func azureWAF(t *testing.T, http edge.Sender, pauses *[]int, frontDoor bool, o azureOptions) *edge.AzureWAFPolicy {
 	t.Helper()
 	cfg := azureConfig(frontDoor)
 	cfg.MaxRules, cfg.ValuesPerRule, cfg.IPv6 = 10, o.valuesPerRule, o.ipv6

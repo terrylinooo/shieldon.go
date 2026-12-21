@@ -28,7 +28,8 @@ Every driver implements `captcha.Captcha`; give one to the
   library; no C library or font file is needed.
 - reCAPTCHA and Turnstile take your site and secret keys and a
   `contracts.FormPoster` that verifies the answer with the provider:
-  `captcha.NewHTTPFormPoster(&http.Client{Timeout: 5 * time.Second})`.
+  `captcha.NewHTTPFormPoster(nil)` posts with a 5-second timeout and
+  follows no redirects; pass your own `*http.Client` to change either.
 - With reCAPTCHA v3, a visitor scored under `MinScore` (0.5) has no
   puzzle to fall back on and keeps failing until the ban expires, so do
   not rely on it alone for pages people must reach.

@@ -104,27 +104,85 @@ func TestVisitorFactoryDefaultsTheMethodAndPathAndHandlesAbsoluteFormTargets(t *
 		"http://example.com":       "/",
 		"?x=1":                     "/",
 		"a/b":                      "/a/b",
-		"http://[::1/a":            "/",
+		"http://[::1/a":            "/a", // PHP reads host "[:" and port 1
 		"*":                        "/*",
 		"http://h/.env%zz":         "/.env%zz",
 		"http://h/a%2Fb/../c":      "/a%2Fb/../c",
 		"http://u@[::1]:8080/x":    "/x",
 		"http://[::1]/x":           "/x",
 		"http://[::1]":             "/",
-		"http://[::1]x/y":          "/",
+		"http://[::1]x/y":          "/y",
 		"http://h:99999/x":         "/",
-		"http://h:8x/x":            "/",
+		"http://h:8x/x":            "/x", // strtol() reads port 8
 		"http://h:/x":              "/x",
 		"http://h:123456789012345678901234567890/x": "/",
 		"//h/x":      "//h/x",
 		"mailto:x/y": "/x/y",
 		"h:80/x":     "/x",
 		"h:80":       "/",
-		"1h:x":       "/1h:x",
+		"1h:x":       "/x", // PHP lets a scheme start with a digit
 		"x:":         "/",
 	} {
 		if got := build(t, f, httpx.Request{RemoteAddr: "192.0.2.1", Target: target}).Path(); got != path {
 			t.Errorf("%s: %q", target, got)
+		}
+	}
+}
+
+// Go only: a target not starting with "/" is read as PHP's parse_url()
+// reads it (php_url_parse_ex2), malformed ones included. Every expected
+// path below is what VisitorFactory::fromServerParams() gives on PHP 8.2
+// and 8.4: an empty authority fails ("/"), a scheme may start with a
+// digit, strtol() reads a port ("8x" is 8, " 80" and "+80" are 80), and
+// control characters in a parsed path become "_".
+func TestVisitorFactoryReadsTargetsAsParseURLDoes(t *testing.T) {
+	f := factory(t, nil)
+	for target, path := range map[string]string{
+		"http:///p":           "/",
+		"x:///p":              "/",
+		"http://":             "/",
+		"http://@/p":          "/",
+		"http://u@/p":         "/",
+		"http://:80/p":        "/",
+		"http://:/p":          "/",
+		"http://u:p@h:80/x":   "/x",
+		"//":                  "//",
+		"http:":               "/",
+		"http:/p":             "/p",
+		"http:p":              "/p",
+		"file:///x":           "/x",
+		"FILE:///c:/x":        "/c:/x",
+		"file:///c":           "/c",
+		"file://h/x":          "/x",
+		"file:/x":             "/x",
+		":80/x":               "/",
+		":":                   "/",
+		":x":                  "/:x",
+		"a b:80/x":            "/x",
+		"a b:x":               "/a b:x",
+		"a b:":                "/a b:",
+		"a b:123456/x":        "/a b:123456/x",
+		"a b:99999/x":         "/",
+		"h:65535/x":           "/x",
+		"h:65536/x":           "/",
+		"h:0/x":               "/x",
+		"http://h: 80/x":      "/x",
+		"http://h:+80/x":      "/x",
+		"http://h:-0/x":       "/x",
+		"http://h:-1/x":       "/",
+		"http://h:+/x":        "/",
+		"http://h:123456/x":   "/",
+		"http://h\x01/p":      "/p",
+		"http://h/a\x01b\x7f": "/a_b_",
+		"a\x01b":              "/a_b",
+		"mailto:\x01":         "/_",
+		"http://[::1]:8x/p":   "/p",
+		"http://[::1]:/p":     "/p",
+		"http://[a]b:1/p":     "/p",
+		"/a\x01b":             "/a\x01b", // a path PHP does not parse is kept as it is
+	} {
+		if got := build(t, f, httpx.Request{RemoteAddr: "192.0.2.1", Target: target}).Path(); got != path {
+			t.Errorf("%q: %q, want %q", target, got, path)
 		}
 	}
 }

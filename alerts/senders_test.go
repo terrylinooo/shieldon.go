@@ -408,6 +408,12 @@ func TestKeepsTheServicesExplanationOfARefusalWithoutTheSecrets(t *testing.T) {
 		"json scalar":     {"Slack", slackURL, `404`, "Slack answered with HTTP 400: 404"},
 		"unparsable url":  {"Slack", "https://hooks.slack.com/%zz/secret-x", "bad https://hooks.slack.com/%zz/secret-x", "Slack answered with HTTP 400: bad [redacted]"},
 		"message instead": {"Discord", discordURL, `{"description":5,"message":"Unknown Webhook"}`, "Discord answered with HTTP 400: Unknown Webhook"},
+		// The pieces of the URL are those of parse_url() (internal/phpurl):
+		// the path as written, not re-escaped ("secret piece" stays one
+		// piece, not "secret%20piece"), and a URL net/url refuses (the
+		// port "8x") still has its pieces hidden.
+		"path with a space":    {"Slack", "https://hooks.slack.com/T0/secret piece", "no hook secret piece", "Slack answered with HTTP 400: no hook [redacted]"},
+		"port net/url refuses": {"Slack", "https://hooks.slack.com:8x/T0/secret-piece", "no hook secret-piece", "Slack answered with HTTP 400: no hook [redacted]"},
 	} {
 		message := alerts.RefusedWithStatus(c.channel, 400, c.body, c.url).Error()
 		if via := postFailure(t, fakes.NewHTTPClientAnswering(400, c.body), c.channel, c.url, nil); c.url == telegramURL || c.url == discordURL || c.url == slackURL {

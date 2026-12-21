@@ -13,35 +13,35 @@ import (
 	"github.com/terrylinooo/shieldon.go/internal/phpstr"
 )
 
-// MaxBody is the most of an answer ClientHTTP reads. A page of a
+// MaxBody is the most of an answer HTTPSender reads. A page of a
 // provider's list is far smaller; anything longer is refused rather than
 // kept in memory.
 const MaxBody = 16 * 1024 * 1024
 
 // DefaultTimeout bounds a request through the default HTTP client of
-// ClientHTTP; a sync runs off the request path.
+// HTTPSender; a sync runs off the request path.
 const DefaultTimeout = 10 * time.Second
 
-// ClientHTTP is an HTTP on any contracts.HTTPClient, such as an
+// HTTPSender is a Sender on any contracts.HTTPClient, such as an
 // *http.Client (PHP Psr18EdgeHttp).
 //
 // Configure the client with a timeout (ten seconds or so; a sync runs off
 // the request path) and without redirects (CheckRedirect returning
 // http.ErrUseLastResponse), so the credentials never follow one to
-// another host. NewClientHTTP with a nil client builds one so. Whatever
+// another host. NewHTTPSender with a nil client builds one so. Whatever
 // goes wrong becomes a *SyncFailedError without the headers in it; the
 // client's own error is dropped, because clients may quote the request.
 // Only its kind is kept, or, when ctx is done, ctx's own error
 // ("... could not be reached (context canceled).").
-type ClientHTTP struct {
+type HTTPSender struct {
 	client contracts.HTTPClient
 }
 
-var _ HTTP = (*ClientHTTP)(nil)
+var _ Sender = (*HTTPSender)(nil)
 
-// NewClientHTTP returns an HTTP on client. A nil client means an
+// NewHTTPSender returns a Sender on client. A nil client means an
 // *http.Client with a DefaultTimeout timeout that follows no redirects.
-func NewClientHTTP(client contracts.HTTPClient) *ClientHTTP {
+func NewHTTPSender(client contracts.HTTPClient) *HTTPSender {
 	if client == nil {
 		client = &http.Client{
 			Timeout: DefaultTimeout,
@@ -50,20 +50,20 @@ func NewClientHTTP(client contracts.HTTPClient) *ClientHTTP {
 			},
 		}
 	}
-	return &ClientHTTP{client: client}
+	return &HTTPSender{client: client}
 }
 
-// httpOrDefault returns http, or NewClientHTTP(nil) when it is nil.
-func httpOrDefault(http HTTP) HTTP {
+// httpOrDefault returns http, or NewHTTPSender(nil) when it is nil.
+func httpOrDefault(http Sender) Sender {
 	if http == nil {
-		return NewClientHTTP(nil)
+		return NewHTTPSender(nil)
 	}
 	return http
 }
 
 // Send sends the request with ctx and returns the answer, whatever its
 // status.
-func (c *ClientHTTP) Send(ctx context.Context, provider, method, url string, headers map[string]string, body string) (Response, error) {
+func (c *HTTPSender) Send(ctx context.Context, provider, method, url string, headers map[string]string, body string) (Response, error) {
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)

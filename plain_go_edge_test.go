@@ -25,7 +25,7 @@ func runEdgeExample(t *testing.T, rules *storage.InMemoryRuleRepository, client 
 	t.Helper()
 	var out strings.Builder
 
-	http := edge.NewClientHTTP(client) // edge.NewClientHTTP(nil) in production: 10 s timeout, no redirects
+	http := edge.NewHTTPSender(client) // edge.NewHTTPSender(nil) in production: 10 s timeout, no redirects
 
 	// Never pushed: your own servers and load balancers, and the list
 	// IPRule allows.

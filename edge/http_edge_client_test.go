@@ -36,7 +36,7 @@ func answering(status int, header http.Header, body io.Reader) *fakes.HTTPClient
 // the answer whatever its status"
 func TestSendsTheMethodHeadersAndBodyAndReturnsTheAnswerWhateverItsStatus(t *testing.T) {
 	client := answering(409, http.Header{"Etag": {`W/"7"`}, "X-Multi": {"a", "b"}}, strings.NewReader(`{"error":"conflict"}`))
-	r, err := edge.NewClientHTTP(client).Send(context.Background(), "Azure", "PUT", "https://management.azure.com/x?api-version=1",
+	r, err := edge.NewHTTPSender(client).Send(context.Background(), "Azure", "PUT", "https://management.azure.com/x?api-version=1",
 		map[string]string{"Authorization": edgeToken, "If-Match": `W/"6"`}, `{"a":1}`)
 	request := client.Requests[0]
 	if err != nil || request.Method != "PUT" || request.URL.String() != "https://management.azure.com/x?api-version=1" ||
@@ -51,7 +51,7 @@ func TestSendsTheMethodHeadersAndBodyAndReturnsTheAnswerWhateverItsStatus(t *tes
 // PHP Psr18EdgeHttpTest: "sends no body when there is none"
 func TestSendsNoBodyWhenThereIsNone(t *testing.T) {
 	client := fakes.NewHTTPClientAnswering(200, "ok")
-	if r, err := edge.NewClientHTTP(client).Send(context.Background(), "Cloudflare", "GET", "https://api.cloudflare.com/client/v4/x", nil, ""); err != nil || r.Body != "ok" || len(client.Bodies[0]) != 0 {
+	if r, err := edge.NewHTTPSender(client).Send(context.Background(), "Cloudflare", "GET", "https://api.cloudflare.com/client/v4/x", nil, ""); err != nil || r.Body != "ok" || len(client.Bodies[0]) != 0 {
 		t.Errorf("body %q, %v", client.Bodies[0], err)
 	}
 }
@@ -80,7 +80,7 @@ func TestReportsWhatKindOfClientErrorItWasNeverItsMessage(t *testing.T) {
 		{unexportedFailure{}, "Cloudflare could not be reached."},
 		{&RuntimeException{edgeToken}, "Cloudflare could not be reached (edge_test.RuntimeException)."},
 	} {
-		_, err := edge.NewClientHTTP(fakes.NewHTTPClientFailing(c.err)).Send(context.Background(), "Cloudflare", "GET", "https://api.cloudflare.com/", map[string]string{"Authorization": edgeToken}, "")
+		_, err := edge.NewHTTPSender(fakes.NewHTTPClientFailing(c.err)).Send(context.Background(), "Cloudflare", "GET", "https://api.cloudflare.com/", map[string]string{"Authorization": edgeToken}, "")
 		if got := edgeFailure(t, err).Error(); got != c.want {
 			t.Errorf("%T: %q", c.err, got)
 		}
@@ -102,7 +102,7 @@ func TestReportsARequestItCannotBuild(t *testing.T) {
 		{"GET", "https://x/", map[string]string{"X-Ok": "line\r\nbreak " + edgeToken}},
 		{"GET", "https://x/", map[string]string{"X-Ok": "del\x7f"}},
 	} {
-		_, err := edge.NewClientHTTP(client).Send(context.Background(), "Cloudflare", c.method, c.url, c.headers, "")
+		_, err := edge.NewHTTPSender(client).Send(context.Background(), "Cloudflare", c.method, c.url, c.headers, "")
 		if got := edgeFailure(t, err).Error(); got != "Cloudflare: the request could not be built; check the settings." {
 			t.Errorf("%q %q: %q", c.method, c.url, got)
 		}
@@ -110,7 +110,7 @@ func TestReportsARequestItCannotBuild(t *testing.T) {
 	if len(client.Requests) != 0 {
 		t.Error("sent")
 	}
-	if _, err := edge.NewClientHTTP(client).Send(context.Background(), "Cloudflare", "GET", "https://x/", map[string]string{"X-Tab": "a\tb", "Weird!#$%&'*+-.^_`|~9": "v"}, ""); err != nil {
+	if _, err := edge.NewHTTPSender(client).Send(context.Background(), "Cloudflare", "GET", "https://x/", map[string]string{"X-Tab": "a\tb", "Weird!#$%&'*+-.^_`|~9": "v"}, ""); err != nil {
 		t.Errorf("valid headers refused: %v", err)
 	}
 }
@@ -135,20 +135,20 @@ func (s *trickle) Read(p []byte) (int, error) {
 // time"
 func TestReadsAStreamThatHandsOutAFewBytesAtATime(t *testing.T) {
 	stream := &trickle{parts: []string{`{"a"`, `:1}`}}
-	r, err := edge.NewClientHTTP(answering(200, http.Header{}, stream)).Send(context.Background(), "Cloudflare", "GET", "https://x/", nil, "")
+	r, err := edge.NewHTTPSender(answering(200, http.Header{}, stream)).Send(context.Background(), "Cloudflare", "GET", "https://x/", nil, "")
 	if err != nil || r.Body != `{"a":1}` || len(stream.sizes) != 3 {
 		t.Errorf("body %q, reads %v, %v", r.Body, stream.sizes, err)
 	}
 	// A response without a body reads as empty.
 	client := fakes.NewHTTPClientWith(func() (*http.Response, error) { return &http.Response{StatusCode: 204}, nil })
-	if r, err := edge.NewClientHTTP(client).Send(context.Background(), "Cloudflare", "GET", "https://x/", nil, ""); err != nil || r.Body != "" || r.Status != 204 {
+	if r, err := edge.NewHTTPSender(client).Send(context.Background(), "Cloudflare", "GET", "https://x/", nil, ""); err != nil || r.Body != "" || r.Status != 204 {
 		t.Errorf("%+v %v", r, err)
 	}
 }
 
 // PHP Psr18EdgeHttpTest: "refuses an answer longer than it reads"
 func TestRefusesAnAnswerLongerThanItReads(t *testing.T) {
-	_, err := edge.NewClientHTTP(answering(200, http.Header{}, strings.NewReader(strings.Repeat("a", edge.MaxBody+10)))).
+	_, err := edge.NewHTTPSender(answering(200, http.Header{}, strings.NewReader(strings.Repeat("a", edge.MaxBody+10)))).
 		Send(context.Background(), "Cloudflare", "GET", "https://x/", nil, "")
 	if got := edgeFailure(t, err).Error(); got != fmt.Sprintf("Cloudflare gave an unexpected answer: an answer longer than %d bytes.", edge.MaxBody) {
 		t.Error(got)
@@ -161,7 +161,7 @@ func (brokenStream) Read([]byte) (int, error) { return 0, errors.New("socket clo
 
 // PHP Psr18EdgeHttpTest: "reports an answer it cannot read"
 func TestReportsAnAnswerItCannotRead(t *testing.T) {
-	_, err := edge.NewClientHTTP(answering(200, http.Header{}, brokenStream{})).Send(context.Background(), "Cloudflare", "GET", "https://x/", nil, "")
+	_, err := edge.NewHTTPSender(answering(200, http.Header{}, brokenStream{})).Send(context.Background(), "Cloudflare", "GET", "https://x/", nil, "")
 	if got := edgeFailure(t, err).Error(); got != "Cloudflare gave an unexpected answer: the answer could not be read." {
 		t.Error(got)
 	}
@@ -173,13 +173,13 @@ func TestTheDefaultClientFollowsNoRedirect(t *testing.T) {
 	server := newLocalServer(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "https://elsewhere.example/", http.StatusFound)
 	})
-	r, err := edge.NewClientHTTP(nil).Send(context.Background(), "Cloudflare", "GET", server, map[string]string{"Authorization": edgeToken}, "")
+	r, err := edge.NewHTTPSender(nil).Send(context.Background(), "Cloudflare", "GET", server, map[string]string{"Authorization": edgeToken}, "")
 	if location, _ := r.Header("Location"); err != nil || r.Status != 302 || location != "https://elsewhere.example/" {
 		t.Errorf("%+v %v", r, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err = edge.NewClientHTTP(nil).Send(ctx, "Cloudflare", "GET", server, nil, "")
+	_, err = edge.NewHTTPSender(nil).Send(ctx, "Cloudflare", "GET", server, nil, "")
 	if got := edgeFailure(t, err).Error(); got != "Cloudflare could not be reached (context canceled)." {
 		t.Error(got)
 	}

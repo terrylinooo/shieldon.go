@@ -15,23 +15,23 @@ import (
 )
 
 const (
-	// PowAnswer is the form field of the number the browser found.
-	PowAnswer = "shieldon_pow"
-	// PowToken is the form field of the proof-of-work signed token.
-	PowToken = "shieldon_pow_token"
-	// PowDefaultMaxNumber is the default difficulty. Worst case, every
+	// ProofOfWorkAnswer is the form field of the number the browser found.
+	ProofOfWorkAnswer = "shieldon_pow"
+	// ProofOfWorkToken is the form field of the proof-of-work signed token.
+	ProofOfWorkToken = "shieldon_pow_token"
+	// ProofOfWorkDefaultMaxNumber is the default difficulty. Worst case, every
 	// number tried: about 0.3 seconds in desktop Chrome, 1 to 1.5 seconds
 	// on a mid-range phone and about 3 on an old low-end one. The average
 	// is half of that.
-	PowDefaultMaxNumber = 250_000
-	// PowMinMaxNumber is the lowest difficulty accepted.
-	PowMinMaxNumber = 1_000
-	// PowMaxMaxNumber is the highest difficulty accepted: beyond it old
+	ProofOfWorkDefaultMaxNumber = 250_000
+	// ProofOfWorkMinMaxNumber is the lowest difficulty accepted.
+	ProofOfWorkMinMaxNumber = 1_000
+	// ProofOfWorkMaxMaxNumber is the highest difficulty accepted: beyond it old
 	// phones take minutes. The script has the same limit.
-	PowMaxMaxNumber = 10_000_000
-	// PowClockSkew is how many seconds a token may be dated beyond its
+	ProofOfWorkMaxMaxNumber = 10_000_000
+	// ProofOfWorkClockSkew is how many seconds a token may be dated beyond its
 	// lifetime, for servers whose clocks differ.
-	PowClockSkew = 5
+	ProofOfWorkClockSkew = 5
 
 	powScript = "assets/scripts/proof-of-work.js"
 )
@@ -39,24 +39,24 @@ const (
 var (
 	powTokenPattern = regexp.MustCompile(`^([a-f0-9]{32})\.(\d{1,12})\.(\d{1,8})\.([a-f0-9]{64})\.([A-Za-z0-9_-]{43})\z`)
 	// powAnswerPattern is a whole number without leading zeros, no longer
-	// than PowMaxMaxNumber.
+	// than ProofOfWorkMaxMaxNumber.
 	powAnswerPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,7})\z`)
 )
 
 // ProofOfWorkOptions are the options of the proof-of-work check.
 type ProofOfWorkOptions struct {
 	// MaxNumber is the difficulty: the highest number the browser may have
-	// to try, PowMinMaxNumber to PowMaxMaxNumber.
+	// to try, ProofOfWorkMinMaxNumber to ProofOfWorkMaxMaxNumber.
 	MaxNumber int
 	// TTL is how many seconds the visitor's browser has to solve and send
 	// it, at least one.
 	TTL int
 }
 
-// DefaultProofOfWorkOptions returns PHP's defaults: PowDefaultMaxNumber
+// DefaultProofOfWorkOptions returns PHP's defaults: ProofOfWorkDefaultMaxNumber
 // and five minutes.
 func DefaultProofOfWorkOptions() ProofOfWorkOptions {
-	return ProofOfWorkOptions{MaxNumber: PowDefaultMaxNumber, TTL: 300}
+	return ProofOfWorkOptions{MaxNumber: ProofOfWorkDefaultMaxNumber, TTL: 300}
 }
 
 // ProofOfWorkCaptcha is a proof-of-work check (PHP ProofOfWorkCaptcha):
@@ -82,7 +82,7 @@ func DefaultProofOfWorkOptions() ProofOfWorkOptions {
 // touched. Each token is good for one try: the first answer posted with it
 // spends it, right or wrong, so the server cannot be used to test numbers.
 // The store must be shared by every process. A token dated up to
-// PowClockSkew seconds beyond the lifetime passes.
+// ProofOfWorkClockSkew seconds beyond the lifetime passes.
 //
 // The browser script (assets/scripts/proof-of-work.js) is inlined with the
 // page's CSP nonce: with a Content-Security-Policy, the page must pass its
@@ -106,8 +106,8 @@ func NewProofOfWorkCaptcha(secret string, counters contracts.CounterStore, clock
 	switch {
 	case len(secret) < 16:
 		return nil, invalid("The proof-of-work CAPTCHA secret must be at least 16 bytes long.")
-	case options.MaxNumber < PowMinMaxNumber || options.MaxNumber > PowMaxMaxNumber:
-		return nil, invalid("The proof-of-work CAPTCHA difficulty must be between %d and %d, %d given.", PowMinMaxNumber, PowMaxMaxNumber, options.MaxNumber)
+	case options.MaxNumber < ProofOfWorkMinMaxNumber || options.MaxNumber > ProofOfWorkMaxMaxNumber:
+		return nil, invalid("The proof-of-work CAPTCHA difficulty must be between %d and %d, %d given.", ProofOfWorkMinMaxNumber, ProofOfWorkMaxMaxNumber, options.MaxNumber)
 	case options.TTL < 1:
 		return nil, invalid("The proof-of-work CAPTCHA lifetime must be at least one second, %d given.", options.TTL)
 	}
@@ -151,8 +151,8 @@ func (c *ProofOfWorkCaptcha) Form(_ context.Context, visitor *inspection.Visitor
 		escape(options.TextOr("pow.ready", "Done. Press the button to continue.")),
 		escape(options.TextOr("pow.failed", "Your browser could not finish the check. Send the form to try a new one.")),
 		escape(options.TextOr("pow.blocked", blockedText)),
-		PowAnswer,
-		PowToken,
+		ProofOfWorkAnswer,
+		ProofOfWorkToken,
 		token,
 		script,
 	), nil
@@ -164,8 +164,8 @@ const blockedText = "This check runs a script in your browser. If this message s
 
 // Verify checks the number against the token, spending the token.
 func (c *ProofOfWorkCaptcha) Verify(ctx context.Context, visitor *inspection.Visitor, input url.Values) (bool, error) {
-	answer, okAnswer := field(input, PowAnswer)
-	token, okToken := field(input, PowToken)
+	answer, okAnswer := field(input, ProofOfWorkAnswer)
+	token, okToken := field(input, ProofOfWorkToken)
 	if !okAnswer || !okToken || !powAnswerPattern.MatchString(answer) {
 		return false, nil
 	}
@@ -176,7 +176,7 @@ func (c *ProofOfWorkCaptcha) Verify(ctx context.Context, visitor *inspection.Vis
 	nonce, expires, limit, challenge, tokenMAC := parts[1], parts[2], parts[3], parts[4], parts[5]
 	left := mustAtoi(expires) - int(c.clock.Now().Unix())
 
-	if left <= 0 || left > c.options.TTL+PowClockSkew || !equal(c.mac(nonce, expires, limit, challenge, visitor.IP()), tokenMAC) {
+	if left <= 0 || left > c.options.TTL+ProofOfWorkClockSkew || !equal(c.mac(nonce, expires, limit, challenge, visitor.IP()), tokenMAC) {
 		return false, nil
 	}
 

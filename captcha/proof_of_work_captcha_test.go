@@ -78,7 +78,7 @@ func powSolve(t *testing.T, html string) string {
 
 func powInput(t *testing.T, html string) map[string][]string {
 	t.Helper()
-	return map[string][]string{PowAnswer: {powSolve(t, html)}, PowToken: {powChallenge(html).token}}
+	return map[string][]string{ProofOfWorkAnswer: {powSolve(t, html)}, ProofOfWorkToken: {powChallenge(html).token}}
 }
 
 // powTamper returns the token with one of its five parts replaced.
@@ -189,7 +189,7 @@ func TestProofOfWorkRendersWhatTheBrowserScriptIsTestedAgainst(t *testing.T) {
 	if got := powSolve(t, fixture); got != "301" {
 		t.Errorf("solution %s", got)
 	}
-	if !mustVerify(t, f.captcha, v, map[string][]string{PowAnswer: {"301"}, PowToken: {powChallenge(fixture).token}}) {
+	if !mustVerify(t, f.captcha, v, map[string][]string{ProofOfWorkAnswer: {"301"}, ProofOfWorkToken: {powChallenge(fixture).token}}) {
 		t.Error("the PHP token is refused")
 	}
 }
@@ -220,7 +220,7 @@ func TestProofOfWorkAcceptsASolutionAtEitherEndOfTheRange(t *testing.T) {
 		v := visitor(t, "192.0.2.1")
 		salt := powChallenge(mustForm(t, f.captcha, v, FormOptions{})).salt
 
-		if !mustVerify(t, f.captcha, v, map[string][]string{PowAnswer: {strconv.Itoa(n)}, PowToken: {signedPow(f, salt, n)}}) {
+		if !mustVerify(t, f.captcha, v, map[string][]string{ProofOfWorkAnswer: {strconv.Itoa(n)}, ProofOfWorkToken: {signedPow(f, salt, n)}}) {
 			t.Errorf("%d is refused", n)
 		}
 	}
@@ -235,7 +235,7 @@ func TestProofOfWorkSpendsTheTokenOnAWrongNumber(t *testing.T) {
 	n, _ := strconv.Atoi(right)
 	wrong := strconv.Itoa((n + 1) % 1_001)
 
-	if mustVerify(t, f.captcha, v, map[string][]string{PowAnswer: {wrong}, PowToken: {powChallenge(html).token}}) ||
+	if mustVerify(t, f.captcha, v, map[string][]string{ProofOfWorkAnswer: {wrong}, ProofOfWorkToken: {powChallenge(html).token}}) ||
 		mustVerify(t, f.captcha, v, powInput(t, html)) {
 		t.Error("passed")
 	}
@@ -248,7 +248,7 @@ func TestProofOfWorkRefusesANumberAboveTheMaximumEvenWhenItHashesRight(t *testin
 	v := visitor(t, "192.0.2.1")
 	salt := powChallenge(mustForm(t, f.captcha, v, FormOptions{})).salt
 
-	if mustVerify(t, f.captcha, v, map[string][]string{PowAnswer: {"1001"}, PowToken: {signedPow(f, salt, 1001)}}) {
+	if mustVerify(t, f.captcha, v, map[string][]string{ProofOfWorkAnswer: {"1001"}, ProofOfWorkToken: {signedPow(f, salt, 1001)}}) {
 		t.Error("passed")
 	}
 }
@@ -297,8 +297,8 @@ func TestProofOfWorkAllowsAFewSecondsOfClockSkewBetweenServersNoMore(t *testing.
 		passes bool
 	}{
 		"in step":               {0, true},
-		"the most skew allowed": {PowClockSkew, true},
-		"one second more":       {PowClockSkew + 1, false},
+		"the most skew allowed": {ProofOfWorkClockSkew, true},
+		"one second more":       {ProofOfWorkClockSkew + 1, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newPowFixture(t)
@@ -346,13 +346,13 @@ func TestProofOfWorkRefusesATokenSignedWithAnotherSecretOrTamperedWithWithoutSpe
 			v := visitor(t, "192.0.2.1")
 			html := mustForm(t, f.captcha, v, FormOptions{})
 			input := powInput(t, html)
-			token := input[PowToken][0]
+			token := input[ProofOfWorkToken][0]
 			tampered := powTamper(token, tc.part, tc.value(strings.Split(token, ".")[tc.part]))
 
 			if tampered == token {
 				t.Fatal("not tampered with")
 			}
-			if mustVerify(t, f.captcha, v, map[string][]string{PowAnswer: input[PowAnswer], PowToken: {tampered}}) {
+			if mustVerify(t, f.captcha, v, map[string][]string{ProofOfWorkAnswer: input[ProofOfWorkAnswer], ProofOfWorkToken: {tampered}}) {
 				t.Error("passed")
 			}
 			if n, _ := f.counters.Get(ctx, "shieldon:captcha:pow:"+powChallenge(html).salt); n != 0 {
@@ -385,39 +385,47 @@ func TestProofOfWorkRefusesATokenFromADriverWithAnotherSecret(t *testing.T) {
 // fields without spending the token"
 func TestProofOfWorkRefusesMissingMalformedOrOversizedFieldsWithoutSpendingTheToken(t *testing.T) {
 	for name, change := range map[string]func(answer, token string) map[string][]string{
-		"nothing":         func(string, string) map[string][]string { return map[string][]string{} },
-		"no token":        func(a, _ string) map[string][]string { return map[string][]string{PowAnswer: {a}} },
-		"no answer":       func(_, tk string) map[string][]string { return map[string][]string{PowToken: {tk}} },
-		"array answer":    func(a, tk string) map[string][]string { return map[string][]string{PowAnswer: {a, a}, PowToken: {tk}} },
-		"array token":     func(a, tk string) map[string][]string { return map[string][]string{PowAnswer: {a}, PowToken: {tk, tk}} },
-		"empty answer":    func(_, tk string) map[string][]string { return map[string][]string{PowAnswer: {""}, PowToken: {tk}} },
-		"negative answer": func(_, tk string) map[string][]string { return map[string][]string{PowAnswer: {"-1"}, PowToken: {tk}} },
+		"nothing":   func(string, string) map[string][]string { return map[string][]string{} },
+		"no token":  func(a, _ string) map[string][]string { return map[string][]string{ProofOfWorkAnswer: {a}} },
+		"no answer": func(_, tk string) map[string][]string { return map[string][]string{ProofOfWorkToken: {tk}} },
+		"array answer": func(a, tk string) map[string][]string {
+			return map[string][]string{ProofOfWorkAnswer: {a, a}, ProofOfWorkToken: {tk}}
+		},
+		"array token": func(a, tk string) map[string][]string {
+			return map[string][]string{ProofOfWorkAnswer: {a}, ProofOfWorkToken: {tk, tk}}
+		},
+		"empty answer": func(_, tk string) map[string][]string {
+			return map[string][]string{ProofOfWorkAnswer: {""}, ProofOfWorkToken: {tk}}
+		},
+		"negative answer": func(_, tk string) map[string][]string {
+			return map[string][]string{ProofOfWorkAnswer: {"-1"}, ProofOfWorkToken: {tk}}
+		},
 		"leading zero": func(a, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {"0" + a}, PowToken: {tk}}
+			return map[string][]string{ProofOfWorkAnswer: {"0" + a}, ProofOfWorkToken: {tk}}
 		},
 		"spaces": func(a, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {" " + a}, PowToken: {tk}}
+			return map[string][]string{ProofOfWorkAnswer: {" " + a}, ProofOfWorkToken: {tk}}
 		},
 		"trailing newline": func(a, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {a + "\n"}, PowToken: {tk}}
+			return map[string][]string{ProofOfWorkAnswer: {a + "\n"}, ProofOfWorkToken: {tk}}
 		},
 		"decimal": func(a, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {a + ".0"}, PowToken: {tk}}
+			return map[string][]string{ProofOfWorkAnswer: {a + ".0"}, ProofOfWorkToken: {tk}}
 		},
 		"oversized answer": func(_, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {strings.Repeat("9", 100_000)}, PowToken: {tk}}
+			return map[string][]string{ProofOfWorkAnswer: {strings.Repeat("9", 100_000)}, ProofOfWorkToken: {tk}}
 		},
 		"malformed token": func(a, _ string) map[string][]string {
-			return map[string][]string{PowAnswer: {a}, PowToken: {"not a token"}}
+			return map[string][]string{ProofOfWorkAnswer: {a}, ProofOfWorkToken: {"not a token"}}
 		},
 		"token with a newline": func(a, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {a}, PowToken: {tk + "\n"}}
+			return map[string][]string{ProofOfWorkAnswer: {a}, ProofOfWorkToken: {tk + "\n"}}
 		},
 		"oversized token": func(a, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {a}, PowToken: {tk + strings.Repeat("a", 100_000)}}
+			return map[string][]string{ProofOfWorkAnswer: {a}, ProofOfWorkToken: {tk + strings.Repeat("a", 100_000)}}
 		},
 		"upper-case challenge": func(a, tk string) map[string][]string {
-			return map[string][]string{PowAnswer: {a}, PowToken: {powTamper(tk, 3, strings.ToUpper(strings.Split(tk, ".")[3]))}}
+			return map[string][]string{ProofOfWorkAnswer: {a}, ProofOfWorkToken: {powTamper(tk, 3, strings.ToUpper(strings.Split(tk, ".")[3]))}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -425,7 +433,7 @@ func TestProofOfWorkRefusesMissingMalformedOrOversizedFieldsWithoutSpendingTheTo
 			v := visitor(t, "192.0.2.1")
 			input := powInput(t, mustForm(t, f.captcha, v, FormOptions{}))
 
-			if mustVerify(t, f.captcha, v, change(input[PowAnswer][0], input[PowToken][0])) {
+			if mustVerify(t, f.captcha, v, change(input[ProofOfWorkAnswer][0], input[ProofOfWorkToken][0])) {
 				t.Error("passed")
 			}
 			if !mustVerify(t, f.captcha, v, input) {
@@ -442,14 +450,14 @@ func TestProofOfWorkUsesTheDefaultDifficultyWhenNoneIsGiven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := powChallenge(mustForm(t, captcha, visitor(t, "192.0.2.1"), FormOptions{})).max; got != PowDefaultMaxNumber || PowDefaultMaxNumber != 250_000 {
+	if got := powChallenge(mustForm(t, captcha, visitor(t, "192.0.2.1"), FormOptions{})).max; got != ProofOfWorkDefaultMaxNumber || ProofOfWorkDefaultMaxNumber != 250_000 {
 		t.Errorf("max %d", got)
 	}
 }
 
 // PHP ProofOfWorkCaptchaTest: "accepts the extreme difficulties"
 func TestProofOfWorkAcceptsTheExtremeDifficulties(t *testing.T) {
-	for _, limit := range []int{PowMinMaxNumber, PowMaxMaxNumber} {
+	for _, limit := range []int{ProofOfWorkMinMaxNumber, ProofOfWorkMaxMaxNumber} {
 		f := newPowFixture(t)
 		captcha := f.make(t, powCaptchaSecret, f.clock, limit, 300)
 		if got := powChallenge(mustForm(t, captcha, visitor(t, "192.0.2.1"), FormOptions{})).max; got != limit {

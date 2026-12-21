@@ -103,7 +103,7 @@ func DefaultAzureWAFConfig() AzureWAFConfig {
 // Signs in with an Entra ID app's client secret (AzureClientCredentials);
 // the app needs read and write on the one policy.
 type AzureWAFPolicy struct {
-	http           HTTP
+	http           Sender
 	credentials    *AzureClientCredentials
 	subscriptionID string
 	resourceGroup  string
@@ -135,8 +135,8 @@ var (
 // NewAzureWAFPolicy returns the driver of the policy cfg names, signing in
 // with credentials. It returns an *InvalidSettingError when an id, a
 // name, the type, the match variable or a number is malformed, or
-// credentials is nil (empty Key). A nil http means NewClientHTTP(nil).
-func NewAzureWAFPolicy(http HTTP, credentials *AzureClientCredentials, cfg AzureWAFConfig) (*AzureWAFPolicy, error) {
+// credentials is nil (empty Key). A nil http means NewHTTPSender(nil).
+func NewAzureWAFPolicy(http Sender, credentials *AzureClientCredentials, cfg AzureWAFConfig) (*AzureWAFPolicy, error) {
 	if credentials == nil {
 		return nil, invalidSetting("", "The Azure WAF edge needs client credentials.")
 	}

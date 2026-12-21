@@ -35,7 +35,7 @@ func serviceAccount(t *testing.T, project string) *edge.GoogleServiceAccount {
 	return account
 }
 
-func cloudArmor(t *testing.T, http edge.HTTP, pauses *[]int, o armorOptions) *edge.GoogleAddressGroups {
+func cloudArmor(t *testing.T, http edge.Sender, pauses *[]int, o armorOptions) *edge.GoogleAddressGroups {
 	t.Helper()
 	cfg := edge.DefaultGoogleConfig()
 	cfg.IPv4Group, cfg.IPv6Group = "shieldon-v4", "shieldon-v6"

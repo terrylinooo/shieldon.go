@@ -3,12 +3,12 @@ package alerts
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/terrylinooo/shieldon.go/internal/phpstr"
+	"github.com/terrylinooo/shieldon.go/internal/phpurl"
 )
 
 // FailedErrorMaxDetail is the longest explanation from the service's
@@ -114,10 +114,11 @@ func urlSecrets(rawURL string) []string {
 	if rawURL == "" {
 		return nil
 	}
-	rest := "?"
-	if u, err := url.Parse(rawURL); err == nil {
-		rest = u.EscapedPath() + "?" + u.RawQuery
-	}
+	// As PHP reads it (parse_url(), "" when it fails): the path and query
+	// as written, not re-escaped as net/url's EscapedPath would, so every
+	// piece is found in an error that quotes the URL.
+	u, _ := phpurl.Parse(rawURL)
+	rest := u.Path + "?" + u.Query
 	secrets := []string{rawURL}
 	for _, piece := range urlPieces.Split(rest, -1) {
 		if len(piece) >= 20 || (len(piece) >= 6 && !letters.MatchString(piece)) {

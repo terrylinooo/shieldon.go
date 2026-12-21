@@ -40,8 +40,8 @@ type EdgeRequest struct {
 
 // Cloudflare is the parts of Cloudflare's Lists API that
 // edge.CloudflareIPList uses, kept in memory, with answers shaped as the
-// API reference documents them (PHP FakeCloudflare). It is an edge.HTTP
-// and, for edge.ClientHTTP, a contracts.HTTPClient; both are safe for
+// API reference documents them (PHP FakeCloudflare). It is an edge.Sender
+// and, for edge.HTTPSender, a contracts.HTTPClient; both are safe for
 // concurrent use.
 //
 // Items keep their order of arrival; the cursor is the offset of the next

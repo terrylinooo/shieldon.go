@@ -681,7 +681,7 @@ func googleError(status int, code, message string) edge.Response {
 // provider, and passes the others to next.
 type failingHTTP struct {
 	fail func() bool
-	next edge.HTTP
+	next edge.Sender
 }
 
 func (f failingHTTP) Send(ctx context.Context, provider, method, url string, headers map[string]string, body string) (edge.Response, error) {

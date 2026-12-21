@@ -20,7 +20,7 @@ func awsConfig() edge.AWSWAFConfig {
 	return cfg
 }
 
-func awsWAF(t *testing.T, http edge.HTTP, pauses *[]int, ipv6 bool, sessionToken string) *edge.AWSWAFIPSets {
+func awsWAF(t *testing.T, http edge.Sender, pauses *[]int, ipv6 bool, sessionToken string) *edge.AWSWAFIPSets {
 	t.Helper()
 	cfg := awsConfig()
 	cfg.IPv4SetName, cfg.IPv4SetID = "shieldon-v4", awsV4ID

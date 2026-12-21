@@ -82,7 +82,7 @@ func DefaultCloudflareConfig() CloudflareConfig {
 // The API token is kept in a secret, sent only in the Authorization
 // header, and redacted from every error.
 type CloudflareIPList struct {
-	http       HTTP
+	http       Sender
 	accountID  string
 	listID     string
 	token      vault.Secret
@@ -99,8 +99,8 @@ var printableASCII = regexp.MustCompile(`^[\x21-\x7E]+$`)
 
 // NewCloudflareIPList returns the driver of the list cfg names. It returns
 // an *InvalidSettingError when an id, the token or a number is malformed;
-// the message never quotes the token. A nil http means NewClientHTTP(nil).
-func NewCloudflareIPList(http HTTP, cfg CloudflareConfig) (*CloudflareIPList, error) {
+// the message never quotes the token. A nil http means NewHTTPSender(nil).
+func NewCloudflareIPList(http Sender, cfg CloudflareConfig) (*CloudflareIPList, error) {
 	http = httpOrDefault(http)
 	if !hex32.MatchString(cfg.AccountID) {
 		return nil, invalidSetting("cloudflare_account_id", "The Cloudflare account id must be 32 hexadecimal characters.")

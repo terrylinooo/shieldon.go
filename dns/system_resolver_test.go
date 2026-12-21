@@ -134,20 +134,16 @@ func (s stubNetResolver) LookupIPAddr(_ context.Context, host string) ([]net.IPA
 }
 
 func TestUsesTheSystemResolverByDefault(t *testing.T) {
-	if systemResolver != netResolver(net.DefaultResolver) {
-		t.Fatal("the default lookups do not use net.DefaultResolver")
-	}
-	saved := systemResolver
-	t.Cleanup(func() { systemResolver = saved })
-	systemResolver = stubNetResolver{
+	// NewSystemResolver is newSystemResolverOn(net.DefaultResolver); the
+	// stub stands in for it.
+	r := newSystemResolverOn(stubNetResolver{
 		ptr: map[string][]string{"192.0.2.1": {"Host.Example.com."}},
 		addrs: map[string][]net.IPAddr{"host.example.com": {
 			{IP: net.ParseIP("192.0.2.1")},
 			{IP: net.ParseIP("2001:db8::1")},
 			{IP: net.ParseIP("fe80::1"), Zone: "eth0"},
 		}},
-	}
-	r := NewSystemResolver()
+	})
 	ctx := context.Background()
 	if h, err := r.Hostname(ctx, "192.0.2.1"); h != "host.example.com" || err != nil {
 		t.Errorf("Hostname = %q, %v", h, err)

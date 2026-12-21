@@ -20,7 +20,7 @@ type cloudflareOptions struct {
 	batchSize, maxPolls int
 }
 
-func cloudflare(t *testing.T, http edge.HTTP, pauses *[]int, opts ...cloudflareOptions) *edge.CloudflareIPList {
+func cloudflare(t *testing.T, http edge.Sender, pauses *[]int, opts ...cloudflareOptions) *edge.CloudflareIPList {
 	t.Helper()
 	cfg := edge.DefaultCloudflareConfig()
 	cfg.AccountID, cfg.ListID, cfg.APIToken = fakes.CloudflareAccount, fakes.CloudflareList, fakes.CloudflareToken

@@ -41,17 +41,18 @@ type Blocklist interface {
 	Apply(ctx context.Context, current Set, add, remove []Entry) (Set, error)
 }
 
-// HTTP sends one request to an edge firewall's API, for the edge drivers
-// (PHP Contracts\EdgeHttp; it lives here because it names Response).
+// Sender sends one request to an edge firewall's API, for the edge
+// drivers (PHP Contracts\EdgeHttp; it lives here because it names
+// Response, and is named for its one method, as Go names such interfaces).
 //
-// ClientHTTP sends through any contracts.HTTPClient; a framework layer may
+// HTTPSender sends through any contracts.HTTPClient; a framework layer may
 // send through its own HTTP client and reuse the drivers as they are. An
 // implementation bounds the request with a timeout, never follows
 // redirects (they would carry the credentials to another host), and never
 // lets the headers or the body, which hold the credentials, into the error
 // it returns: build failures with InvalidRequest, Unreachable and
 // Unexpected.
-type HTTP interface {
+type Sender interface {
 	// Send sends the request with ctx and returns the answer whatever its
 	// status: the driver reads the provider's errors. provider is the
 	// service, for error messages ("Cloudflare"). headers hold the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io/fs"
 	"math"
 	"net/url"
 	"regexp"
@@ -177,6 +178,9 @@ type SliderCaptcha struct {
 	// span is the width (and height) of the piece's image column.
 	span    int
 	scripts *scriptSet
+	// owned reports whether a kept copy belongs to this process's user
+	// (ownedByCurrentUser); the tests stand in for another user's file.
+	owned func(fs.FileInfo) bool
 }
 
 var (
@@ -199,7 +203,7 @@ func NewSliderCaptcha(secret string, counters contracts.CounterStore, clock cont
 	if o.PieceSize < 30 || o.PieceSize > 80 {
 		return nil, invalid("The slider CAPTCHA piece size must be between 30 and 80 pixels, %d given.", o.PieceSize)
 	}
-	c := &SliderCaptcha{secret: secret, counters: counters, clock: clock, scripts: driverScripts}
+	c := &SliderCaptcha{secret: secret, counters: counters, clock: clock, scripts: driverScripts, owned: ownedByCurrentUser}
 	c.tab = o.PieceSize / 5
 	c.span = o.PieceSize + c.tab + 2*padding
 	c.options = o

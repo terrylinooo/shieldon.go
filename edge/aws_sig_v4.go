@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/terrylinooo/shieldon.go/internal/phpstr"
+	"github.com/terrylinooo/shieldon.go/internal/phpurl"
 	"github.com/terrylinooo/shieldon.go/internal/vault"
 )
 
@@ -127,8 +128,8 @@ var spaceRun = regexp.MustCompile(` +`)
 // names of a request. The host is added from rawURL when headers have
 // none.
 func AWSCanonicalRequest(method, rawURL string, headers map[string]string, body string) (string, string) {
-	parts := parseURL(rawURL)
-	path := parts.path
+	parts, _ := phpurl.Parse(rawURL) // the zero URL when PHP's parse_url() fails
+	path := parts.Path
 	if path == "" {
 		path = "/"
 	}
@@ -144,10 +145,10 @@ func AWSCanonicalRequest(method, rawURL string, headers map[string]string, body 
 	for _, name := range given {
 		canonicalHeaders[phpstr.Lower(name)] = phpstr.Trim(spaceRun.ReplaceAllString(headers[name], " "))
 	}
-	if _, ok := canonicalHeaders["host"]; !ok && parts.ok {
-		host := phpstr.Lower(parts.host)
-		if parts.port != "" {
-			host += ":" + parts.port
+	if _, ok := canonicalHeaders["host"]; !ok && parts.Host != "" {
+		host := phpstr.Lower(parts.Host)
+		if parts.HasPort {
+			host += ":" + strconv.Itoa(parts.Port)
 		}
 		canonicalHeaders["host"] = host
 	}
@@ -166,7 +167,7 @@ func AWSCanonicalRequest(method, rawURL string, headers map[string]string, body 
 	canonical := strings.Join([]string{
 		phpstr.Upper(method),
 		canonicalPath(path),
-		canonicalQuery(parts.query),
+		canonicalQuery(parts.Query),
 		lines.String(),
 		signed,
 		sha256Hex(body),
@@ -206,46 +207,4 @@ func canonicalQuery(query string) string {
 		out[i] = pair[0] + "=" + pair[1]
 	}
 	return strings.Join(out, "&")
-}
-
-// urlParts are the parts of a URL PHP's parse_url() gives; ok is false
-// when it gives none (an absolute URL without a host).
-type urlParts struct {
-	ok          bool
-	host, port  string
-	path, query string
-}
-
-// parseURL splits rawURL as PHP's parse_url() does for the URLs the
-// drivers sign: "scheme://[userinfo@]host[:port]/path?query#fragment",
-// the path and query as written, not decoded.
-func parseURL(rawURL string) urlParts {
-	scheme, rest, found := strings.Cut(rawURL, "://")
-	if !found || scheme == "" {
-		return urlParts{}
-	}
-	if i := strings.IndexByte(rest, '#'); i >= 0 {
-		rest = rest[:i]
-	}
-	end := strings.IndexAny(rest, "/?")
-	if end < 0 {
-		end = len(rest)
-	}
-	authority := rest[:end]
-	rest = rest[end:]
-	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
-		authority = authority[at+1:]
-	}
-	if authority == "" {
-		return urlParts{}
-	}
-	parts := urlParts{ok: true, host: authority}
-	if colon := strings.LastIndexByte(authority, ':'); colon >= 0 && !strings.Contains(authority[colon:], "]") {
-		parts.host = authority[:colon]
-		if port, err := strconv.Atoi(authority[colon+1:]); err == nil {
-			parts.port = strconv.Itoa(port)
-		}
-	}
-	parts.path, parts.query, _ = strings.Cut(rest, "?")
-	return parts
 }

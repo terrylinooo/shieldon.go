@@ -25,7 +25,9 @@ import (
 // alerts of another. An event dispatched with a ctx that carries no bucket
 // (Begin was not called) goes to a bucket shared by the whole process,
 // which Send with such a ctx sends: every such request's pending events
-// then go out together.
+// then go out together. That bucket lives as long as the process, so code
+// that holds events in it (a command, a job) must Send them; serving HTTP,
+// always Begin, as the middleware does for every request it inspects.
 //
 // The middleware (package middleware) calls Begin and Send around each
 // request, and flushes the response before a Send with alerts pending;

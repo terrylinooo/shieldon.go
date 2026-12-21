@@ -57,22 +57,37 @@ func pngAlpha(alpha int) uint8 {
 	return uint8(255 - (alpha<<1 + alpha>>6))
 }
 
-// thickLine draws a line two pixels thick from (x1, y1) to (x2, y2), with
-// x2 > x1 and a slope of at most one (GD imageline with
-// imagesetthickness(2) for the near-horizontal noise lines).
+// thickLine draws a line two pixels thick from (x1, y1) to (x2, y2), as
+// GD's imageline() with imagesetthickness(2) draws the noise lines: it
+// steps along the longer axis, one point per step rounded half away from
+// the start, doubled across the line (the pixel below on a flat line, the
+// one to the right on a steep one), so the line has no gaps whatever its
+// slope. A narrow, tall image has noise lines steeper than one.
 func thickLine(img *image.RGBA, x1, y1, x2, y2 int, c color.RGBA) {
-	for x := x1; x <= x2; x++ {
-		// Round half up, in integers.
-		y := y1 + ((y2-y1)*(x-x1)*2+(x2-x1))/((x2-x1)*2)
-		if y2 < y1 {
-			y = y1 - ((y1-y2)*(x-x1)*2+(x2-x1))/((x2-x1)*2)
+	dx, dy := x2-x1, y2-y1
+	steep := abs(dy) > abs(dx)
+	steps := max(abs(dx), abs(dy), 1)
+	for i := 0; i <= steps; i++ {
+		x, y := x1+roundDiv(dx*i, steps), y1+roundDiv(dy*i, steps)
+		across := image.Point{Y: 1}
+		if steep {
+			across = image.Point{X: 1}
 		}
-		for _, py := range [2]int{y, y + 1} {
-			if (image.Point{X: x, Y: py}).In(img.Rect) {
-				img.SetRGBA(x, py, c)
+		for _, p := range [2]image.Point{{X: x, Y: y}, image.Pt(x, y).Add(across)} {
+			if p.In(img.Rect) {
+				img.SetRGBA(p.X, p.Y, c)
 			}
 		}
 	}
+}
+
+// roundDiv returns a / b rounded to the nearest integer, halves away from
+// zero, in integers; b > 0.
+func roundDiv(a, b int) int {
+	if a < 0 {
+		return -((-a*2 + b) / (b * 2))
+	}
+	return (a*2 + b) / (b * 2)
 }
 
 // resample scales the part src of img to a new width x height picture by

@@ -37,6 +37,40 @@ func TestQuantizeCutsManyColoursDownToThePalette(t *testing.T) {
 	}
 }
 
+// Go: a noise line steeper than one (a narrow, tall image: 80 wide and
+// 200 high) has no gaps, as GD's imageline() has none: every row it
+// crosses has its two pixels (one at the image's right edge, which clips
+// the other). Regression: it stepped by column only and
+// broke into dashes.
+func TestThickLineHasNoGapsWhenSteep(t *testing.T) {
+	ink := rgb(1, 2, 3)
+	for _, ends := range [][4]int{{0, 0, 79, 199}, {0, 199, 79, 0}} {
+		img := newCanvas(80, 200)
+		thickLine(img, ends[0], ends[1], ends[2], ends[3], ink)
+		top, bottom := min(ends[1], ends[3]), max(ends[1], ends[3])
+		for y := top; y <= bottom; y++ {
+			inked := 0
+			for x := 0; x < 80; x++ {
+				if img.RGBAAt(x, y) == ink {
+					inked++
+				}
+			}
+			if inked == 0 || inked > 2 || (inked == 1 && y != top && y != bottom && y != top+1 && y != bottom-1) {
+				t.Errorf("line %v: row %d has %d pixels", ends, y, inked)
+			}
+		}
+		if img.RGBAAt(ends[0], ends[1]) != ink || img.RGBAAt(ends[2], ends[3]) != ink {
+			t.Errorf("line %v misses an end", ends)
+		}
+	}
+	// A line of no length is a point (no division by zero).
+	img := newCanvas(10, 10)
+	thickLine(img, 5, 5, 5, 5, ink)
+	if img.RGBAAt(5, 5) != ink || img.RGBAAt(5, 6) != ink {
+		t.Error("a point was not drawn")
+	}
+}
+
 // Go: the noise lines are two pixels thick, rising or falling.
 func TestThickLineDrawsTwoPixelsThick(t *testing.T) {
 	ink := rgb(1, 2, 3)

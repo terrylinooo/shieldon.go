@@ -191,7 +191,7 @@ desired, err := edge.NewDesiredBlocklist(ruleStore, safety, 5000)
 if err != nil {
 	log.Fatal(err)
 }
-providers := edge.FromSettings(edge.NewClientHTTP(nil), map[string]any{
+providers := edge.FromSettings(edge.NewHTTPSender(nil), map[string]any{
 	"cloudflare_api_token":  os.Getenv("SHIELDON_CLOUDFLARE_API_TOKEN"),
 	"cloudflare_account_id": os.Getenv("SHIELDON_CLOUDFLARE_ACCOUNT_ID"),
 	"cloudflare_list_id":    os.Getenv("SHIELDON_CLOUDFLARE_LIST_ID"),

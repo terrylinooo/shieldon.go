@@ -2,7 +2,7 @@ package edge
 
 import "github.com/terrylinooo/shieldon.go/internal/phpstr"
 
-// Response is an edge provider's answer, as an HTTP returns it, whatever
+// Response is an edge provider's answer, as a Sender returns it, whatever
 // its status (PHP EdgeResponse).
 type Response struct {
 	Status int

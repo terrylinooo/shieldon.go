@@ -98,7 +98,7 @@ type awsIPSet struct {
 // only. The secret key and the session token are kept in secrets and
 // redacted from every error.
 type AWSWAFIPSets struct {
-	http        HTTP
+	http        Sender
 	signer      *AWSSigV4
 	region      string
 	scope       enums.AWSWAFScope
@@ -120,8 +120,8 @@ var (
 // NewAWSWAFIPSets returns the driver of the IP sets cfg names. It returns
 // an *InvalidSettingError when a credential, the Region, the scope, a
 // set's name or id, or a number is malformed; the message never quotes a
-// secret. A nil http means NewClientHTTP(nil).
-func NewAWSWAFIPSets(http HTTP, cfg AWSWAFConfig) (*AWSWAFIPSets, error) {
+// secret. A nil http means NewHTTPSender(nil).
+func NewAWSWAFIPSets(http Sender, cfg AWSWAFConfig) (*AWSWAFIPSets, error) {
 	http = httpOrDefault(http)
 	signer, err := NewAWSSigV4(cfg.AccessKeyID, cfg.SecretAccessKey, cfg.Region, "wafv2", cfg.SessionToken)
 	if err != nil {
