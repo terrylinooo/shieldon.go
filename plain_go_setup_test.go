@@ -19,7 +19,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/storage"
 )
 
-// The firewall wired by hand, as docs/without-middleware.md shows it (PHP
+// The firewall wired by hand, as docs/guide/without-middleware.md shows it (PHP
 // PlainPhpSetupTest runs the front controller of
 // docs/3.x/without-laravel.md): only the stores and the clock differ. PHP
 // keeps the rules and counters in SQLite through PDO; the module's SQLite

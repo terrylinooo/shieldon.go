@@ -237,7 +237,7 @@ its front controller lives in the docs and `PlainPhpSetupTest`):
 `middleware.New(firewall, options)` returns a `func(http.Handler)
 http.Handler`, usable as it is from `net/http`, Chi and Gorilla, from Echo
 through `echo.WrapMiddleware`, from Fiber through its `adaptor`, and from
-Gin through a few lines (`docs/frameworks.md`), with no dependency on any
+Gin through a few lines (`docs/guide/frameworks.md`), with no dependency on any
 of them. It does what the PHP front controller of
 `docs/3.x/without-laravel.md` does: allowed requests reach the handler; a
 challenge shows the CAPTCHA's form (403), a posted answer

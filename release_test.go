@@ -26,7 +26,7 @@ func TestNamesTheReleaseTheChangelogListsLast(t *testing.T) {
 // have no composer.json "suggest"; the counterpart is that every package
 // of this module the README and the docs import exists.
 func TestDocumentsPackagesThatExist(t *testing.T) {
-	files, err := filepath.Glob("docs/*.md")
+	files, err := filepath.Glob("docs/guide/*.md")
 	if err != nil {
 		t.Fatal(err)
 	}

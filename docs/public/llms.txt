@@ -1,0 +1,70 @@
+# Shieldon for Go
+
+> Shieldon for Go is an open-source (MIT) web application firewall (WAF) for Go: net/http middleware with no dependencies outside the standard library. It is the Go port of Shieldon 3.x Core, with IP and stored-rule checks, DNS-verified trusted crawlers, rate-limiting filters, self-hosted CAPTCHAs, honeypot traps, scanner probe detection, ban alerts and edge firewall synchronization. It uses the same database tables as Shieldon for PHP.
+
+- Repository: https://github.com/terrylinooo/shieldon.go
+- Documentation: https://terrylinooo.github.io/shieldon.go/
+- API reference: https://pkg.go.dev/github.com/terrylinooo/shieldon.go
+- License: MIT
+- Author: Terry Lin (https://terryl.in)
+
+## Quick Install
+
+```bash
+go get github.com/terrylinooo/shieldon.go
+```
+
+## Getting Started
+
+- [Documentation Index](https://terrylinooo.github.io/shieldon.go/guide/): Overview of all guides.
+- [Installation](https://terrylinooo.github.io/shieldon.go/guide/installation.html): Requirements, the module, the SQL tables, wrapping a router, trusted proxies and the scheduled clean-up.
+- [How It Works](https://terrylinooo.github.io/shieldon.go/guide/how-it-works.html): Layers, the inspection pipeline, rules, filters, verdicts, bans and events.
+- [Configuration](https://terrylinooo.github.io/shieldon.go/guide/configuration.html): Each stage's options and defaults, run-time settings, actions, and the pages and their translations.
+- [The Middleware](https://terrylinooo.github.io/shieldon.go/guide/middleware.html): `middleware.New` options, sessions, the block and challenge pages, failing closed or open.
+- [Frameworks](https://terrylinooo.github.io/shieldon.go/guide/frameworks.html): net/http, Chi, Gorilla, Echo, Gin and Fiber.
+
+## Defense & Mitigation
+
+- [Rule Components](https://terrylinooo.github.io/shieldon.go/guide/rule-components.html): Ordering and switching stages at run time, the order check, components built without code, and dry runs.
+- [Honeypot](https://terrylinooo.github.io/shieldon.go/guide/honeypot.html): Decoy URLs hidden in your JavaScript that ban crawlers requesting them.
+- [Scanner Probes](https://terrylinooo.github.io/shieldon.go/guide/scanner-probes.html): Built-in catalogue of vulnerability scanner paths (`/.env`, `/wp-login.php`, etc.) and auto-banning.
+- [Cross-site Bans](https://terrylinooo.github.io/shieldon.go/guide/cross-site-bans.html): Why requests a browser made for another site are denied but not banned by default.
+- [JavaScript Cookie](https://terrylinooo.github.io/shieldon.go/guide/javascript-cookie.html): Challenging clients that run no JavaScript.
+- [CAPTCHA](https://terrylinooo.github.io/shieldon.go/guide/captcha.html): Image, proof-of-work and slider puzzle drivers with no third party, plus reCAPTCHA and Cloudflare Turnstile.
+
+## Operations
+
+- [Alerts](https://terrylinooo.github.io/shieldon.go/guide/alerts.html): Throttled ban alerts to Slack, Discord and Telegram, sent after the response.
+- [Edge Firewalls](https://terrylinooo.github.io/shieldon.go/guide/edge-firewalls.html): Blocklist sync to Cloudflare, AWS WAF, Google Cloud Armor and Azure WAF without a cloud SDK, and the real client IP behind an edge.
+- [Storage](https://terrylinooo.github.io/shieldon.go/guide/storage.html): SQL stores for MySQL, PostgreSQL and SQLite through database/sql, cache and in-memory stores, the scheduled clean-up.
+- [Several Servers](https://terrylinooo.github.io/shieldon.go/guide/several-servers.html): What state lives where and what every server must share.
+- [Known Limitations](https://terrylinooo.github.io/shieldon.go/guide/known-limitations.html): Trade-offs and operational boundaries.
+
+## Beyond the Middleware
+
+- [Extending](https://terrylinooo.github.io/shieldon.go/guide/extending.html): Custom stages, described stages, requested bans, CAPTCHA drivers, settings and stores.
+- [Without the Middleware](https://terrylinooo.github.io/shieldon.go/guide/without-middleware.html): Acting on the verdict in a handler of your own, with alerts, edge sync and clean-up wired by hand.
+
+## Other Versions
+
+- PHP (original, with Laravel integration and admin panel): https://github.com/terrylinooo/shieldon (docs: https://terrylinooo.github.io/shieldon/)
+- JavaScript: https://github.com/terrylinooo/shieldon.js
+- Python: https://github.com/terrylinooo/shieldon.py
+
+## Localized Documentation (15 Languages)
+
+- English: https://terrylinooo.github.io/shieldon.go/
+- 繁體中文: https://terrylinooo.github.io/shieldon.go/zh-tw/
+- 简体中文: https://terrylinooo.github.io/shieldon.go/zh-cn/
+- 日本語: https://terrylinooo.github.io/shieldon.go/ja/
+- 한국어: https://terrylinooo.github.io/shieldon.go/ko/
+- Français: https://terrylinooo.github.io/shieldon.go/fr/
+- Deutsch: https://terrylinooo.github.io/shieldon.go/de/
+- Español: https://terrylinooo.github.io/shieldon.go/es/
+- Português: https://terrylinooo.github.io/shieldon.go/pt/
+- Italiano: https://terrylinooo.github.io/shieldon.go/it/
+- Русский: https://terrylinooo.github.io/shieldon.go/ru/
+- Türkçe: https://terrylinooo.github.io/shieldon.go/tr/
+- Tiếng Việt: https://terrylinooo.github.io/shieldon.go/vi/
+- Bahasa Indonesia: https://terrylinooo.github.io/shieldon.go/id/
+- العربية (RTL): https://terrylinooo.github.io/shieldon.go/ar/

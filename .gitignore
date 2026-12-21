@@ -13,3 +13,8 @@
 # Local environment
 .env
 .env.*
+
+# Documentation site (docs/)
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/

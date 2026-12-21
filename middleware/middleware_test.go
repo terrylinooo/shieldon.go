@@ -38,7 +38,7 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// site is an app behind the middleware, wired as docs/middleware.md shows
+// site is an app behind the middleware, wired as docs/guide/middleware.md shows
 // it: the rule list, a frequency filter of two requests a minute,
 // temporary bans of an hour, the CAPTCHA, and alerts sent after the
 // response.

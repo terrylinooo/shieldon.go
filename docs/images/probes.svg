@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" width="1000" height="650" role="img" aria-labelledby="probes-title probes-desc">
+  <title id="probes-title">Scanner probes: how a probe reaches the firewall</title>
+  <desc id="probes-desc">Four requests. GET /.env matches no route, GET /wp-login.php would be taken by a catch-all route and GET /backup.sql by a lookup route; since the Shieldon middleware wraps the whole router, shield(mux), every one of them is inspected before the router sees it. The pipeline runs once per request, the IP rule, the stored rules and the trusted crawlers first; the scanner probes stage then denies the request with a 403 logged as scan_probe, and bans the address for a day at the third probe within 10 minutes. GET /info.php, a path your app serves and lists in ProbeConfig.Routes, goes to your handler: a route of yours always wins.</desc>
+  <defs>
+    <marker id="probes-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#334155"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #0f172a; font-size: 12.5px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .title { font-size: 18px; font-weight: 700; }
+    .lead { font-size: 13px; fill: #475569; }
+    .sec { font-size: 13px; font-weight: 700; fill: #334155; letter-spacing: 0.06em; }
+    .t { font-size: 14px; font-weight: 700; }
+    .s { font-size: 12.5px; fill: #475569; }
+    .req { font-size: 13px; font-weight: 700; fill: #ffffff; }
+    .code { font-size: 12.5px; fill: #334155; }
+    .lab { font-size: 12.5px; font-weight: 700; fill: #334155; }
+    .c { text-anchor: middle; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="999" height="649" rx="20" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="32" y="42" class="title">Scanner probes: how a probe reaches the firewall</text>
+  <text x="32" y="64" class="lead">Most probes match no route. Wrap the whole router, and the firewall sees every one of them before routing.</text>
+  <text x="32" y="106" class="sec">REQUEST</text>
+  <text x="246" y="106" class="sec">THE MIDDLEWARE</text>
+  <text x="708" y="106" class="sec">THE FIREWALL</text>
+  <!-- A: no route -->
+  <rect x="32" y="126" width="184" height="32" rx="8" fill="#0f172a"/>
+  <text x="46" y="147" class="req mono">GET /.env</text>
+  <text x="32" y="178" class="s">No route answers it</text>
+  <!-- B: catch-all -->
+  <rect x="32" y="224" width="184" height="32" rx="8" fill="#0f172a"/>
+  <text x="46" y="245" class="req mono">GET /wp-login.php</text>
+  <text x="32" y="276" class="s">A catch-all route would take it</text>
+  <!-- C: lookup route -->
+  <rect x="32" y="330" width="184" height="32" rx="8" fill="#0f172a"/>
+  <text x="46" y="351" class="req mono">GET /backup.sql</text>
+  <text x="32" y="382" class="s">A lookup route would take it</text>
+  <g fill="none" stroke="#334155" stroke-width="2">
+    <path d="M216 142H242" marker-end="url(#probes-arrow)"/>
+    <path d="M216 240H242" marker-end="url(#probes-arrow)"/>
+    <path d="M216 346H242" marker-end="url(#probes-arrow)"/>
+  </g>
+  <rect x="246" y="120" width="428" height="278" rx="10" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="266" y="152" class="t mono" font-size="15">shield(mux)</text>
+  <text x="266" y="178" class="s"><tspan class="mono">middleware.New</tspan> wraps the whole router, so every</text>
+  <text x="266" y="196" class="s">request is inspected before the router sees it:</text>
+  <text x="266" y="214" class="s">routed or not, matched by a catch-all or not.</text>
+  <rect x="266" y="236" width="388" height="64" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="280" y="260" class="code mono">http.ListenAndServe(":8080", shield(mux))</text>
+  <text x="280" y="284" class="s">not <tspan class="mono">mux.Handle("/shop/", shield(shop))</tspan> alone</text>
+  <text x="266" y="330" class="s">Wrapping single routes only lets the probes for paths</text>
+  <text x="266" y="348" class="s">no route serves go past Shieldon to your router's 404.</text>
+  <text x="266" y="378" class="s">See Frameworks for Chi, Gorilla, Echo, Gin and Fiber.</text>
+  <path d="M674 256H704" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#probes-arrow)"/>
+  <rect x="708" y="120" width="260" height="278" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="724" y="146" class="t">Inspects once per request</text>
+  <text x="724" y="167" class="s">The IP rule, the stored rules and</text>
+  <text x="724" y="184" class="s">the trusted crawlers run first,</text>
+  <text x="724" y="201" class="s">then the probes stage</text>
+  <rect x="724" y="216" width="228" height="54" rx="8" fill="#f0fdfa" stroke="#0f766e"/>
+  <text x="738" y="239" class="t" font-size="13.5">Scanner probes stage</text>
+  <text x="738" y="259" class="s">Is the path in the catalogue?</text>
+  <rect x="724" y="282" width="228" height="34" rx="8" fill="#fee2e2" stroke="#dc2626"/>
+  <text x="738" y="304" class="t" font-size="13.5" style="fill:#991b1b">Deny: 403, <tspan class="mono" font-weight="400">scan_probe</tspan></text>
+  <rect x="724" y="328" width="228" height="58" rx="8" fill="#fecaca" stroke="#b91c1c"/>
+  <text x="738" y="351" class="t" font-size="13.5" style="fill:#7f1d1d">Ban at the 3rd probe</text>
+  <text x="738" y="371" class="s">within 10 minutes, for a day</text>
+  <!-- D: your own route -->
+  <rect x="32" y="438" width="184" height="32" rx="8" fill="#0f172a"/>
+  <text x="46" y="459" class="req mono">GET /info.php</text>
+  <text x="32" y="490" class="s">Your app serves it</text>
+  <path d="M216 454H242" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#probes-arrow)"/>
+  <rect x="246" y="432" width="200" height="68" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+  <text x="262" y="458" class="t mono" font-size="13.5">ProbeConfig.Routes</text>
+  <text x="262" y="481" class="code mono">/info.php</text>
+  <path d="M446 466H476" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#probes-arrow)"/>
+  <rect x="480" y="432" width="488" height="68" rx="10" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="496" y="458" class="t" style="fill:#166534">Your handler answers: a route of yours always wins</text>
+  <text x="496" y="481" class="s">Whatever the catalogue says, a path your app serves is never a probe</text>
+  <line x1="32" y1="526" x2="968" y2="526" stroke="#e2e8f0"/>
+  <text x="32" y="552" class="s">The catalogue's groups: dotfiles, wordpress, db_admin, server_info, cms, frameworks, config_files, backups,</text>
+  <text x="32" y="571" class="s">webshells and devices; php_files is off by default. Choose groups with <tspan class="mono">probes.Groups</tspan> and add your own patterns.</text>
+  <text x="32" y="595" class="s">Every probe is denied; counting to 3 before the ban spares a person who followed one stale link.</text>
+  <text x="32" y="614" class="s">An internal address, or a browser's request made for another site, is denied but not banned by default.</text>
+</svg>

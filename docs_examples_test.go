@@ -1,6 +1,6 @@
 package shieldon_test
 
-// The examples of docs/without-middleware.md and docs/settings.md, compiled
+// The examples of docs/guide/without-middleware.md and docs/guide/configuration.md, compiled
 // with the tests so the docs cannot drift from the API. They are not run
 // (no Output comment): they need a database, the network and secrets.
 
@@ -36,7 +36,7 @@ import (
 )
 
 // Example_frontController acts on the verdict by hand, without package
-// middleware (docs/without-middleware.md, "A handler of your own").
+// middleware (docs/guide/without-middleware.md, "A handler of your own").
 func Example_frontController() {
 	conn, err := sql.Open("sqlite", "/var/lib/myapp/shieldon.sqlite")
 	if err != nil {
@@ -126,7 +126,7 @@ func Example_frontController() {
 }
 
 // Example_honeypot makes the trap file once and bans whoever requests a
-// trap (docs/honeypot.md).
+// trap (docs/guide/honeypot.md).
 func Example_honeypot() {
 	ctx := context.Background()
 	clk := clock.System{}
@@ -160,7 +160,7 @@ func Example_honeypot() {
 }
 
 // Example_scannerProbes denies the paths scanners try and bans a client
-// that keeps trying (docs/scanner-probes.md).
+// that keeps trying (docs/guide/scanner-probes.md).
 func Example_scannerProbes() {
 	clk := clock.System{}
 	var ruleStore rules.RuleRepository // your rule store
@@ -190,7 +190,7 @@ func Example_scannerProbes() {
 }
 
 // Example_alerts sends ban alerts to Slack, Discord and Telegram, throttled
-// and after the response (docs/alerts.md).
+// and after the response (docs/guide/alerts.md).
 func Example_alerts() {
 	clk := clock.System{}
 	var ruleStore rules.RuleRepository  // your rule store
@@ -244,7 +244,7 @@ func Example_alerts() {
 }
 
 // Example_edgeSync pushes the permanent bans to a Cloudflare IP list, from
-// cron (docs/edge-firewalls.md).
+// cron (docs/guide/edge-firewalls.md).
 func Example_edgeSync() {
 	ctx := context.Background()
 	var ruleStore rules.RuleRepository // your rule store
@@ -273,7 +273,7 @@ func Example_edgeSync() {
 }
 
 // Example_settings changes settings at run time and reads them back
-// (docs/settings.md).
+// (docs/guide/configuration.md).
 func Example_settings() {
 	ctx := context.Background()
 	var db *sqlstore.Database // your database
@@ -297,7 +297,7 @@ func Example_settings() {
 	fmt.Println(*perMinute)
 }
 
-// Example_prune is the scheduled clean-up of docs/without-middleware.md.
+// Example_prune is the scheduled clean-up of docs/guide/without-middleware.md.
 func Example_prune() {
 	ctx := context.Background()
 	clk := clock.System{}
@@ -317,7 +317,7 @@ func Example_prune() {
 }
 
 // Example_forEdge reads the client behind Cloudflare and a load balancer
-// of your own (docs/middleware.md).
+// of your own (docs/guide/middleware.md).
 func Example_forEdge() {
 	visitors, err := httpx.ForEdge(enums.TrustedEdgeCloudflare, nil, []string{"10.0.0.0/8"})
 	if err != nil {

@@ -194,7 +194,7 @@
   <rect x="514" y="724" width="66" height="24" rx="12" fill="#ede9fe" stroke="#7c3aed"/>
   <text x="547" y="740.5" class="p" style="fill:#5b21b6">queue</text>
   <text x="622" y="740.5" class="s">a 503 page while the online limit is reached</text>
-  <text x="36" y="714" class="s">Dashed: off by default.</text>
-  <text x="36" y="733" class="s">Reorder the stages and switch them on and off on the</text>
-  <text x="36" y="752" class="s">panel's Rule components page.</text>
+  <text x="36" y="714" class="s">Dashed: off in the PHP project's defaults.</text>
+  <text x="36" y="733" class="s">You build the stages, in this order, with</text>
+  <text x="36" y="752" class="s mono">inspection.NewInspectionPipeline</text>
 </svg>

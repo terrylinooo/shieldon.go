@@ -1,0 +1,16 @@
+{
+  "name": "shieldon-go-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs:dev": "vitepress dev .",
+    "docs:build": "vitepress build .",
+    "docs:preview": "vitepress preview .",
+    "docs:check": "node scripts/check-locale.mjs"
+  },
+  "devDependencies": {
+    "markdown-it": "^14.1.0",
+    "typescript": "^5.9.3",
+    "vitepress": "^1.6.3"
+  }
+}

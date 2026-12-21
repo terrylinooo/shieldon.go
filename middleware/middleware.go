@@ -1,7 +1,7 @@
 // Package middleware runs the firewall in front of any net/http handler:
 // New returns a func(http.Handler) http.Handler, so it plugs into
 // net/http's own mux and, through their standard adapters, into Gin
-// (a few lines, see docs/frameworks.md), Echo (echo.WrapMiddleware), Chi
+// (a few lines, see docs/guide/frameworks.md), Echo (echo.WrapMiddleware), Chi
 // (r.Use) and the rest. It depends on none of them.
 //
 // For every request it builds the visitor (httpx.VisitorFactory),

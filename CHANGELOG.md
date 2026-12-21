@@ -138,7 +138,7 @@ The first release of the port: everything of Shieldon 3.x Core, with
   posted answers through `middleware.ChallengeResolver` and sends the
   visitor back once solved, and sends deferred ban alerts after the
   handler, once the response is flushed (`DeferredAlerts.Pending`). Works with Gin, Echo, Chi and the rest through their standard
-  adapters (`docs/frameworks.md`).
+  adapters (`docs/guide/frameworks.md`).
 - Documentation in `docs/`: the middleware, wiring by hand, how it works,
   CAPTCHA drivers, honeypot, scanner probes, alerts, edge firewalls,
   run-time settings and storage.
