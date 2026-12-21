@@ -2,7 +2,7 @@
 
 [Toute la documentation](README.md)
 
-Le package `middleware` n'est qu'une fine couche : tout ce qu'il fait relève de l'API publique. Lorsque vous avez besoin d'une autre réponse (du JSON pour une API, les pages propres à votre framework, un défi sur certaines routes seulement), construisez le visiteur, inspectez-le et agissez vous-même selon le verdict. Cette page présente un tel handler (gestionnaire), puis les éléments que le middleware ne branche pas pour vous : les alertes, la synchronisation avec la périphérie et le nettoyage planifié. Le code de cette page est compilé avec les tests (`docs_examples_test.go`) ; il reste donc en phase avec l'API.
+Le paquet `middleware` n'est qu'une fine couche : tout ce qu'il fait relève de l'API publique. Lorsque vous avez besoin d'une autre réponse (du JSON pour une API, les pages propres à votre framework, un défi sur certaines routes seulement), construisez le visiteur, inspectez-le et agissez vous-même selon le verdict. Cette page présente un tel handler (gestionnaire), puis les éléments que le middleware ne branche pas pour vous : les alertes, la synchronisation avec la périphérie et le nettoyage planifié. Le code de cette page est compilé avec les tests (`docs_examples_test.go`) ; il reste donc en phase avec l'API.
 
 ## Votre propre handler {#a-handler-of-your-own}
 

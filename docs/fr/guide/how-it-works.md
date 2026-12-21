@@ -9,8 +9,8 @@ Cette page explique ce que Shieldon fait d'une requête : la terminologie qu'il 
 | Terme | Signification |
 |---|---|
 | Étape (*Stage*) | Une marche du pipeline d'inspection : une règle ou un filtre (`inspection.Stage`). |
-| Règle (*Rule*) | Une étape qui décide d'après l'apparence de la requête (son adresse, son agent utilisateur, ses en-têtes, son chemin). Package `inspection/checks`. |
-| Filtre (*Filter*) | Une étape qui décide d'après le comportement du client dans le temps (ses compteurs). Package `inspection/filters`. |
+| Règle (*Rule*) | Une étape qui décide d'après l'apparence de la requête (son adresse, son agent utilisateur, ses en-têtes, son chemin). Paquet `inspection/checks`. |
+| Filtre (*Filter*) | Une étape qui décide d'après le comportement du client dans le temps (ses compteurs). Paquet `inspection/filters`. |
 | Verdict | Ce qu'une étape décide : autoriser, refuser, soumettre un défi ou mettre en file d'attente (`inspection.Verdict`). |
 | Bloquée (*Blocked*) | Une requête ayant reçu tout verdict autre qu'autoriser. |
 | Robot de confiance (*Trusted crawler*) | Un robot de moteur de recherche (Google, Bing et autres) vérifié par DNS. |
@@ -49,7 +49,7 @@ L'ordre livré par le projet PHP, qui constitue un bon point de départ :
 | Sessions par client | `filters.NewMultiSessionFilter` | Le nombre de sessions distinctes par client. |
 | Visiteurs en ligne | `filters.NewSessionLimitFilter` | Le nombre de visiteurs en ligne simultanément. |
 
-Conservez les règles avant les filtres : une IP autorisée ou un robot de confiance contourne toutes les étapes situées après sa règle. Une étape que vous ne construisez pas ne coûte rien. `pipeline.Judge` vérifie un agencement et signale les mêmes erreurs que le panneau du projet PHP (par exemple, une étape qui bannit placée avant une étape qui autorise) ; voir [Composants de règles](rule-components.md).
+Conservez les règles avant les filtres : une IP autorisée ou un robot de confiance contourne toutes les étapes situées après sa règle. Une étape que vous ne construisez pas ne coûte rien. `pipeline.Judge` vérifie une disposition et signale les mêmes erreurs que le panneau du projet PHP (par exemple, une étape qui bannit placée avant une étape qui autorise) ; voir [Composants de règles](rule-components.md).
 
 ## Verdicts {#verdicts}
 
@@ -71,7 +71,7 @@ Conservez les règles avant les filtres : une IP autorisée ou un robot de confi
 - **Sondes de scanners** : refuse les chemins testés par les scanners, tels que `/.env` ou `/wp-login.php`, et bannit un client qui insiste ; voir [Sondes de scanners](scanner-probes.md).
 - **Agent utilisateur** : fragments d'agents utilisateurs à refuser (par exemple, robots SEO et archiveurs), et éventuellement un agent utilisateur vide.
 - **En-têtes** : valeurs d'en-têtes à refuser, et en-têtes que tout navigateur envoie et qu'une requête doit posséder.
-- **DNS inverse** : refuse les noms d'hôtes relevant des domaines que vous listez, et éventuellement les clients sans nom d'hôte ou dont le nom d'hôte ne se résout pas en sens inverse. Elle effectue une résolution DNS pour chaque nouvelle adresse sans budget de requêtes ; ne l'utilisez donc que derrière un mécanisme qui limite ce débit, tel qu'un CDN ou une limitation de débit sur un proxy.
+- **DNS inverse** : refuse les noms d'hôtes relevant des domaines que vous listez, et éventuellement les clients sans nom d'hôte ou dont le nom d'hôte ne renvoie pas vers son adresse IP. Elle effectue une résolution DNS pour chaque nouvelle adresse sans budget de requêtes ; ne l'utilisez donc que derrière un mécanisme qui limite ce débit, tel qu'un CDN ou une limitation de débit sur un proxy.
 
 ## Filtres {#filters}
 
@@ -96,7 +96,7 @@ Les bannissements sont lus par l'étape de liste de règles. Sans elle, les bann
 
 ## Événements {#events}
 
-Le pare-feu et les actions émettent des événements (package `events`) : `VisitorBlocked`, `IPBanned`, `BanEscalated`, `CaptchaPassed`, `IPUnbanned`, `IPAllowed`, `AllowRevoked`, `CountersReset`, `ExpiredPruned`, `SettingsUpdated` et `EdgeSynced`. Transmettez un `dispatch.EventDispatcher` avec `shieldon.WithEvents`, et mettez-vous à l'écoute avec `dispatch.On` :
+Le pare-feu et les actions émettent des événements (paquet `events`) : `VisitorBlocked`, `IPBanned`, `BanEscalated`, `CaptchaPassed`, `IPUnbanned`, `IPAllowed`, `AllowRevoked`, `CountersReset`, `ExpiredPruned`, `SettingsUpdated` et `EdgeSynced`. Transmettez un `dispatch.EventDispatcher` avec `shieldon.WithEvents`, et mettez-vous à l'écoute avec `dispatch.On` :
 
 ```go
 logBlocked := dispatch.On(func(ctx context.Context, e *events.VisitorBlocked) error {

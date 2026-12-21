@@ -23,7 +23,7 @@ func (BlockWpLoginProbes) Inspect(_ context.Context, visitor *inspection.Visitor
 
 Renvoyez `nil, nil` pour laisser l'étape suivante décider, et une erreur uniquement en cas de défaillance (un dépôt, une résolution, un contexte terminé) : l'erreur interrompt le pipeline et le middleware répond 503. Lorsqu'aucune étape ne tranche, le verdict du pipeline est `inspection.Undecided()`, dont l'action est d'autoriser : testez un verdict avec `IsAllowed()` ou son `Action()`, jamais en le comparant à un verdict de votre cru. Lisez le chemin avec `NormalizedPath()` (décodé, avec `//`, `.` et `..` résolus) afin que `/x/../wp-login.php` ne puisse pas passer entre les mailles du filet.
 
-Une étape simple apparaît sous son nom de type (`inspection.TypeName`) dans un [agencement](rule-components.md) ; on peut l'y déplacer et la désactiver, et elle n'est jamais évaluée par la vérification de l'ordre.
+Une étape simple apparaît sous son nom de type (`inspection.TypeName`) dans une [disposition](rule-components.md) ; on peut l'y déplacer et la désactiver, et elle n'est jamais évaluée par la vérification de l'ordre.
 
 ### Décrire votre étape {#describing-your-stage}
 

@@ -44,4 +44,4 @@ Ce module est le portage Go du Core du projet PHP, la partie de Shieldon 3.x ind
 
 ## Le portage {#the-port}
 
-[PORTING.md](../../../PORTING.md) fait correspondre chaque fichier du Core du projet PHP à son équivalent Go et recense toutes les différences volontaires par rapport à PHP ; [CHANGELOG.md](../../../CHANGELOG.md) liste les modifications de chaque version. La documentation propre au projet PHP, pour l'intégration Laravel et son panneau d'administration, se trouve à l'adresse <https://terrylinooo.github.io/shieldon/3.x/>.
+[PORTING.md](../../../PORTING.md) fait correspondre chaque fichier du Core du projet PHP à son équivalent Go et recense toutes les différences volontaires par rapport à PHP ; [CHANGELOG.md](../../../CHANGELOG.md) liste les modifications de chaque version. La documentation propre au projet PHP, pour l'intégration Laravel et son panneau d'administration, se trouve à l'adresse <https://terrylinooo.github.io/shieldon/fr/3.x/>.

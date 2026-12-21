@@ -2,7 +2,7 @@
 
 [Toute la documentation](README.md)
 
-Le panneau d'administration du projet PHP comporte une page **Composants de règles** : elle ordonne les étapes d'inspection, les active ou les désactive, évalue chaque ordre avant son enregistrement, permet de créer des composants sans code et de tester une requête d'exemple. Le panneau n'est pas porté, mais tout ce qu'il manipule l'est : dans le package `pipeline` pour la disposition, la vérification de l'ordre et la simulation (dry run), et dans le package `components` pour les composants. Cette page montre comment les utiliser depuis votre propre page d'administration, votre propre CLI ou votre propre vérification de déploiement. Pour les étapes elles-mêmes, voir [Comment ça fonctionne](how-it-works.md).
+Le panneau d'administration du projet PHP comporte une page **Composants de règles** : elle ordonne les étapes d'inspection, les active ou les désactive, évalue chaque ordre avant son enregistrement, permet de créer des composants sans code et de tester une requête d'exemple. Le panneau n'est pas porté, mais tout ce qu'il manipule l'est : dans le paquet `pipeline` pour la disposition, la vérification de l'ordre et la simulation (dry run), et dans le paquet `components` pour les composants. Cette page montre comment les utiliser depuis votre propre page d'administration, votre propre CLI ou votre propre vérification de déploiement. Pour les étapes elles-mêmes, voir [Comment ça fonctionne](how-it-works.md).
 
 ## D'où vient l'ordre {#where-the-order-comes-from}
 

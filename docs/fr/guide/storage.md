@@ -14,7 +14,7 @@ Shieldon conserve quatre types d'état : les règles (bannissements et autorisat
 
 ## SQL {#sql}
 
-Le package `storage/sqlstore` fonctionne avec MySQL (et MariaDB), PostgreSQL et SQLite via `database/sql`. Importez le pilote de votre choix ; ce module n'en importe aucun :
+Le paquet `storage/sqlstore` fonctionne avec MySQL (et MariaDB), PostgreSQL et SQLite via `database/sql`. Importez le pilote de votre choix ; ce module n'en importe aucun :
 
 ```go
 conn, err := sql.Open("pgx", os.Getenv("DATABASE_URL")) // github.com/jackc/pgx/v5/stdlib
@@ -30,7 +30,7 @@ if err := sqlstore.NewSchema(db).Create(ctx); err != nil { // once, and after an
 }
 ```
 
-Les tables sont celles du projet PHP, avec les mêmes noms et les mêmes colonnes, si bien qu'un service PHP et un service Go peuvent les partager. Une exception : les identifiants de la table des paramètres sont scellés par la `SecretBox` de chaque côté (le chiffreur de Laravel en PHP, généralement `settings.AESGCMBox` en Go), et seul le côté qui a scellé un identifiant peut l'ouvrir ; l'autre obtient `settings.ErrUnreadableSecret`. Lorsque les deux partagent une table des paramètres, fournissez-leur une secret box que tous deux peuvent ouvrir, ou conservez les identifiants dans la configuration statique ([Configuration](configuration.md#run-time-settings)). `Schema.Statements()` renvoie le SQL, à destination de votre propre outil de migration.
+Les tables sont celles du projet PHP, avec les mêmes noms et les mêmes colonnes, si bien qu'un service PHP et un service Go peuvent les partager. Une exception : les identifiants de la table des paramètres sont scellés par la `SecretBox` de chaque côté (le chiffreur de Laravel en PHP, généralement `settings.AESGCMBox` en Go), et seul le côté qui a scellé un identifiant peut l'ouvrir ; l'autre obtient `settings.ErrUnreadableSecret`. Lorsque les deux partagent une table des paramètres, fournissez-leur une `SecretBox` que tous deux peuvent ouvrir, ou conservez les identifiants dans la configuration statique ([Configuration](configuration.md#run-time-settings)). `Schema.Statements()` renvoie le SQL, à destination de votre propre outil de migration.
 
 ## Caches {#caches}
 

@@ -49,7 +49,7 @@ Exécutez chaque tâche planifiée sur un seul serveur, depuis cron, un CronJob 
 
 - Le nettoyage (`actions.PruneExpired`, la méthode `Prune` du dépôt de compteurs SQL), par exemple une fois par jour ; voir [Stockage](storage.md#scheduled-clean-up).
 - La synchronisation avec la périphérie (`edge.Sync` ou `actions.SyncEdge`), par exemple toutes les cinq minutes. N'exécutez qu'une synchronisation à la fois par liste ; voir [Pare-feux en périphérie](edge-firewalls.md#running-the-sync).
-- Les récapitulatifs d'alertes (`send.Flush(ctx)`), au moins une fois par fenêtre de protection contre la saturation, construits de la même manière que lors des requêtes ; voir [Alertes](alerts.md#the-throttle).
+- Les récapitulatifs d'alertes (`send.Flush(ctx)`), au moins une fois par fenêtre de protection contre la saturation, avec un `send` construit comme celui des requêtes ; voir [Alertes](alerts.md#the-throttle).
 
 ## Proxys de confiance derrière un répartiteur de charge et une périphérie {#trusted-proxies-behind-a-load-balancer-and-an-edge}
 

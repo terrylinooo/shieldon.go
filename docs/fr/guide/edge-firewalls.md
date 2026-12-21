@@ -2,7 +2,7 @@
 
 [Toute la documentation](README.md)
 
-Shieldon décide qui est banni ; un pare-feu en périphérie (Cloudflare, AWS WAF, Google Cloud Armor, Azure WAF) peut écarter ces clients avant qu'ils n'atteignent votre serveur. Le package `edge` y pousse les bannissements permanents. Aucun SDK cloud n'est nécessaire : les pilotes dialoguent avec les API REST des fournisseurs au moyen de n'importe quel `*http.Client` et signent eux-mêmes leurs requêtes (AWS SigV4, JWT de compte de service pour Google, identifiants client pour Azure).
+Shieldon décide qui est banni ; un pare-feu en périphérie (Cloudflare, AWS WAF, Google Cloud Armor, Azure WAF) peut écarter ces clients avant qu'ils n'atteignent votre serveur. Le paquet `edge` y pousse les bannissements permanents. Aucun SDK cloud n'est nécessaire : les pilotes dialoguent avec les API REST des fournisseurs au moyen de n'importe quel `*http.Client` et signent eux-mêmes leurs requêtes (AWS SigV4, JWT de compte de service pour Google, identifiants client pour Azure).
 
 - [Ce qui est poussé](#what-is-pushed)
 - [Exécuter la synchronisation](#running-the-sync)
@@ -11,7 +11,7 @@ Shieldon décide qui est banni ; un pare-feu en périphérie (Cloudflare, AWS WA
 
 ## Ce qui est poussé {#what-is-pushed}
 
-- **Bannissements permanents et bannissements manuels**: tous les bannissements manuels (avec ou sans expiration), les bannissements temporaires transformés en bannissements permanents par escalade, ainsi que les bannissements sans expiration demandés par une étape. Un bannissement demandé par une étape avec une expiration n'est pas poussé.
+- **Bannissements permanents et bannissements manuels** : tous les bannissements manuels (avec ou sans expiration), les bannissements temporaires transformés en bannissements permanents par escalade, ainsi que les bannissements sans expiration demandés par une étape. Un bannissement demandé par une étape avec une expiration n'est pas poussé.
 - **Les bannissements temporaires restent dans l'application**. Le pare-feu soumet un défi à ces visiteurs, et la résolution du CAPTCHA lève le bannissement, ce qu'un client écarté en périphérie ne pourrait jamais faire.
 - **Les bannissements manuels d'abord, puis les plus récents, jusqu'à un plafond** (le paramètre `maxEntries` de `NewDesiredBlocklist`), afin que les bannissements automatiques ne prennent jamais la place d'un bannissement manuel. Maintenez ce plafond dans la limite fixée par le fournisseur.
 
@@ -54,7 +54,7 @@ for _, result := range sync.Run(ctx, dryRun) {
 
 ## Fournisseurs {#providers}
 
-`edge.FromSettings` construit les pilotes à partir de paramètres à plat, tels qu'ils proviennent de l'environnement ; un fournisseur dont tous les paramètres sont vides est ignoré, et un fournisseur configuré mais mal formé est ignoré et signalé. Les procédures de configuration et les limites ci-dessous sont propres à chaque fournisseur ; les liens correspondants figurent dans le [guide des pare-feux en périphérie](https://terrylinooo.github.io/shieldon/3.x/edge-firewalls.html#providers) du projet PHP.
+`edge.FromSettings` construit les pilotes à partir de paramètres à plat, tels qu'ils proviennent de l'environnement ; un fournisseur dont tous les paramètres sont vides est ignoré, et un fournisseur configuré mais mal formé est ignoré et signalé. Les procédures de configuration et les limites ci-dessous sont propres à chaque fournisseur ; les liens correspondants figurent dans le [guide des pare-feux en périphérie](https://terrylinooo.github.io/shieldon/fr/3.x/edge-firewalls.html#providers) du projet PHP.
 
 ### Cloudflare {#cloudflare}
 

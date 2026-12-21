@@ -48,14 +48,14 @@ Seul le pare-feu est obligatoire. `New` renvoie une erreur enveloppant `middlewa
 |---|---|---|
 | `Visitors` | aucun proxy de confiance | Construit le visiteur ; voir [plus bas](#behind-a-cdn-or-a-load-balancer). |
 | `SessionID` | aucune session | Renvoie l'identifiant de session de la requête, pour les filtres de session. |
-| `Captcha` | aucun | Le CAPTCHA que résout un visiteur soumis à un défi ; voir [Pilotes de CAPTCHA](captcha.md). |
+| `Captcha` | aucun | Le CAPTCHA que résout un visiteur soumis à un défi ; voir [Pilotes CAPTCHA](captcha.md). |
 | `Challenges` | aucun | Un `middleware.ChallengeResolver` qui vérifie les réponses : `actions.NewResolveChallenge(...)`, ou votre propre implémentation qui l'enveloppe. Obligatoire avec `Captcha`. |
 | `FormOptions` | anglais, sans nonce | La langue du CAPTCHA, le nonce CSP de la page et les textes traduits, pour chaque requête. |
 | `Render` | `middleware.DefaultRender` | Écrit les pages de blocage et de défi. |
 | `Alerts` | aucun | `alerts.DeferredAlerts` : les alertes de bannissement de la requête sont envoyées une fois que votre handler a terminé et que la réponse a été vidée (flush). |
 | `Skip` | aucun | Laisse passer une requête sans inspection lorsqu'il renvoie true (un contrôle de santé, vos propres pages d'administration). |
 | `FailOpen` | false | Laisse passer une requête lorsqu'elle ne peut pas être inspectée ; voir [plus bas](#when-the-firewall-cannot-decide). |
-| `MaxFormBytes` | 64 Kio | La taille maximale du corps de réponse lu. |
+| `MaxFormBytes` | 64 Kio | La taille maximale lue du corps de la requête contenant la réponse au CAPTCHA. |
 | `Logger` | `slog.Default()` | Reçoit ce qui échoue : un dépôt, un CAPTCHA, une page. |
 
 Le middleware ne lance aucune goroutine et ne conserve aucun état propre : les compteurs, les bannissements et les jetons CAPTCHA déjà utilisés se trouvent dans les dépôts que vous fournissez aux étapes. Il peut donc être utilisé de façon concurrente sans risque et fonctionne de la même manière sur plusieurs serveurs partageant ces dépôts ([Stockage](storage.md)).
@@ -133,7 +133,7 @@ Lorsque la requête ne peut pas être inspectée (la base de données est indisp
 
 ## Les alertes après la réponse {#alerts-after-the-response}
 
-Lorsque `Options.Alerts` reçoit un `alerts.DeferredAlerts` dont les écouteurs sont enregistrés sur le dispatcher du pare-feu, les alertes de bannissement d'une requête sont retenues puis envoyées une fois que votre handler a terminé. Lorsqu'une requête a des alertes à envoyer, le middleware vide d'abord la réponse (flush), de sorte que le visiteur dont la requête a provoqué le bannissement reçoit la page avant que Slack ou Telegram ne soit appelé (le projet PHP appelle `fastcgi_finish_request()` pour la même raison). Derrière un `ResponseWriter` incapable de vider sa sortie (un wrapper qui masque `http.Flusher` et ne fournit pas de méthode `Unwrap`), le client attend la fin de l'envoi vers les canaux. Voir [Alertes](alerts.md).
+Lorsque `Options.Alerts` reçoit un `alerts.DeferredAlerts` dont les écouteurs sont enregistrés sur le répartiteur d'événements du pare-feu, les alertes de bannissement d'une requête sont retenues puis envoyées une fois que votre handler a terminé. Lorsqu'une requête a des alertes à envoyer, le middleware vide d'abord la réponse (flush), de sorte que le visiteur dont la requête a provoqué le bannissement reçoit la page avant que Slack ou Telegram ne soit appelé (le projet PHP appelle `fastcgi_finish_request()` pour la même raison). Derrière un `ResponseWriter` incapable de vider sa sortie (un wrapper qui masque `http.Flusher` et ne fournit pas de méthode `Unwrap`), le client attend la fin de l'envoi vers les canaux. Voir [Alertes](alerts.md).
 
 ## Voir aussi {#see-also}
 
