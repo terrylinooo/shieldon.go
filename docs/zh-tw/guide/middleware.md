@@ -14,7 +14,7 @@
 
 ## 運作方式 {#what-it-does}
 
-在程式啟動時建立一次防火牆（[安裝](installation.md#protect-your-routes)中有完整的程式範例），接著包裝您的 handler：
+在程式啟動時建立一次防火牆（[安裝](installation.md#protect-your-routes)中有完整的程式範例），接著包覆您的 handler：
 
 ```go
 shield, err := middleware.New(firewall, middleware.Options{
@@ -127,9 +127,9 @@ Render: func(w io.Writer, page middleware.Page) error {
 
 ## 防火牆無法做出判定時 {#when-the-firewall-cannot-decide}
 
-當請求無法檢測時（資料庫無法連線、無法建立訪客），錯誤會記錄至日誌，訪客則收到 503：防火牆採取安全失敗（fail-closed），如同 PHP 版本會讓錯誤中止請求。設定 `FailOpen: true` 則會改為讓這類請求進入您的 handler；這能在儲存區中斷期間維持網站運作，代價是中斷期間完全沒有防護。
+當請求無法檢測時（資料庫無法連線、無法建立訪客），錯誤會記錄至日誌，訪客則收到 503：防火牆採取失效封閉（fail-closed），如同 PHP 版本會讓錯誤中止請求。設定 `FailOpen: true` 則會改為讓這類請求進入您的 handler；這能在儲存區中斷期間維持網站運作，代價是中斷期間完全沒有防護。
 
-`FailOpen` 不適用於驗證挑戰。無法產生表單的驗證碼，或在檢查答案時發生錯誤的規則儲存區，都會記錄至日誌並回應 503，不論 `FailOpen` 如何設定：在這裡採取失敗放行（fail-open），等於讓收到驗證挑戰的訪客繞過驗證挑戰。檢查答案時無法連線的驗證碼供應商（reCAPTCHA、Turnstile）會被視為答錯，因此訪客會再次看到表單，並收到 403。
+`FailOpen` 不適用於驗證挑戰。無法產生表單的驗證碼，或在檢查答案時發生錯誤的規則儲存區，都會記錄至日誌並回應 503，不論 `FailOpen` 如何設定：在這裡採取失效開放（fail-open），等於讓收到驗證挑戰的訪客繞過驗證挑戰。檢查答案時無法連線的驗證碼供應商（reCAPTCHA、Turnstile）會被視為答錯，因此訪客會再次看到表單，並收到 403。
 
 ## 回應送出後的警報 {#alerts-after-the-response}
 

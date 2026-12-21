@@ -22,7 +22,7 @@ mux.HandleFunc("GET /", home)
 log.Fatal(http.ListenAndServe(":8080", shield(mux)))
 ```
 
-若只想保護部分路由，請包裝那些 handler（處理器）：`mux.Handle("GET /shop/", shield(shopHandler))`。掃描器探測與誘捕陷阱都是針對您並未提供之路徑的請求，因此若使用[掃描器探測](scanner-probes.md)或[誘捕陷阱](honeypot.md)，請包裝整個 mux。
+若只想保護部分路由，請包覆那些 handler（處理器）：`mux.Handle("GET /shop/", shield(shopHandler))`。掃描器探測與誘捕陷阱都是針對您並未提供之路徑的請求，因此若使用[掃描器探測](scanner-probes.md)或[誘捕陷阱](honeypot.md)，請包覆整個 mux。
 
 ## Chi {#chi}
 
@@ -48,7 +48,7 @@ r.Use(shield)
 r.HandleFunc("/", home)
 ```
 
-Gorilla 只會對符合路由的請求執行 `r.Use` 註冊的中介軟體，因此針對您並未提供之路徑的探測永遠不會抵達 Shieldon。若也要攔截這些請求，請改為包裝整個路由器：`http.ListenAndServe(":8080", shield(r))`。
+Gorilla 只會對符合路由的請求執行 `r.Use` 註冊的中介軟體，因此針對您並未提供之路徑的探測永遠不會抵達 Shieldon。若也要攔截這些請求，請改為包覆整個路由器：`http.ListenAndServe(":8080", shield(r))`。
 
 ## Echo {#echo}
 
@@ -104,4 +104,4 @@ app.Get("/", home)
 
 ## 其他路由器 {#other-routers}
 
-任何本身就是 `http.Handler` 的路由器（httprouter、Gorilla、Beego 的路由器、Buffalo 的路由器……）都可以整個包裝起來：`shield(router)`。這也是確保每一筆請求（無論是否符合路由）都經過防火牆的方法。
+任何本身就是 `http.Handler` 的路由器（httprouter、Gorilla、Beego 的路由器、Buffalo 的路由器……）都可以整個包覆起來：`shield(router)`。這也是確保每一筆請求（無論是否符合路由）都經過防火牆的方法。

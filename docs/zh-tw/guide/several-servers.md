@@ -57,5 +57,5 @@
 
 ## 延伸閱讀 {#see-also}
 
-- [儲存機制](storage.md)：各儲存區及其介面規範。
+- [儲存機制](storage.md)：各儲存區及其介面契約。
 - [安裝](installation.md#behind-a-cdn-or-a-load-balancer)。

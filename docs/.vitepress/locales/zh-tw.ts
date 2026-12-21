@@ -11,7 +11,7 @@ export default {
     '專為 Go 打造的應用層防火牆：依序執行的防禦層、驗證碼、誘捕陷阱與掃描器探測陷阱，以及邊緣封鎖清單同步，以零相依套件的 net/http 中介軟體形式提供。',
   themeConfig: {
     nav: {
-      gettingStarted: '快速開始',
+      gettingStarted: '入門指南',
       protection: '防護機制',
       operations: '維運管理',
       apiReference: 'API 參考文件',
@@ -22,7 +22,7 @@ export default {
     },
     sidebar: {
       groups: {
-        gettingStarted: '快速開始',
+        gettingStarted: '入門指南',
         protection: '防護機制',
         operations: '維運管理',
         beyond: '中介軟體之外',
@@ -165,7 +165,7 @@ export default {
     defaultsTitle: '您將獲得',
     defaults: [
       { strong: '僅使用標準函式庫。', text: '不需任何第三方模組；只要匯入您已在使用的 database/sql 驅動程式即可。' },
-      { strong: '安全失敗（fail-closed）。', text: '當儲存區無法使用時會回應 503，而不會讓請求未經檢查就通過。' },
+      { strong: '失效封閉（fail-closed）。', text: '當儲存區無法使用時會回應 503，而不會讓請求未經檢查就通過。' },
       { strong: '共用資料表。', text: '與 Shieldon for PHP 使用相同的資料表，讓 PHP 與 Go 服務可以共用。' },
     ],
     previewTitle: '架構預覽',

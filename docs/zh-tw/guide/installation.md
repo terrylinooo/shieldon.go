@@ -117,7 +117,7 @@ func main() {
 - 檢測管線會依照您提供的順序執行各階段：先執行規則，再執行過濾器。[運作原理](how-it-works.md#the-inspection-pipeline)依 PHP 專案的預設順序列出了每個階段，[設定](configuration.md)則說明了各階段的選項。
 - 此範例將 `127.0.0.1` 加入 IP 允許清單，因此從本機發出的請求不會再受到後續檢測。若要在本機測試各項限制，請將它移除。
 - 請包覆整個路由器，而非個別路由：[掃描器探測](scanner-probes.md)與[誘捕陷阱](honeypot.md)需要攔截那些沒有任何路由處理的路徑請求。[框架](frameworks.md)頁面示範了 Chi、Gorilla、Echo、Gin 與 Fiber 的用法。
-- 防火牆採取安全失敗（fail-closed）：當儲存區無法使用時，訪客會收到 503（[中介軟體](middleware.md#when-the-firewall-cannot-decide)）。
+- 防火牆採取失效封閉（fail-closed）：當儲存區無法使用時，訪客會收到 503（[中介軟體](middleware.md#when-the-firewall-cannot-decide)）。
 
 ## 位於 CDN 或負載平衡器後方 {#behind-a-cdn-or-a-load-balancer}
 

@@ -23,7 +23,7 @@ func (BlockWpLoginProbes) Inspect(_ context.Context, visitor *inspection.Visitor
 
 回傳 `nil, nil` 表示交由下一個階段判定；只有在確實發生失敗時（例如儲存區錯誤、查詢失敗、context 已結束）才回傳錯誤：錯誤會中止檢測管線，中介軟體則回應 503。若沒有任何階段做出判定，檢測管線的判定為 `inspection.Undecided()`，其動作為允許：請以 `IsAllowed()` 或其 `Action()` 檢查判定，切勿拿它與您自行建立的判定比較。請以 `NormalizedPath()` 讀取路徑（已解碼，並已處理 `//`、`.` 與 `..`），讓 `/x/../wp-login.php` 這類路徑無法蒙混過關。
 
-一般的階段會以其型別名稱（`inspection.TypeName`）顯示在[排列設定](rule-components.md)中，可在其中調整順序與關閉，且永遠不會受到順序檢查的評判。
+一般的階段會以其型別名稱（`inspection.TypeName`）顯示在[排列配置](rule-components.md)中，可在其中調整順序與關閉，且永遠不會受到順序檢查的評判。
 
 ### 描述您的階段 {#describing-your-stage}
 
@@ -58,11 +58,11 @@ func (s *BlockCountries) Inspect(_ context.Context, visitor *inspection.Visitor)
 }
 ```
 
-描述中的承諾會被實際依賴：`Verdicts` 必須列出 `Inspect` 可能回傳的所有動作；而 `enums.StageCostMemory` 則承諾 `Inspect` 只讀取請求且沒有任何副作用（不使用儲存區、計數器或網路），因為 [dry run（模擬執行）](rule-components.md#try-a-request)會以虛構的請求執行它。`Settings` 列出作為其選項的設定鍵前綴（請將這些設定加入[您的資料表結構](#your-own-settings)）。`inspection.NewStageDescription` 會檢查描述，並回傳不正確的描述所會造成的錯誤。
+描述中的承諾會被實際依賴：`Verdicts` 必須列出 `Inspect` 可能回傳的所有動作；而 `enums.StageCostMemory` 則承諾 `Inspect` 只讀取請求且沒有任何副作用（不使用儲存區、計數器或網路），因為 [dry run（模擬執行）](rule-components.md#try-a-request)會以虛構的請求執行它。`Settings` 列出作為其選項的設定鍵前綴（請將這些設定加入[您的設定結構定義](#your-own-settings)）。`inspection.NewStageDescription` 會檢查描述，並回傳不正確的描述所會造成的錯誤。
 
 ### 要求封鎖 {#asking-for-a-ban}
 
-階段可以要求防火牆封鎖訪客，就如同誘捕陷阱與掃描器探測的做法：回傳附帶 `inspection.BanRequest` 的拒絕判定，並以 `Bans: true` 描述該階段，如此當它排在會放行訪客的階段之後時，順序檢查就會發出警告。
+階段可以要求防火牆封鎖訪客，就如同誘捕陷阱與掃描器探測的做法：回傳附帶 `inspection.BanRequest` 的拒絕判定，並以 `Bans: true` 描述該階段，如此當它排在會放行訪客的階段之前時，順序檢查就會發出警告。
 
 ```go
 ban, err := inspection.BanFor(3600)
@@ -86,7 +86,7 @@ verdict := inspection.Deny(enums.ReasonCustomRule, "probe for WordPress", nil, &
 
 ## 自訂設定 {#your-own-settings}
 
-將您自己的設定加入資料表結構，即可在執行時編輯這些設定，並以與 Shieldon 設定相同的方式進行驗證：
+將您自己的設定加入設定結構定義（schema），即可在執行時編輯這些設定，並以與 Shieldon 設定相同的方式進行驗證：
 
 ```go
 blocked, err := settings.NewSetting("app.countries.blocked", enums.SettingTypeStrings, settings.Bounds{})

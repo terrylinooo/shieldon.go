@@ -8,10 +8,10 @@
 
 | 文件 | 涵蓋內容 |
 |---|---|
-| [安裝](installation.md) | 系統需求、模組、資料表、包裝您的路由器、位於 CDN 或負載平衡器後方時的用戶端位址、排程清理，以及更新。 |
+| [安裝](installation.md) | 系統需求、模組、資料表、包覆您的路由器、位於 CDN 或負載平衡器後方時的用戶端位址、排程清理，以及更新。 |
 | [運作原理](how-it-works.md) | 專有名詞、檢測管線、判定、規則、過濾器、封鎖與事件。 |
 | [設定](configuration.md) | 各階段的選項與預設值、執行時設定、動作，以及各個頁面與其翻譯。 |
-| [中介軟體](middleware.md) | 中介軟體的選項、Session、頁面、安全失敗（fail-closed）或失敗放行（fail-open），以及在回應後發送警報。 |
+| [中介軟體](middleware.md) | 中介軟體的選項、Session、頁面、失效封閉（fail-closed）或失效開放（fail-open），以及在回應後發送警報。 |
 | [框架](frameworks.md) | `net/http`、Chi、Gorilla、Echo、Gin 與 Fiber。 |
 
 ## 防護 {#protection}
@@ -25,7 +25,7 @@
 | [JavaScript Cookie](javascript-cookie.md) | 對不執行 JavaScript 的用戶端發出驗證挑戰，同時確保 AJAX 與 API 用戶端仍能正常運作。 |
 | [驗證碼驅動程式](captcha.md) | 圖片、工作量證明（Proof of Work）、滑塊拼圖、reCAPTCHA 與 Turnstile：各自能證明什麼，又有什麼代價。 |
 
-## 營運 {#operations}
+## 維運 {#operations}
 
 | 文件 | 涵蓋內容 |
 |---|---|

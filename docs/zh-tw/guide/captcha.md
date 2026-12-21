@@ -55,7 +55,7 @@
 
 ### 尺寸、圖片與成本 {#size-pictures-and-cost}
 
-圖片大小為 `Width` × `Height`（320 × 160），拼圖塊大小為 `PieceSize`（50）。每個表單會繪製兩張圖片，並以 `data:` URI 內嵌（頁面約 30 KB）。`Backgrounds` 可指定您自己的圖片（JPEG、PNG 或 GIF 檔案的路徑），系統會將其裁切至合適的尺寸。大型圖片會在首次使用時進行解碼；縮放為拼圖兩倍大小的副本會保留在處理程序中，若設定了 `CacheDirectory`，也會存放在磁碟上供其他處理程序使用。
+圖片大小為 `Width` × `Height`（320 × 160），拼圖塊大小為 `PieceSize`（50）。每個表單會繪製兩張圖片，並以 `data:` URI 內嵌（頁面約 30 KB）。`Backgrounds` 可指定您自己的圖片（JPEG、PNG 或 GIF 檔案的路徑），系統會將其裁切至合適的尺寸。大型圖片會在首次使用時進行解碼；縮放為拼圖兩倍大小的副本會保留在行程中，若設定了 `CacheDirectory`，也會存放在磁碟上供其他行程使用。
 
 ### 樣式與無障礙 {#styles-and-accessibility}
 
