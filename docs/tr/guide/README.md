@@ -25,7 +25,7 @@ Bu modül, PHP projesinin Core bölümünün, yani Shieldon 3.x'in framework'ten
 | [JavaScript çerezi](javascript-cookie.md) | JavaScript çalıştırmayan istemcilere doğrulama (challenge) sunma ve AJAX ile API istemcilerinin çalışmaya devam etmesini sağlama. |
 | [CAPTCHA sürücüleri](captcha.md) | Görsel, iş kanıtı (proof of work), kaydırmalı bulmaca, reCAPTCHA ve Turnstile: her birinin neyi kanıtladığı ve maliyeti. |
 
-## İşletim {#operations}
+## Operasyonlar {#operations}
 
 | Belge | Kapsadığı konular |
 |---|---|

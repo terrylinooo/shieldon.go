@@ -33,7 +33,7 @@ Her istek, `httpx.VisitorFactory` tarafından oluşturulan bir `inspection.Visit
 
 PHP projesinin kullandığı sıra, iyi bir başlangıç noktasıdır:
 
-| Aşama | Kurucu | Neye göre karar verir |
+| Aşama | Yapıcı | Neye göre karar verir |
 |---|---|---|
 | IP kuralı | `checks.NewIPRule` | IP izin ve red listeleri (adresler ve CIDR aralıkları). |
 | Kural listesi | `checks.NewRuleListRule` | Kural deposunda saklanan izinler ve yasaklamalar. |
@@ -53,7 +53,7 @@ Kuralları filtrelerin önünde tutun: izin verilen bir IP veya güvenilir bir t
 
 ## Kararlar {#verdicts}
 
-| Karar | Kurucu | Ziyaretçinin [middleware (ara yazılım)](middleware.md) üzerinden aldığı yanıt |
+| Karar | Yapıcı | Ziyaretçinin [middleware (ara yazılım)](middleware.md) üzerinden aldığı yanıt |
 |---|---|---|
 | izin ver (allow) | `inspection.Allow` | Handler'ınız. |
 | reddet (deny) | `inspection.Deny` | 403 sayfası. |

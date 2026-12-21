@@ -2,7 +2,7 @@
 
 [Tüm dokümantasyon](README.md)
 
-Shieldon dört tür durum tutar: kurallar (yasaklamalar ve izinler), sayaçlar (filtrelerin sayımları, kullanılmış CAPTCHA belirteçleri, uyarı taşma koruması), günlükler ve ayarlar. Her birinin bir sözleşmesi (contract) ve birkaç deposu vardır.
+Shieldon dört tür durum tutar: kurallar (yasaklamalar ve izinler), sayaçlar (filtrelerin sayımları, kullanılmış CAPTCHA token'ları, uyarı taşma koruması), günlükler ve ayarlar. Her birinin bir sözleşmesi (contract) ve birkaç deposu vardır.
 
 | Durum | Sözleşme | Depolar |
 |---|---|---|
@@ -40,9 +40,9 @@ Tablolar PHP projesindekilerle aynıdır; adları ve sütunları da aynı olduğ
 
 `storage.NewInMemory*` depoları süreç içinde yaşar: testler ve tek bir süreç için uygundur. Süreç sona erdiğinde kurallar ve günlükler kaybolur.
 
-## Birden çok sunucu {#several-servers}
+## Birden fazla sunucu {#several-servers}
 
-Bir yük dengeleyici arkasında her sunucunun kural deposunu, sayaç deposunu ve CAPTCHA gizli anahtarlarını paylaşması gerekir; aksi halde her sunucu kendi başına sayar ve isteklerini sunuculara dağıtan bir istemci sınırların altında kalarak gözden kaçar. [Birden çok sunucuda çalıştırma](several-servers.md) sayfası hangi durumun nerede tutulduğunu ve paylaşılmadığında neyin bozulduğunu listeler.
+Bir yük dengeleyici arkasında her sunucunun kural deposunu, sayaç deposunu ve CAPTCHA gizli anahtarlarını paylaşması gerekir; aksi halde her sunucu kendi başına sayar ve isteklerini sunuculara dağıtan bir istemci sınırların altında kalarak gözden kaçar. [Birden fazla sunucuda çalıştırma](several-servers.md) sayfası hangi durumun nerede tutulduğunu ve paylaşılmadığında neyin bozulduğunu listeler.
 
 ## Zamanlanmış temizleme {#scheduled-clean-up}
 
@@ -50,6 +50,6 @@ Süresi dolmuş kurallar, eski günlükler ve süresi dolmuş sayaçlar istekler
 
 ## Ayrıca bkz. {#see-also}
 
-- [Birden çok sunucuda çalıştırma](several-servers.md).
+- [Birden fazla sunucuda çalıştırma](several-servers.md).
 - [Yapılandırma](configuration.md#run-time-settings): ayarlar deposu.
 - [Genişletme](extending.md#other-stores-and-channels): kendi depolarınız.

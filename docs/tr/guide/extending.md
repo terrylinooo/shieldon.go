@@ -23,7 +23,7 @@ func (BlockWpLoginProbes) Inspect(_ context.Context, visitor *inspection.Visitor
 
 Kararı sonraki aşamaya bırakmak için `nil, nil` döndürün. Hata yalnızca bir şey başarısız olduğunda döndürülmelidir (bir depo, bir sorgu ya da sona ermiş bir context): hata denetim hattını durdurur ve middleware (ara yazılım) 503 ile yanıt verir. Hiçbir aşama karar vermezse denetim hattının kararı `inspection.Undecided()` olur ve bu kararın eylemi izin ver (allow) olur. Bir kararı `IsAllowed()` veya `Action()` ile sınayın; asla kendi oluşturduğunuz bir kararla karşılaştırmayın. Yolu `NormalizedPath()` ile okuyun (kodu çözülmüş; `//`, `.` ve `..` çözümlenmiş hâli). Böylece `/x/../wp-login.php` gibi bir istek gözden kaçamaz.
 
-Sade bir aşama, bir [yerleşimde](rule-components.md) tür adıyla (`inspection.TypeName`) görünür. Orada taşınabilir ve kapatılabilir, ancak sıra denetimi tarafından hiçbir zaman değerlendirilmez.
+Sade bir aşama, bir [düzende](rule-components.md) tür adıyla (`inspection.TypeName`) görünür. Orada taşınabilir ve kapatılabilir, ancak sıra denetimi tarafından hiçbir zaman değerlendirilmez.
 
 ### Aşamanızı tanımlama {#describing-your-stage}
 

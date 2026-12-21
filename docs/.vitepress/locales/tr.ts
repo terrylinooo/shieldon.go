@@ -25,7 +25,7 @@ export default {
         gettingStarted: 'Başlarken',
         protection: 'Koruma',
         operations: 'Operasyonlar',
-        beyond: 'Middleware Dışında',
+        beyond: 'Middleware\'in ötesinde',
       },
       pages: {
         'README': 'Genel Bakış',

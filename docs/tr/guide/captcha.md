@@ -49,7 +49,7 @@ Görsel CAPTCHA'ya göre tek üstünlüğü dokunmatik ekranlardaki kullanım ko
 
 ### Iskalama sınırı {#the-miss-limit}
 
-Bir betiği yavaşlatan şey **ıskalama sınırı**: `MaxMisses` (3) yanlış cevaptan sonra istemci (filtrelerin saydığı biçimde, yani bir IPv4 adresi ya da `IPv6Prefix` bitlik bir IPv6 ağı) en fazla `MissWindow` saniye (600) bekler ve formu ne kadar dakika beklemesi gerektiğini gösterir. Yalnızca geçerli bir token taşıyan cevaplar sayılır; bu sayede kimse başka bir adresi kilitleyemez.
+Bir betiği yavaşlatan şey **ıskalama sınırı**: `MaxMisses` (3) yanlış cevaptan sonra istemci (filtrelerin saydığı biçimde, yani bir IPv4 adresi ya da `IPv6Prefix` bitlik bir IPv6 ağı) en fazla `MissWindow` saniye (600) bekler ve formu kaç dakika beklemesi gerektiğini gösterir. Yalnızca geçerli bir token taşıyan cevaplar sayılır; bu sayede kimse başka bir adresi kilitleyemez.
 
 Bunun bedeli: **tek bir adresin arkasındaki herkes tek bir istemcidir**. Bir mobil operatörün NAT'ı arkasındaki, bir ofisteki veya bir okulun /64 ağındaki ziyaretçiler aynı adresi paylaşır; bunlardan biri üç kez ıskaladığında o adreste doğrulama sunulan tüm ziyaretçiler bekler. `MaxMisses` değerini artırın, `MissWindow` değerini kısaltın, sınırı tamamen kapatmak için `MaxMisses` değerini 0 yapın ya da paylaşılan adresler arkasında çok sayıda ziyaretçisi olan bir site için başka bir sürücü seçin.
 

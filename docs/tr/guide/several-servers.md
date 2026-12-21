@@ -20,10 +20,10 @@ Middleware (ara yazılım) hiçbir goroutine başlatmaz ve kendine ait durum tut
 | Günlükler | günlük deposu, `sqlstore.NewLogRepository` (`<prefix>logs`), günlük yazıyorsanız | veritabanı |
 | Çalışma zamanı ayarları, aşama sırası ve açma/kapama anahtarları | ayar deposu, `sqlstore.NewSettingsRepository` (`<prefix>settings`) | veritabanı; bunlar değiştiğinde her sunucu kendi aşamalarını yeniden oluşturmalıdır |
 | Uç senkronizasyonu durumu (son çalıştırma, tutulan girdiler) | `sqlstore.NewEdgeStateRepository` (`<prefix>edge_syncs`, `<prefix>edge_entries`) | veritabanı |
-| Filtre sayaçları (frekans, çerez, referer, oturumlar), yasaklamadan önce sayılan yoklamalar, çevrimiçi ziyaretçiler, kullanılmış CAPTCHA belirteçleri, kaydırmalı bulmacanın hatalı deneme sınırı, güvenilir tarayıcıların arama bütçeleri, uyarıların taşma koruması | sayaç deposu (`contracts.CounterStore`): `sqlstore.NewCounterStore` veya `cachestore.NewCounterStore` | veritabanı veya paylaşılan bir önbellek |
+| Filtre sayaçları (frekans, çerez, referer, oturumlar), yasaklamadan önce sayılan yoklamalar, çevrimiçi ziyaretçiler, kullanılmış CAPTCHA token'ları, kaydırmalı bulmacanın hatalı deneme sınırı, güvenilir tarayıcıların arama bütçeleri, uyarıların taşma koruması | sayaç deposu (`contracts.CounterStore`): `sqlstore.NewCounterStore` veya `cachestore.NewCounterStore` | veritabanı veya paylaşılan bir önbellek |
 | Güvenilir tarayıcı ve rDNS kuralları için DNS yanıtları | herhangi bir `contracts.Cache` üzerinde çalışan `dns.CachedResolver` | gerek yok: sunucu başına bir önbellek yalnızca sorguyu yeniden yapar |
 | Oturum kimliği (oturum filtreleri sayımı buna göre yapar) | oturum çereziniz; sayımlar sayaç deposundadır | her sunucunun aynı şekilde okuduğu bir oturum kimliği |
-| CAPTCHA belirteçleri | ziyaretçinin formu; sürücünün gizli anahtarıyla imzalanır | her sunucuda aynı gizli anahtar |
+| CAPTCHA token'ları | ziyaretçinin formu; sürücünün gizli anahtarıyla imzalanır | her sunucuda aynı gizli anahtar |
 | Kaydırmalı bulmaca arka planlarının ölçeklenmiş kopyaları | süreç içinde ve her sunucunun kendi diskindeki `SliderOptions.CacheDirectory` içinde | gerek yok: her sunucu bir görseli yalnızca bir kez çözer |
 | Honeypot tuzak dosyası | `honeypot.NewTrapFile` tarafından okunan ve uygulamayla birlikte dağıtılan dosya | dağıtım: her sunucu aynı dosyayı alır |
 
@@ -40,7 +40,7 @@ Görsel, iş kanıtı (proof of work) ve kaydırmalı bulmaca CAPTCHA'ları otur
 
 - **Sunucu başına sayaçlar** (`storage.NewInMemoryCounterStore` veya sunucu başına bir önbellek). Her sunucu kendi başına sayar. İsteklerini N sunucuya dağıtan bir saldırgan, herhangi bir filtre tetiklenmeden önce sınırın N katı kadar istek gönderebilir. Bir sunucuda kullanılmış bir CAPTCHA belirteci başka bir sunucuda yeniden kabul edilir ve her sunucu kendi güvenilir tarayıcı arama bütçesini ayrı ayrı harcar.
 - **Sunucu başına kurallar** (`storage.NewInMemoryRuleRepository`). Bir sunucuda yapılan yasaklama yalnızca o sunucuda geçerli olur. Çözülen bir CAPTCHA da yasaklamayı yalnızca tek bir sunucuda kaldırır.
-- **Her sunucuda farklı bir CAPTCHA gizli anahtarı.** Bir sunucuda imzalanan belirteç başka bir sunucuda reddedilir. Bu yüzden yanıtı başka bir sunucuya ulaşan ziyaretçi doğrulamayı geçemez.
+- **Her sunucuda farklı bir CAPTCHA gizli anahtarı.** Bir sunucuda imzalanan token başka bir sunucuda reddedilir. Bu yüzden yanıtı başka bir sunucuya ulaşan ziyaretçi doğrulamayı geçemez.
 - **Yeniden oluşturma yapılmadan değiştirilen ayarlar.** Güvenlik duvarı hiçbir ayar tutmaz. Ayarlar değiştiğinde aşamalarını yeniden oluşturmayan bir sunucu eski ayarlarla çalışmaya devam eder. Değişikliği yapan sunucuda `events.SettingsUpdated` olayını dinleyin; diğer sunucuların ise bir zamanlayıcıyla ya da sizin göndereceğiniz bir mesajla ayarları yeniden yüklemesini sağlayın.
 
 ## Zamanlama {#scheduling}
