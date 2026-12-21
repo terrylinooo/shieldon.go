@@ -63,6 +63,9 @@
 /* Clean logo sizing in navbar */
 .VPNavBarTitle .logo {
   height: 26px;
+  /* VitePress's own margin-right here is lost to the RTL flip of a
+     scoped :deep() rule, so set it once for both directions. */
+  margin-inline-end: 8px;
 }
 
 /* Keep sidebar compact so all groups fit comfortably without hiding bottom items */
@@ -80,4 +83,79 @@
 
 .VPSidebarItem.level-1 .link {
   padding: 3px 0;
+}
+
+/* Between 768px and 959px the full nav bar does not fit: the links of
+   every locale run past the window (English by about 130px, Spanish by
+   about 190px). Keep the hamburger menu there, as below 768px. */
+@media (min-width: 768px) and (max-width: 959px) {
+  .VPNavBar .VPNavBarMenu,
+  .VPNavBar .VPNavBarExtra {
+    display: none !important;
+  }
+
+  .VPNavBar .VPNavBarHamburger {
+    display: flex !important;
+  }
+
+  .VPNavScreen {
+    display: block !important;
+  }
+}
+
+/* Line breaking per script. */
+
+/* A long German, Russian or Turkish compound never pushes past its box. */
+.sh-home,
+.vp-doc {
+  overflow-wrap: break-word;
+}
+
+:lang(de) .sh-home,
+:lang(ru) .sh-home,
+:lang(tr) .sh-home,
+:lang(id) .sh-home,
+:lang(de) .vp-doc,
+:lang(ru) .vp-doc {
+  hyphens: auto;
+}
+
+/* Korean breaks between words, as it is written, not inside them. */
+:lang(ko) .sh-home,
+:lang(ko) .vp-doc,
+:lang(ko) .VPSidebar,
+:lang(ko) .VPNav {
+  word-break: keep-all;
+}
+
+/* Japanese has no spaces, so short lines (headings, labels, buttons)
+   break between phrases instead of inside a word such as 標準. */
+:lang(ja) .sh-home h1,
+:lang(ja) .sh-home h2,
+:lang(ja) .sh-home h3,
+:lang(ja) .sh-home p,
+:lang(ja) .sh-home button,
+:lang(ja) .sh-home a,
+:lang(ja) .sh-home li,
+:lang(ja) .sh-home summary,
+:lang(ja) .vp-doc h1,
+:lang(ja) .vp-doc h2,
+:lang(ja) .vp-doc h3,
+:lang(ja) .VPSidebar {
+  word-break: auto-phrase;
+}
+
+/* Chinese and Japanese keep closing punctuation off the start of a line. */
+:lang(ja),
+:lang(zh-TW),
+:lang(zh-CN) {
+  line-break: strict;
+}
+
+/* Inline code in an RTL page is still left-to-right: without this,
+   Default...Config() is drawn as ()Default...Config. */
+[dir='rtl'] code {
+  /*rtl:ignore*/
+  direction: ltr;
+  unicode-bidi: isolate;
 }

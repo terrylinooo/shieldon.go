@@ -633,6 +633,8 @@ async function copySetup() {
   margin-bottom: 3px;
 }
 
+/* U+203A is a bidi-mirrored glyph: an RTL page draws it as ‹ by itself,
+   so the arrow follows the stages there with no override. */
 .sh-stage::after {
   content: '›';
   position: absolute;
@@ -640,10 +642,6 @@ async function copySetup() {
   top: 50%;
   transform: translateY(-50%);
   color: var(--sh-muted);
-}
-
-.sh-home[dir='rtl'] .sh-stage::after {
-  content: '‹';
 }
 
 .sh-stage[aria-pressed='true'] {
@@ -805,6 +803,7 @@ async function copySetup() {
   border-radius: 6px;
   font: 12px/1.65 var(--vp-font-family-mono, ui-monospace, monospace);
   color: var(--sh-ink);
+  /*rtl:ignore*/
   text-align: left;
 }
 
