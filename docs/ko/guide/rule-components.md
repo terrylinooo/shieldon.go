@@ -118,7 +118,7 @@ warning deny_after_filter user_agent frequency
 | `session_limit_unguarded`: 동시 접속 제한이 그 위에 빈도 필터 없이 실행됨 | 경고 | 쿠키를 버리는 봇이 매 요청마다 자리를 하나씩 차지합니다. |
 | `stored_rules_off`: 임시 차단이 켜져 있는데 저장된 규칙이 꺼져 있음 | 경고 | 차단이 저장되지만 이를 적용하는 단계가 없습니다. |
 
-방화벽을 느슨하게 만드는 경고(`custom_bans_skipped`, `custom_allow_before_ip`, `stored_rules_off`, `nothing_enabled`)는 `enums.OrderProblem`의 `NeedsConfirmation()`으로 확인이 필요함을 알립니다. PHP 패널은 이런 순서를 저장하기 전에 비밀번호를 다시 묻으며, 직접 만든 관리자 페이지에서도 확인을 요청해야 합니다.
+방화벽을 느슨하게 만드는 경고(`custom_bans_skipped`, `custom_allow_before_ip`, `stored_rules_off`, `nothing_enabled`)는 `enums.OrderProblem`의 `NeedsConfirmation()`으로 확인이 필요함을 알립니다. PHP 패널은 이런 순서를 저장하기 전에 비밀번호를 다시 물으며, 직접 만든 관리자 페이지에서도 확인을 요청해야 합니다.
 
 따라서 [허니팟](honeypot.md)과 [스캐너 프로브](scanner-probes.md#hits-that-do-not-ban)는 기본값처럼 IP 규칙, 저장된 규칙, 신뢰할 수 있는 크롤러 아래에 두세요.
 

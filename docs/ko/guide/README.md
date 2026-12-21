@@ -2,7 +2,7 @@
 
 Go 애플리케이션용 웹 애플리케이션 방화벽(WAF)인 Shieldon for Go의 설치, 구성, 운영 가이드입니다. Shieldon for Go는 표준 라이브러리 외에 외부 의존성이 없는 `net/http` 미들웨어입니다. [설치](installation.md)와 [작동 방식](how-it-works.md)부터 읽으세요. 나머지 문서는 순서에 상관없이 읽어도 됩니다. 프로젝트 첫 페이지는 [README](../../../readmes/README.ko.md)이며, API 레퍼런스는 [pkg.go.dev](https://pkg.go.dev/github.com/terrylinooo/shieldon.go)에 있습니다.
 
-이 모듈은 Shieldon 3.x에서 프레임워크에 종속되지 않는 부분인 PHP 프로젝트의 Core를 Go로 옮긴 Go 포팅 버전입니다. PHP 프로젝트의 관리자 패널, REST API, MCP 서버, Artisan 명령은 Laravel 통합에 속하므로 포팅하지 않았습니다. 다만 이들이 호출하는 액션과 설정은 포팅되어 있습니다.
+이 모듈은 Shieldon 3.x에서 프레임워크에 종속되지 않는 부분인 PHP 프로젝트의 Core를 Go로 포팅한 버전입니다. PHP 프로젝트의 관리자 패널, REST API, MCP 서버, Artisan 명령은 Laravel 통합에 속하므로 포팅하지 않았습니다. 다만 이들이 호출하는 액션과 설정은 포팅되어 있습니다.
 
 ## 시작하기 {#getting-started}
 
@@ -21,7 +21,7 @@ Go 애플리케이션용 웹 애플리케이션 방화벽(WAF)인 Shieldon for G
 | [규칙 컴포넌트](rule-components.md) | 런타임에 단계 순서를 바꾸고 켜고 끄기, 순서 검사, 코드 없이 만든 컴포넌트, 요청 시험해 보기. |
 | [허니팟](honeypot.md) | JavaScript 안에 숨겨 두고, 요청하는 클라이언트를 차단하는 미끼 URL. |
 | [스캐너 프로브](scanner-probes.md) | 취약점 스캐너가 시도하는 경로를 거부하고, 계속 시도하는 클라이언트를 차단하기. |
-| [다른 사이트를 위한 요청 차단](cross-site-bans.md) | 브라우저가 다른 사이트를 위해 보낸 요청을 기본적으로 차단하지 않는 이유와 이를 차단하도록 바꾸는 스위치. |
+| [다른 사이트를 위해 보낸 요청 차단하기](cross-site-bans.md) | 브라우저가 다른 사이트를 위해 보낸 요청을 기본적으로 차단하지 않는 이유와 이를 차단하도록 바꾸는 스위치. |
 | [JavaScript 쿠키](javascript-cookie.md) | JavaScript를 실행하지 않는 클라이언트에 챌린지를 보내면서 AJAX 및 API 클라이언트는 계속 동작하게 하기. |
 | [CAPTCHA 드라이버](captcha.md) | 이미지, 작업 증명(Proof of Work), 슬라이더 퍼즐, reCAPTCHA, Turnstile: 각각 무엇을 증명하며 어떤 비용이 드는지. |
 

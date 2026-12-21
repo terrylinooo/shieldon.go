@@ -20,7 +20,7 @@ Shieldon은 단일 프로세스에서도, 로드 밸런서 뒤에 있는 여러 
 | 로그 | 로그를 기록하는 경우 로그 저장소 `sqlstore.NewLogRepository`(`<prefix>logs`) | 데이터베이스 |
 | 런타임 설정, 단계 순서와 켜기/끄기 상태 | 설정 저장소 `sqlstore.NewSettingsRepository`(`<prefix>settings`) | 데이터베이스. 설정이 바뀌면 각 서버가 단계를 다시 구성해야 합니다 |
 | 엣지 동기화 상태(마지막 실행, 보관 중인 항목) | `sqlstore.NewEdgeStateRepository`(`<prefix>edge_syncs`, `<prefix>edge_entries`) | 데이터베이스 |
-| 필터 카운터(빈도, 쿠키, 리퍼러, 세션), 차단 전까지 집계한 프로브, 동시 접속 방문자, 사용된 CAPTCHA 토큰, 슬라이더의 실패 한도, 신뢰할 수 있는 크롤러의 조회 예산, 알림 빈도 제한 | 카운터 저장소(`contracts.CounterStore`): `sqlstore.NewCounterStore` 또는 `cachestore.NewCounterStore` | 데이터베이스 또는 공유 캐시 |
+| 필터 카운터(빈도, 쿠키, 리퍼러, 세션), 차단 전까지 집계한 프로브, 동시 접속 방문자, 사용된 CAPTCHA 토큰, 슬라이더의 오답 제한, 신뢰할 수 있는 크롤러의 조회 예산, 알림 빈도 제한 | 카운터 저장소(`contracts.CounterStore`): `sqlstore.NewCounterStore` 또는 `cachestore.NewCounterStore` | 데이터베이스 또는 공유 캐시 |
 | 신뢰할 수 있는 크롤러 규칙과 rDNS 규칙의 DNS 응답 | 임의의 `contracts.Cache` 위에서 동작하는 `dns.CachedResolver` | 필요 없음. 서버별 캐시는 다시 조회할 뿐입니다 |
 | 세션 ID(세션 필터가 이를 기준으로 카운트) | 여러분의 세션 쿠키. 카운트는 카운터 저장소에 있습니다 | 모든 서버가 같은 방식으로 읽는 세션 ID |
 | CAPTCHA 토큰 | 드라이버의 시크릿으로 서명되어 방문자의 폼에 포함 | 모든 서버에서 같은 시크릿 |

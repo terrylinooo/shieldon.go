@@ -21,7 +21,7 @@
 
 ## 계층 {#the-layers}
 
-![Shieldon의 계층: 요청은 차단된 클라이언트를 드롭하는 엣지 차단 목록(Cloudflare, AWS WAF, Google Cloud Armor, Azure WAF)을 거친 뒤, Go 앱의 방화벽 미들웨어와 검사 파이프라인으로 들어가 allow, deny 403, challenge CAPTCHA 또는 queue 503을 반환합니다. 만료되는 차단은 앱에 머무르는 반면, 영구 차단(기본적으로 비활성화된 차단 격상)과 수동 차단은 엣지로 푸시됩니다.](../../images/layers.svg)
+![Shieldon의 계층: 요청은 차단된 클라이언트를 드롭하는 엣지 차단 목록(Cloudflare, AWS WAF, Google Cloud Armor, Azure WAF)을 거친 뒤, Go 앱의 방화벽 미들웨어와 검사 파이프라인으로 들어가 allow, deny 403, challenge CAPTCHA 또는 queue 503을 반환합니다. 만료되는 차단은 앱에 머무르는 반면, 영구 차단(기본적으로 꺼져 있는 차단 격상에 의한 차단)과 수동 차단은 엣지로 푸시됩니다.](../../images/layers.svg)
 
 Shieldon은 앱 내부에서 핸들러 앞에 위치해 실행됩니다. 의심스러운 클라이언트는 CAPTCHA와 임시 차단을 받고, 계속 시도를 이어가는 클라이언트는 영구 차단될 수 있습니다. 영구 차단은 [엣지 방화벽](edge-firewalls.md)으로 푸시할 수 있으므로, 해당 클라이언트는 서버에 도달하기 전에 드롭됩니다.
 

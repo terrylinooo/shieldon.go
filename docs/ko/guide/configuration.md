@@ -20,7 +20,7 @@ Shieldon for Go에는 구성 파일이 없습니다. 각 단계, 저장소, 옵�
 | 역방향 DNS | `checks.NewRDNSRule(resolver, deny, requireHostname, requireForwardMatch)` | 거부할 도메인과, 클라이언트에 정방향 조회 결과가 다시 해당 주소로 일치하는 호스트명이 있어야 하는지 여부. PHP 기본값에서는 꺼져 있습니다. |
 | 빈도 | `filters.NewFrequencyFilter(counters, clk, cfg)` | `filters.DefaultFrequencyConfig()`는 모든 제한을 끕니다. `PerSecond`, `PerMinute`, `PerHour`, `PerDay`(`*int`)를 설정하세요. PHP의 기본값은 5, 60, 1,000, 5,000입니다. |
 | 쿠키 | `filters.NewCookieFilter(counters, clk, cfg)` | `filters.DefaultCookieConfig()`: 쿠키는 `ssjd=1`이며, 이 쿠키 없이 보낸 요청을 시간당 5회까지 허용합니다. [JavaScript 쿠키](javascript-cookie.md)를 참고하세요. |
-| Referer | `filters.NewRefererFilter(counters, clk, cfg)` | `filters.DefaultRefererConfig()`: `Referer` 없이 보낸 요청을 시간당 10회까지 허용합니다. |
+| 리퍼러 | `filters.NewRefererFilter(counters, clk, cfg)` | `filters.DefaultRefererConfig()`: `Referer` 없이 보낸 요청을 시간당 10회까지 허용합니다. |
 | 클라이언트당 세션 | `filters.NewMultiSessionFilter(counters, cfg)` | `filters.DefaultMultiSessionConfig()`: 클라이언트당 시간당 세션 5개. |
 | 동시 접속 방문자 | `filters.NewSessionLimitFilter(counters, cfg)` | `filters.DefaultSessionLimitConfig()`: 방문자 1,000명. 각 방문자는 마지막 요청 후 300초 동안 접속 중으로 간주됩니다. |
 

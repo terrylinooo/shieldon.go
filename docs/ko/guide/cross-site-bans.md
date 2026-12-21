@@ -1,4 +1,4 @@
-# 다른 사이트에서 발생한 요청 차단 {#ban-requests-made-for-other-sites}
+# 다른 사이트를 위해 보낸 요청 차단하기 {#ban-requests-made-for-other-sites}
 
 [전체 문서](README.md)
 

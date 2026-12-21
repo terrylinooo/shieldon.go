@@ -163,7 +163,7 @@ CDN 또는 로드 밸런서 뒤에서는 `httpx.NewVisitorFactory`(직접 운영
 [문서 목차](https://terrylinooo.github.io/shieldon.go/ko/guide/)에서 각 가이드를 소개합니다. API 레퍼런스는 [pkg.go.dev](https://pkg.go.dev/github.com/terrylinooo/shieldon.go)에 있습니다.
 
 - **시작하기**: [설치](https://terrylinooo.github.io/shieldon.go/ko/guide/installation.html), [작동 방식](https://terrylinooo.github.io/shieldon.go/ko/guide/how-it-works.html), [구성](https://terrylinooo.github.io/shieldon.go/ko/guide/configuration.html), [미들웨어](https://terrylinooo.github.io/shieldon.go/ko/guide/middleware.html), [프레임워크](https://terrylinooo.github.io/shieldon.go/ko/guide/frameworks.html).
-- **보호**: [규칙 컴포넌트](https://terrylinooo.github.io/shieldon.go/ko/guide/rule-components.html), [허니팟](https://terrylinooo.github.io/shieldon.go/ko/guide/honeypot.html), [스캐너 프로브](https://terrylinooo.github.io/shieldon.go/ko/guide/scanner-probes.html), [다른 사이트를 노린 요청 차단하기](https://terrylinooo.github.io/shieldon.go/ko/guide/cross-site-bans.html), [JavaScript 쿠키](https://terrylinooo.github.io/shieldon.go/ko/guide/javascript-cookie.html), [CAPTCHA 드라이버](https://terrylinooo.github.io/shieldon.go/ko/guide/captcha.html).
+- **보호**: [규칙 컴포넌트](https://terrylinooo.github.io/shieldon.go/ko/guide/rule-components.html), [허니팟](https://terrylinooo.github.io/shieldon.go/ko/guide/honeypot.html), [스캐너 프로브](https://terrylinooo.github.io/shieldon.go/ko/guide/scanner-probes.html), [다른 사이트를 위해 보낸 요청 차단하기](https://terrylinooo.github.io/shieldon.go/ko/guide/cross-site-bans.html), [JavaScript 쿠키](https://terrylinooo.github.io/shieldon.go/ko/guide/javascript-cookie.html), [CAPTCHA 드라이버](https://terrylinooo.github.io/shieldon.go/ko/guide/captcha.html).
 - **운영**: [알림](https://terrylinooo.github.io/shieldon.go/ko/guide/alerts.html), [엣지 방화벽](https://terrylinooo.github.io/shieldon.go/ko/guide/edge-firewalls.html), [저장소](https://terrylinooo.github.io/shieldon.go/ko/guide/storage.html), [여러 서버에서 실행하기](https://terrylinooo.github.io/shieldon.go/ko/guide/several-servers.html), [알려진 제한 사항](https://terrylinooo.github.io/shieldon.go/ko/guide/known-limitations.html).
 - **미들웨어 너머**: [확장하기](https://terrylinooo.github.io/shieldon.go/ko/guide/extending.html), [미들웨어 없이 사용하기](https://terrylinooo.github.io/shieldon.go/ko/guide/without-middleware.html).
 - **포팅**: [PORTING.md](../PORTING.md)는 모든 PHP 파일을 대응하는 Go 파일과 연결하고, PHP와 의도적으로 다르게 만든 부분을 모두 나열합니다.
@@ -180,7 +180,7 @@ CDN 또는 로드 밸런서 뒤에서는 `httpx.NewVisitorFactory`(직접 운영
 scripts/check.sh
 ```
 
-위 명령은 모든 관문을 실행합니다. gofmt, go vet, staticcheck, 아키텍처 테스트, `-race`를 사용한 테스트 스위트, 그리고 구문 커버리지 100.0% 검사입니다. 모든 변경 사항은 반영되기 전에 이를 통과해야 합니다. 툴체인 버전은 `mise.toml`에 고정되어 있습니다. [CHANGELOG.md](../CHANGELOG.md)에서 릴리스별 변경 사항을 확인할 수 있습니다.
+위 명령은 모든 검사를 실행합니다. gofmt, go vet, staticcheck, 아키텍처 테스트, `-race`를 사용한 테스트 스위트, 그리고 구문 커버리지 100.0% 검사입니다. 모든 변경 사항은 반영되기 전에 이를 통과해야 합니다. 툴체인 버전은 `mise.toml`에 고정되어 있습니다. [CHANGELOG.md](../CHANGELOG.md)에서 릴리스별 변경 사항을 확인할 수 있습니다.
 
 ## 저자
 
