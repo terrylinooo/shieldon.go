@@ -48,7 +48,7 @@ http.ListenAndServe(":8080", shield(mux))
 |---|---|---|
 | `Visitors` | لا وكيل موثوق | يبني الزائر؛ راجع [أدناه](#behind-a-cdn-or-a-load-balancer). |
 | `SessionID` | لا جلسة | يُرجع معرّف جلسة الطلب، لاستخدامه في مرشّحات الجلسات. |
-| `Captcha` | لا شيء | اختبار CAPTCHA الذي يحلّه الزائر الخاضع للتحدي؛ راجع [مشغّلات CAPTCHA](captcha.md). |
+| `Captcha` | لا شيء | اختبار CAPTCHA الذي يحلّه الزائر الخاضع للتحدي؛ راجع [مشغّلات اختبار CAPTCHA](captcha.md). |
 | `Challenges` | لا شيء | كائن `middleware.ChallengeResolver` يتحقق من الإجابات: `actions.NewResolveChallenge(...)`، أو كائن من إنشائك يغلّفه. وهو إلزامي مع `Captcha`. |
 | `FormOptions` | الإنجليزية، دون nonce | لغة اختبار CAPTCHA، وقيمة nonce الخاصة بسياسة CSP للصفحة، والنصوص المترجمة، لكل طلب. |
 | `Render` | `middleware.DefaultRender` | يكتب صفحات الحجب والتحدي. |

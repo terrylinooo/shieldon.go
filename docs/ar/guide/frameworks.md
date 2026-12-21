@@ -22,7 +22,7 @@ mux.HandleFunc("GET /", home)
 log.Fatal(http.ListenAndServe(":8080", shield(mux)))
 ```
 
-لحماية بعض المسارات فقط، غلّف المعالِجات (Handlers) الخاصة بها: `mux.Handle("GET /shop/", shield(shopHandler))`. غير أن مسابر الفحص وفخاخ مصيدة المخترقين (Honeypot) هي طلبات لمسارات لا يقدّمها تطبيقك، لذا غلّف الـ mux بأكمله عند استخدام [مصيدة المسابر](scanner-probes.md) أو [مصيدة المخترقين](honeypot.md).
+لحماية بعض المسارات فقط، غلّف المعالِجات (Handlers) الخاصة بها: `mux.Handle("GET /shop/", shield(shopHandler))`. غير أن مسابر الفحص وفخاخ مصيدة المخترقين (Honeypot) هي طلبات لمسارات لا يقدّمها تطبيقك، لذا غلّف الـ mux بأكمله عند استخدام [مسابر الفحص](scanner-probes.md) أو [مصيدة المخترقين](honeypot.md).
 
 ## Chi {#chi}
 

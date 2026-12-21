@@ -75,4 +75,4 @@ document.cookie = 'ssjd=1; path=/; max-age=2592000; SameSite=Lax' + (location.pr
 ## انظر أيضًا {#see-also}
 
 - [كيف يعمل](how-it-works.md#filters): بقية المرشّحات.
-- [مشغّلات CAPTCHA](captcha.md): ما يراه العميل الذي يخضع للتحدي.
+- [مشغّلات اختبار CAPTCHA](captcha.md): ما يراه العميل الذي يخضع للتحدي.

@@ -8,7 +8,7 @@ export default {
   description: 'جدار حماية تطبيقات الويب (WAF) على طبقة التطبيق لـ Go: برمجية وسيطة (Middleware) لـ net/http دون أي اعتماديات خارج المكتبة القياسية.',
   homeTitle: 'جدار حماية تطبيقات الويب (WAF) على طبقة التطبيق لـ Go',
   homeDescription:
-    'جدار حماية على طبقة التطبيق لـ Go: طبقات دفاع مرتّبة، واختبار CAPTCHA، ومصيدة المخترقين (Honeypot) ومصائد المسابر، ومزامنة قائمة الحظر الطرفية مع الحافة، في صورة برمجية وسيطة (Middleware) لـ net/http دون أي اعتماديات.',
+    'جدار حماية على طبقة التطبيق لـ Go: طبقات دفاع مرتّبة، واختبار CAPTCHA، ومصيدة المخترقين (Honeypot) ومصائد المسابر، ومزامنة قائمة الحظر الطرفية، في صورة برمجية وسيطة (Middleware) لـ net/http دون أي اعتماديات.',
   themeConfig: {
     nav: {
       gettingStarted: 'البدء',
@@ -30,7 +30,7 @@ export default {
       pages: {
         'README': 'نظرة عامة',
         'installation': 'التثبيت',
-        'how-it-works': 'آلية العمل',
+        'how-it-works': 'كيف يعمل',
         'configuration': 'الإعدادات',
         'middleware': 'البرمجية الوسيطة (Middleware)',
         'frameworks': 'أطر العمل',
@@ -39,7 +39,7 @@ export default {
         'scanner-probes': 'مسابر الفحص',
         'cross-site-bans': 'الحظر عبر المواقع',
         'javascript-cookie': 'ملف تعريف الارتباط بـ JavaScript',
-        'captcha': 'محركات اختبار CAPTCHA',
+        'captcha': 'مشغّلات اختبار CAPTCHA',
         'alerts': 'التنبيهات',
         'edge-firewalls': 'جدران الحماية الطرفية',
         'storage': 'التخزين',
@@ -223,10 +223,10 @@ export default {
     footerBlog: 'المدونة',
     footerLicensePrefix: 'صدر Shieldon for Go بموجب ',
     footerLicenseLink: 'MIT License',
-    pcdiyEyebrow: 'أيضاً من نفس المؤلف',
+    pcdiyEyebrow: 'أيضًا من نفس المؤلف',
     pcdiyTitle: 'PCDIY — أدوات مجانية عبر المتصفح',
     pcdiyDesc:
-      'أدوات للمطورين، تشخيص الشبكة، تحويل الوسائط، معالجة الصور والفيديو، نماذج ثلاثية الأبعاد، والذكاء الاصطناعي المحلي. تعمل أدوات الملفات محلياً على جهازك دون رفع ملفات أو تسجيل.',
+      'أدوات للمطورين، تشخيص الشبكة، تحويل الوسائط، معالجة الصور والفيديو، نماذج ثلاثية الأبعاد، والذكاء الاصطناعي المحلي. تعمل أدوات الملفات محليًا على جهازك دون رفع ملفات أو تسجيل.',
     pcdiyCta: 'تصفح pcdiy.com',
   },
 } satisfies LocaleStrings;
