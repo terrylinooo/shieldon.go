@@ -89,4 +89,4 @@ _, _ = firewall, ban
 ## См. также {#see-also}
 
 - [Middleware](middleware.md#alerts-after-the-response).
-- [Как это работает](how-it-works.md#events): события, на основе которых формируются уведомления.
+- [Принцип работы](how-it-works.md#events): события, на основе которых формируются уведомления.

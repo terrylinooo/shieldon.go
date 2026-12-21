@@ -208,5 +208,5 @@ _ = pruned // the counts, also dispatched as events.ExpiredPruned
 
 ## См. также {#see-also}
 
-- [Как это работает](how-it-works.md): этапы и вердикты.
+- [Принцип работы](how-it-works.md): этапы и вердикты.
 - [Конфигурация](configuration.md): настройки времени выполнения и действия.

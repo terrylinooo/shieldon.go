@@ -37,7 +37,7 @@ export default {
         'rule-components': 'Компоненты правил',
         'honeypot': 'Ханипот (honeypot)',
         'scanner-probes': 'Запросы сканеров',
-        'cross-site-bans': 'Межсайтовые блокировки',
+        'cross-site-bans': 'Запросы по инициативе других сайтов',
         'javascript-cookie': 'JavaScript-cookie',
         'captcha': 'Драйверы CAPTCHA',
         'alerts': 'Уведомления',

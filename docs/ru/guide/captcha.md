@@ -63,5 +63,5 @@ Proof-of-work устроен в духе [ALTCHA](https://altcha.org/): стра
 
 ## См. также {#see-also}
 
-- [Как это работает](how-it-works.md#bans): временная блокировка, которую снимает CAPTCHA.
+- [Принцип работы](how-it-works.md#bans): временная блокировка, которую снимает CAPTCHA.
 - [Middleware](middleware.md#the-pages): страница проверки.

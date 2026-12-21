@@ -23,7 +23,7 @@ func (BlockWpLoginProbes) Inspect(_ context.Context, visitor *inspection.Visitor
 
 Возвращайте `nil, nil`, чтобы решение принял следующий этап, а ошибку только при сбое (хранилища, поиска, завершённого контекста): ошибка останавливает конвейер, и middleware отвечает 503. Если ни один этап не вынес решения, вердиктом конвейера становится `inspection.Undecided()`, действие которого означает разрешение: проверяйте вердикт с помощью `IsAllowed()` или его `Action()` и никогда не сравнивайте его с собственным вердиктом. Получайте путь через `NormalizedPath()` (декодированный, с разрешёнными `//`, `.` и `..`), чтобы запрос вида `/x/../wp-login.php` не проскользнул мимо проверки.
 
-Простой этап отображается в [компоновке](rule-components.md) под именем своего типа (`inspection.TypeName`); там его можно перемещать и выключать, а проверка порядка его никогда не оценивает.
+Простой этап отображается в [раскладке](rule-components.md) под именем своего типа (`inspection.TypeName`); там его можно перемещать и выключать, а проверка порядка его никогда не оценивает.
 
 ### Описание этапа {#describing-your-stage}
 
@@ -62,7 +62,7 @@ func (s *BlockCountries) Inspect(_ context.Context, visitor *inspection.Visitor)
 
 ### Запрос блокировки {#asking-for-a-ban}
 
-Этап может попросить файрвол заблокировать посетителя, как это делают ханипот (honeypot) и ловушка для сканеров: верните отказ с `inspection.BanRequest` и опишите этап с `Bans: true`, чтобы проверка порядка предупреждала, если он стоит выше этапа, пропускающего посетителей.
+Этап может попросить файрвол заблокировать посетителя, как это делают этапы ханипота (honeypot) и запросов сканеров: верните отказ с `inspection.BanRequest` и опишите этап с `Bans: true`, чтобы проверка порядка предупреждала, если он стоит выше этапа, пропускающего посетителей.
 
 ```go
 ban, err := inspection.BanFor(3600)
@@ -102,10 +102,10 @@ schema := settings.DefaultSchema().With(blocked)
 
 - Каждое хранилище представляет собой интерфейс: `rules.RuleRepository`, `contracts.CounterStore`, `logs.Repository`, `contracts.SettingsRepository`, `edge.StateRepository` и `components.Repository`. Реализуйте нужный, чтобы хранить это состояние в другом месте; поставляемые реализации перечислены на странице [Хранилище](storage.md). `cachestore.NewCounterStore` принимает любой `contracts.Cache` (`Get`, `Set` с TTL, `Delete`), и обычно это проще, чем писать собственное хранилище счётчиков.
 - Для другого канала уведомлений реализуйте `alerts.Sender` и передайте его в `alerts.NewChannels` как `alerts.Channel{Name: "...", Sender: ...}`; чтобы отправлять сообщения через другой HTTP-клиент, реализуйте `alerts.WebhookPoster`. См. [Уведомления](alerts.md#channels).
-- События (пакет `events`) передаются любому `contracts.EventDispatcher`; поставляемая реализация — `dispatch.New`. См. [Как это работает](how-it-works.md#events).
+- События (пакет `events`) передаются любому `contracts.EventDispatcher`; поставляемая реализация — `dispatch.New`. См. [Принцип работы](how-it-works.md#events).
 
 ## См. также {#see-also}
 
-- [Как это работает](how-it-works.md): конвейер, в который встраивается ваш этап.
+- [Принцип работы](how-it-works.md): конвейер, в который встраивается ваш этап.
 - [Компоненты правил](rule-components.md): проверка порядка и пробный режим.
 - [Без middleware](without-middleware.md): самостоятельная обработка вердикта.

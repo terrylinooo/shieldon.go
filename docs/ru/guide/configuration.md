@@ -17,7 +17,7 @@
 | Запросы сканеров | `checks.NewProbeRule(catalogue, cfg)` | `checks.DefaultProbeConfig()`: блокировка на сутки при третьем запросе сканера в течение 10 минут, межсайтовые запросы не блокируются. См. [Запросы сканеров](scanner-probes.md). |
 | User-Agent | `checks.NewUserAgentRule(deny, denyEmpty)` | Фрагменты User-Agent, при которых выносится отказ, и признак того, отклоняется ли пустой User-Agent. |
 | Заголовки | `checks.NewHeaderRule(deny, require)` | `[]checks.HeaderFragments`, при которых выносится отказ, и имена заголовков, которые обязательно должны быть в запросе. |
-| Обратный DNS | `checks.NewRDNSRule(resolver, deny, requireHostname, requireForwardMatch)` | Домены, при которых выносится отказ, и признак того, нужно ли клиенту имя хоста, разрешающееся обратно в его адрес. В значениях по умолчанию PHP выключено. |
+| Обратный DNS | `checks.NewRDNSRule(resolver, deny, requireHostname, requireForwardMatch)` | Домены, при которых выносится отказ, и признак того, нужно ли клиенту имя хоста, разрешающееся обратно в его адрес. В настройках PHP по умолчанию это правило выключено. |
 | Частота запросов | `filters.NewFrequencyFilter(counters, clk, cfg)` | `filters.DefaultFrequencyConfig()` отключает все лимиты; задайте `PerSecond`, `PerMinute`, `PerHour` и `PerDay` (`*int`). В PHP по умолчанию используются 5, 60, 1 000 и 5 000. |
 | Cookie | `filters.NewCookieFilter(counters, clk, cfg)` | `filters.DefaultCookieConfig()`: cookie `ssjd=1`, не более 5 запросов без неё в час. См. [JavaScript-cookie](javascript-cookie.md). |
 | Referer | `filters.NewRefererFilter(counters, clk, cfg)` | `filters.DefaultRefererConfig()`: не более 10 запросов без `Referer` в час. |
@@ -39,7 +39,7 @@ firewall := shieldon.NewFirewall(pipeline,
 )
 ```
 
-`WithEvents` добавляет диспетчер событий ([Как это работает](how-it-works.md#events)), а `WithClock` — часы для тестов (`clock.NewFrozenAt`).
+`WithEvents` добавляет диспетчер событий ([Принцип работы](how-it-works.md#events)), а `WithClock` — часы для тестов (`clock.NewFrozenAt`).
 
 ## Настройки времени выполнения {#run-time-settings}
 
@@ -71,7 +71,7 @@ fmt.Println(*perMinute)
 ```
 
 - Если схема отвергает значение, возвращается `*settings.InvalidSettingError`: её поле `Key` указывает на настройку, а сама ошибка оборачивает `settings.ErrInvalidSetting`.
-- Учётные данные (секреты пограничных провайдеров) хранятся только в виде зашифрованных учётных данных, запечатанных с помощью `settings.SecretBox`. `settings.NewAESGCMBox` шифрует их алгоритмом AES-256-GCM с 32-байтным ключом, который вы храните вне базы данных; `Settings.Secret` расшифровывает значение. Значение, зашифрованное другим ключом, читается как ошибка `settings.ErrUnreadableSecret`, а не как мусор.
+- Учётные данные (секреты пограничных провайдеров) хранятся только в зашифрованном виде (через `settings.SecretBox`). `settings.NewAESGCMBox` шифрует их алгоритмом AES-256-GCM с 32-байтным ключом, который вы храните вне базы данных; `Settings.Secret` расшифровывает значение. Значение, зашифрованное другим ключом, читается как ошибка `settings.ErrUnreadableSecret`, а не как мусор.
 - Сервисы на PHP и на Go, использующие общую таблицу настроек, не могут расшифровать учётные данные друг друга: PHP шифрует их шифровальщиком Laravel, а `AESGCMBox` — в формате `aesgcm1:` + AES-256-GCM. Дайте обоим сервисам `SecretBox`, который сможет открыть каждый из них (например, обращающийся к одному и тому же KMS), или храните учётные данные в статической конфигурации. Обычные настройки используются совместно без изменений.
 - `UpdateSettingsConfig.Check` выполняет вашу собственную проверку настроек перед их сохранением и может их отклонить.
 - Когда настройки меняются, пересоздавайте этапы на основе итоговых настроек: сам файрвол настроек не хранит.
@@ -106,6 +106,6 @@ fmt.Println(*perMinute)
 
 ## См. также {#see-also}
 
-- [Как это работает](how-it-works.md): что решает каждый этап.
+- [Принцип работы](how-it-works.md): что решает каждый этап.
 - [Компоненты правил](rule-components.md): порядок этапов во время работы.
 - [Расширение](extending.md#your-own-settings): собственные настройки.
