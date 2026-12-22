@@ -203,13 +203,16 @@ func TestRunsTheCaptchaFlowOverARealServer(t *testing.T) {
 	client := server.Client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
+	// Each body is read to its end before the next request: the end of a
+	// flushed response arrives only once ServeHTTP has returned, after the
+	// alerts went out, and the connection is then reused.
 	for range 2 {
-		_ = must(client.Get(server.URL + "/")).Body.Close()
+		drain(must(client.Get(server.URL + "/")))
 	}
 	challenged := must(client.Get(server.URL + "/"))
-	_ = challenged.Body.Close()
+	drain(challenged)
 	solved := must(client.PostForm(server.URL+"/", url.Values{middleware.ChallengeField: {"1"}, "answer": {"human"}}))
-	_ = solved.Body.Close()
+	drain(solved)
 	back := must(client.Get(server.URL + "/"))
 	defer back.Body.Close()
 	if challenged.StatusCode != http.StatusForbidden || solved.StatusCode != http.StatusSeeOther || back.StatusCode != http.StatusOK {
@@ -218,6 +221,12 @@ func TestRunsTheCaptchaFlowOverARealServer(t *testing.T) {
 	if got := back.Header.Get("X-Alerts-Before"); got != "1" {
 		t.Errorf("alerts before the last request: %s", got)
 	}
+}
+
+// drain reads a response's body to its end and closes it.
+func drain(response *http.Response) {
+	_, _ = io.Copy(io.Discard, response.Body)
+	_ = response.Body.Close()
 }
 
 func TestBlocksAChallengedVisitorWhenThereIsNoCaptcha(t *testing.T) {
