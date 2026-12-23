@@ -130,7 +130,7 @@ func TestTheDriversAnswerWhatTheyDoNotDo(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	for _, line := range []string{"", "{", `{"a"`, `{"a":}`} {
+	for _, line := range []string{"", "{", `{"a"`, `{"a":}`, `{"a":1]x`} {
 		if _, err := decodeRow(line); err == nil {
 			t.Errorf("%q decoded", line)
 		}
