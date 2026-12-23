@@ -19,8 +19,10 @@
 // Where stty is missing (Windows), the command refuses to read a password
 // that would show: pipe it in.
 //
-// A program that keeps its accounts elsewhere (SQL) runs panel.AdminCommand
-// over its own store instead.
+// A program that keeps its accounts elsewhere runs panel.AdminCommand over
+// its own store instead: in SQL, over panel.SQLAccountStore, from a
+// program that links its database driver (this module takes none, so
+// this command cannot open a DSN).
 package main
 
 import (

@@ -7,16 +7,18 @@ package sqlstore_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/internal/sqltest"
 	"github.com/terrylinooo/shieldon.go/storage"
 	"github.com/terrylinooo/shieldon.go/storage/sqlstore"
 )
 
 func TestAcceptsAnEmptyOrIdentifierPrefix(t *testing.T) {
-	db, _ := openSQLite(t)
+	db, _ := sqltest.OpenSQLite(t)
 	for _, prefix := range []string{"", "shieldon_", "App_2", "_x"} {
 		d, err := sqlstore.NewDatabase(db, enums.DialectSQLite, prefix)
 		if err != nil {
@@ -32,7 +34,7 @@ func TestAcceptsAnEmptyOrIdentifierPrefix(t *testing.T) {
 }
 
 func TestRejectsAPrefixThatIsNotAnIdentifier(t *testing.T) {
-	db, _ := openSQLite(t)
+	db, _ := sqltest.OpenSQLite(t)
 	for _, prefix := range []string{"1x", "shieldon_\n", "a-b", "a b", `x"; DROP TABLE users; --`, strings.Repeat("p", 33)} {
 		_, err := sqlstore.NewDatabase(db, enums.DialectSQLite, prefix)
 		if !errors.Is(err, storage.ErrInvalidArgument) || !strings.HasPrefix(err.Error(), "The table prefix must be empty or up to 32 letters") {
@@ -42,7 +44,7 @@ func TestRejectsAPrefixThatIsNotAnIdentifier(t *testing.T) {
 }
 
 func TestRejectsAnUnsupportedDriver(t *testing.T) {
-	db, _ := openSQLite(t)
+	db, _ := sqltest.OpenSQLite(t)
 	_, err := sqlstore.NewDatabase(db, enums.Dialect("sqlsrv"), "")
 	if !errors.Is(err, storage.ErrInvalidArgument) || err.Error() != `The "sqlsrv" SQL dialect is not supported; use mysql, pgsql or sqlite.` {
 		t.Errorf("err = %v", err)
@@ -129,7 +131,7 @@ func TestJoinsATransactionTheCallerAlreadyOpened(t *testing.T) {
 }
 
 func TestCreatesPrefixedTablesAndIndexesForEveryDialect(t *testing.T) {
-	db, _ := openSQLite(t)
+	db, _ := sqltest.OpenSQLite(t)
 	for _, dialect := range enums.Dialects() {
 		d, _ := sqlstore.NewDatabase(db, dialect, "app_")
 		sql := strings.Join(sqlstore.NewSchema(d).Statements(), "\n")
@@ -154,7 +156,7 @@ func TestCreatesPrefixedTablesAndIndexesForEveryDialect(t *testing.T) {
 
 // The statements match PHP's PdoSchema::statements() for each dialect.
 func TestWritesTheSchemaOfEachDialectAsPHPDoes(t *testing.T) {
-	db, _ := openSQLite(t)
+	db, _ := sqltest.OpenSQLite(t)
 	want := map[enums.Dialect][]string{
 		enums.DialectMySQL: {
 			"CREATE TABLE IF NOT EXISTS `x_rules` (\n    ip VARCHAR(45) NOT NULL PRIMARY KEY,\n    type VARCHAR(16) NOT NULL,\n    reason VARCHAR(32) NOT NULL,\n    created_at BIGINT NOT NULL,\n    expires_at BIGINT NULL,\n    attempts INTEGER NOT NULL DEFAULT 0,\n    last_attempt_at BIGINT NULL,\n    KEY `x_rules_type_created_at_index` (type, created_at),\n    KEY `x_rules_type_reason_created_at_index` (type, reason, created_at),\n    KEY `x_rules_type_expires_at_created_at_index` (type, expires_at, created_at),\n    KEY `x_rules_created_at_index` (created_at),\n    KEY `x_rules_expires_at_index` (expires_at)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
@@ -211,5 +213,58 @@ func TestSendsPostgreSQLPlaceholdersOutsideQuotedText(t *testing.T) {
 	}
 	if n := mustInt(t, d, "SELECT NULL"); n != 0 {
 		t.Errorf("null = %d", n)
+	}
+}
+
+// A package's own tables, beside the stores': created, listed and dropped
+// as the stores' are, under names it cannot take from them.
+func TestASchemaOfOwnTables(t *testing.T) {
+	db, _ := sqltest.OpenSQLite(t)
+	d, _ := sqlstore.NewDatabase(db, enums.DialectSQLite, "p_")
+	types := sqlstore.NewSchema(d).Types()
+	own := []sqlstore.TableDef{{Name: "things", Columns: []string{types.ID, "at " + types.BigInt + " NOT NULL"},
+		Indexes: []sqlstore.IndexDef{{Suffix: "_at_index", Columns: []string{"at"}}}}}
+	schema, err := sqlstore.NewSchemaOf(d, own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"CREATE TABLE IF NOT EXISTS \"p_things\" (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    at INTEGER NOT NULL\n)",
+		`CREATE INDEX IF NOT EXISTS "p_things_at_index" ON "p_things" (at)`,
+	}
+	if got := schema.Statements(); !slices.Equal(got, want) {
+		t.Errorf("statements = %q", got)
+	}
+	if err := schema.Create(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, d, `INSERT INTO "p_things" (at) VALUES (?)`, int64(1))
+	if err := schema.Drop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(t.Context(), `SELECT * FROM "p_things"`); err == nil {
+		t.Error("the table is still there")
+	}
+	if none, err := sqlstore.NewSchemaOf(d, nil); err != nil || len(none.Statements()) != 0 {
+		t.Errorf("no tables: %q, %v", none.Statements(), err)
+	}
+	for _, bad := range []sqlstore.TableDef{
+		{Name: "rules"}, {Name: ""}, {Name: "Things"}, {Name: "1things"}, {Name: `x"; DROP TABLE y; --`},
+		{Name: "things", Indexes: []sqlstore.IndexDef{{Suffix: "at"}}},
+		{Name: "things", Indexes: []sqlstore.IndexDef{{Suffix: "_At"}}},
+	} {
+		if _, err := sqlstore.NewSchemaOf(d, []sqlstore.TableDef{bad}); !errors.Is(err, storage.ErrInvalidArgument) {
+			t.Errorf("%+v: err = %v", bad, err)
+		}
+	}
+	for dialect, want := range map[enums.Dialect]sqlstore.ColumnTypes{
+		enums.DialectMySQL:      {BigInt: "BIGINT", ID: "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY", ASCII: " CHARACTER SET ascii COLLATE ascii_bin"},
+		enums.DialectPostgreSQL: {BigInt: "BIGINT", ID: "id BIGSERIAL PRIMARY KEY", Binary: ` COLLATE "C"`},
+		enums.DialectSQLite:     {BigInt: "INTEGER", ID: "id INTEGER PRIMARY KEY AUTOINCREMENT"},
+	} {
+		d, _ := sqlstore.NewDatabase(nil, dialect, "")
+		if got := sqlstore.NewSchema(d).Types(); got != want {
+			t.Errorf("%s: %+v", dialect, got)
+		}
 	}
 }

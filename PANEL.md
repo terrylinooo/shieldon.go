@@ -128,12 +128,78 @@ them.
 
 ## Accounts, passwords and sessions
 
-The panel's accounts are this port's own; none is shared with the PHP
-package or another port. `panel.AccountStore` keeps them:
-`MemoryAccountStore` (tests) and `FileAccountStore`, one JSON file (mode
-0600, written through a temporary file renamed over it) with the fields
-of PHP's `shieldon_users` table, which the server and the admin command
-share. An app may keep them anywhere else (SQL) behind the interface.
+`panel.AccountStore` keeps the panel's accounts:
+
+| Store | Where | When |
+| --- | --- | --- |
+| `MemoryAccountStore` | memory | tests; accounts that need not outlive the process |
+| `FileAccountStore` | one JSON file (mode 0600, written through a temporary file renamed over it) with the fields of PHP's `shieldon_users` table | one server; `shieldon admin` changes it directly |
+| `SQLAccountStore` | the `panel_users` table of the app's SQL database (MySQL, MariaDB, PostgreSQL, SQLite) | several servers, or an app that keeps its data in its database |
+
+`SQLAccountStore` and `SQLSessionStore` (below) take the
+`sqlstore.Database` the firewall's SQL stores take: the app opens the
+`*sql.DB` with the driver it imports (the module ships none), and names
+the dialect and the table prefix (`shieldon_` by default) to
+`sqlstore.NewDatabase`. `panel.SQLSchema(db).Create(ctx)` creates their
+tables beside `sqlstore.NewSchema(db).Create(ctx)`'s, idempotently, so it
+can run on each deploy:
+
+```go
+db, err := sql.Open("mysql", dsn) // the app's driver: go-sql-driver/mysql, pgx, modernc.org/sqlite...
+d, err := sqlstore.NewDatabase(db, enums.DialectMySQL, sqlstore.DefaultPrefix)
+err = panel.SQLSchema(d).Create(ctx)
+p, err := panel.New(panel.Options{
+	SecretKey: key,
+	Accounts:  panel.NewSQLAccountStore(d),
+	Sessions:  panel.NewSQLSessionStore(d, nil),
+})
+```
+
+Both tables are shieldon.js's (`PanelSqlSchema`, statement for
+statement: the same names, columns, types and indexes), so
+`shieldon_panel_users` and `shieldon_panel_sessions` by default. The
+Python port differs:
+
+- Its `panel_users` has the same columns, and one more index (on
+  `role`): the two ports share the table whichever creates it.
+- Its `panel_sessions` has another shape (`id`, `payload`, `expires_at`;
+  no `account_id`, `data` or `last_seen_at`). Each port creates the table
+  `IF NOT EXISTS` under the same name, so in a database a Python app
+  shares, whichever creates it first breaks the other's session store
+  (an unknown column on each save, or `SQLSchema(db).Create` failing on
+  the index on `account_id`). Give this panel's `sqlstore.Database`
+  another prefix there, or keep its sessions in a cache.
+- Its `SqlAccountStore` spends a recovery code only while the stored list
+  is the text `json.dumps` writes (`["a", "b"]`, with spaces); this port
+  and shieldon.js write compact JSON (`["a","b"]`), so a Python server
+  cannot spend a recovery code this port wrote. This port spends codes
+  whichever wrote them.
+
+Even where the sessions' table is the same (shieldon.js), a session of
+one port is never another's: the rows' keys (this port: HMAC-SHA256 of
+the id under `SecretKey`; shieldon.js: SHA-256) and their `data` differ,
+so a port finds no session in another's rows, and a user signed in on a
+Go server signs in again on a Node one. The ports share the accounts
+only.
+
+The accounts' columns are those of the PHP package's `shieldon_users`
+(the Laravel migration's), under another name on purpose: PHP keeps
+Laravel password hashes and secrets sealed with `APP_KEY` there, which no
+port reads, so in a database a PHP app shares a Go app neither reads nor
+writes the other's accounts. The ports share the password hashes (below);
+a TOTP secret is sealed under each panel's own `SecretKey`, so an account
+moved to another port signs in with its password and sets two-factor
+authentication up again (`reset-2fa`). Times are Unix seconds; the
+permissions and the recovery codes' hashes are JSON lists. The username
+is unique through the table's unique index, so two servers creating one
+name at once store it once (the second gets "This username is taken"); a
+TOTP step is used and a recovery code spent by one conditional `UPDATE`
+each, so two requests at once cannot both use one code. Over a
+`sqlstore.Database` of `WithTx` (a transaction of the app's), an account
+is inserted under a savepoint, so a name the unique index refuses is
+still "This username is taken" on PostgreSQL, which would abort the
+transaction otherwise.
+
 `panel.Accounts` holds PHP's rules: a username of 2 to 64 letters,
 digits, `.`, `_`, `@` or `-`, starting with a letter or a digit, unique in
 any case and stored in lower case; a password of 12 to 256 characters; a
@@ -152,15 +218,37 @@ base32 secrets) and the recovery codes (ten, `abcde-fghjk`, single use,
 kept as SHA-256) are Core's `auth` package, with the RFC test vectors.
 
 Sessions are kept on the server (`panel.SessionStore`):
-`MemorySessionStore` by default (a restart signs everyone out, and
-several instances do not share them; it drops an expired session when it
-is loaded and sweeps all of them at most once a minute, so a flood of
-cookieless requests, each saving a guest's session, costs no scan of
-every session per request; it has no size cap, so such a flood grows
+
+| Store | Where | When |
+| --- | --- | --- |
+| `MemorySessionStore` (the default) | memory | one server; a restart signs everyone out |
+| `NewCacheSessionStore` | any `contracts.Cache` (`storage/filecache`, or a shared Redis adapter of the app's) | outlives a restart; shared when the cache is |
+| `SQLSessionStore` | the `panel_sessions` table, beside the SQL accounts | several servers sharing the app's database |
+
+Each drops an expired session when it is loaded and sweeps the expired
+ones at most once a minute (`SQLSessionStore`: one `DELETE ... WHERE
+expires_at <= ?` through the index on `expires_at`, by each server, after
+the save; a sweep that fails, say a lock wait against another server's
+writes, fails no request, and the next save sweeps again; the cache's own
+expiry for the cache store), so a flood of cookieless
+requests, each saving a guest's session, costs no scan of every session
+per request. `MemorySessionStore` has no size cap, so such a flood grows
 its memory until the sessions expire, after `SessionLifetime`: a panel
-reachable from the internet is better given a cache-backed store), or `NewCacheSessionStore` over any
-`contracts.Cache` (`storage/filecache`, or a shared Redis adapter of the
-app's), which outlives a restart and is shared. The cookie
+reachable from the internet is better given the cache or the SQL store.
+A `panel_sessions` row is the keyed hash of the session's id (its
+`id`, never the id itself), the session as JSON (`data`: the CSRF token,
+the account and its password's fingerprint, the sudo and second-factor
+times), the account signed in (`account_id`, NULL for a guest), when it
+was saved last and when it expires, in whole seconds.
+
+Several servers behind a load balancer need both kinds shared: the
+accounts in `SQLAccountStore` (a `FileAccountStore` on each server's
+disk would differ), and the sessions in `SQLSessionStore` or
+`NewCacheSessionStore` over a shared cache, or a signed-in request that
+reaches another server finds no session there. Give them the same
+`SecretKey`, and share the throttle's counters too (`Options.Counters`).
+
+The cookie
 (`shieldon_session`, HttpOnly, SameSite=Lax, `Secure` with
 `Options.CookieSecure`, path the panel's) holds only a random 32-byte id;
 the store sees it only as an HMAC-SHA256 under a key derived from
@@ -273,9 +361,36 @@ printf '%s\n' "$PASSWORD" | shieldon admin create alice --accounts accounts.json
 ```
 
 Where `stty` is missing or fails (Windows), the command refuses to read a
-password that would show and asks for `--password-stdin`. A program that keeps its
-accounts elsewhere runs `panel.AdminCommand` over its own store, with the
-same tasks.
+password that would show and asks for `--password-stdin`.
+
+`shieldon admin` works on the account file only. Opening a SQL database
+needs a driver, and the module takes no dependencies, so the command
+cannot take a DSN: a driver it does not link in cannot be named by a flag.
+An app whose accounts are in SQL runs `panel.AdminCommand` over
+`SQLAccountStore` from a small program of its own (or a subcommand of its
+binary), which links the app's driver, with the same tasks and flags:
+
+```go
+func main() {
+	db, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	d, err := sqlstore.NewDatabase(db, enums.DialectPostgreSQL, sqlstore.DefaultPrefix)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cmd := &panel.AdminCommand{
+		Accounts: panel.NewSQLAccountStore(d),
+		Name:     "myapp admin",
+		Stdin:    os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+	}
+	os.Exit(cmd.Run(context.Background(), os.Args[1:]))
+}
+```
+
+(Set `Echo` as `cmd/shieldon` does to read the password without echo on a
+terminal; without it the password is read as one line of standard input.)
 
 Against PHP's `shieldon:admin`: `delete` waits for the API keys (an
 account's keys go with it), and the changes are not written to the audit
@@ -307,6 +422,24 @@ which also calls a later stage's operation: `confirmPassword.json`
 (`updateTwoFactorPolicy`), `logout.json` (`getDashboard`) and
 `verifyTwoFactor--recovery-code.json` (`listAudit`); the page cases of
 the other pages wait for their pages' API.
+
+The same cases run again over the SQL stores (`SQLAccountStore` and
+`SQLSessionStore` on SQLite), and the stores themselves run the contract
+suites the memory, file and cache stores run (`panel/stores_test.go`),
+on SQLite as the `sqlite` and the `pgsql` dialect (PostgreSQL's
+placeholders and upserts are SQLite's too) through the test-only driver
+over the `sqlite3` shell (`internal/sqltest`), with every driver call
+failed in turn and MySQL's statements checked as text. With
+`SHIELDON_TEST_MYSQL_DSN` and `SHIELDON_TEST_PGSQL_DSN` set,
+`scripts/sql-databases.sh` runs them, and the cases, on real MySQL and
+PostgreSQL: in a copy of the module that adds the two drivers, as the
+module itself takes none.
+
+```sh
+SHIELDON_TEST_MYSQL_DSN='shieldon:shieldon@tcp(127.0.0.1:3306)/shieldon' \
+SHIELDON_TEST_PGSQL_DSN='postgres://shieldon:shieldon@127.0.0.1:5432/shieldon' \
+  scripts/sql-databases.sh
+```
 
 ## Screenshots
 

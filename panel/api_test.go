@@ -621,42 +621,6 @@ type brokenCache struct{ contracts.Cache }
 
 func (brokenCache) Get(context.Context, string) ([]byte, bool, error) { return nil, false, errBroken }
 
-func TestTheFileStoreUsesAStepAndSwapsTheCodesOnce(t *testing.T) {
-	for name, store := range map[string]AccountStore{
-		"memory": NewMemoryAccountStore(),
-		"file":   NewFileAccountStore(t.TempDir() + "/accounts.json"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			ctx := context.Background()
-			id, _ := store.Insert(ctx, Account{Username: "ada", TwoFactor: TwoFactor{RecoveryCodes: []string{"a", "b"}}})
-			for _, c := range []struct {
-				step int64
-				used bool
-			}{{10, true}, {10, false}, {9, false}, {11, true}} {
-				if used, err := store.UseTOTPStep(ctx, id, c.step); used != c.used || err != nil {
-					t.Errorf("step %d: %v %v", c.step, used, err)
-				}
-			}
-			if swapped, err := store.SwapRecoveryCodes(ctx, id, []string{"a"}, []string{"c"}); swapped || err != nil {
-				t.Errorf("a stale swap: %v %v", swapped, err)
-			}
-			if swapped, err := store.SwapRecoveryCodes(ctx, id, []string{"a", "b"}, []string{"b"}); !swapped || err != nil {
-				t.Errorf("swap: %v %v", swapped, err)
-			}
-			a, _, _ := store.Find(ctx, id)
-			if *a.TwoFactor.LastStep != 11 || len(a.TwoFactor.RecoveryCodes) != 1 || a.TwoFactor.RecoveryCodes[0] != "b" {
-				t.Errorf("%+v", a.TwoFactor)
-			}
-			if _, err := store.UseTOTPStep(ctx, 99, 1); !errors.Is(err, ErrNoAccount) {
-				t.Error(err)
-			}
-			if _, err := store.SwapRecoveryCodes(ctx, 99, nil, nil); !errors.Is(err, ErrNoAccount) {
-				t.Error(err)
-			}
-		})
-	}
-}
-
 func (f *faultyAccounts) All(ctx context.Context) ([]Account, error) {
 	if err := f.err("All"); err != nil {
 		return nil, err

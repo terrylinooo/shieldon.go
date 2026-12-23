@@ -54,6 +54,29 @@ uses [Semantic Versioning](https://semver.org/).
   `contracts.CounterStore`), `Options.Visitors` (the client's address
   behind trusted proxies, as the middleware reads it) and `Options.Audit`
   (the sign-in and account events, for the audit log of a later stage).
+- Panel accounts and sessions in the app's SQL database, shared by every
+  server: `panel.SQLAccountStore` and `panel.SQLSessionStore` over a
+  `sqlstore.Database` (MySQL/MariaDB, PostgreSQL, SQLite; the app's own
+  `*sql.DB` and driver), with `panel.SQLSchema` creating
+  `shieldon_panel_users` and `shieldon_panel_sessions`, shieldon.js's
+  tables statement for statement (the PHP package's `shieldon_users`
+  columns, under the ports' name). The Python port's `panel_users` has
+  the same columns (and an index on `role`), but its `panel_sessions`
+  has another shape (`payload`, no `account_id` or `last_seen_at`): a
+  database shared with a Python app gives the panel another prefix.
+  Usernames unique through the table's index (two servers creating one
+  store it once, in an app's transaction too, under a savepoint), TOTP
+  steps and recovery codes spent by one conditional `UPDATE`, sessions
+  keyed by the keyed hash of their id and swept at most once a minute
+  through the index on `expires_at`, after the save and best effort (a
+  sweep that fails fails no request). Both run the stores' contract suites and the contract's
+  cases; `scripts/sql-databases.sh` runs them on real MySQL and
+  PostgreSQL. `shieldon admin` stays on the account file (a DSN needs a
+  driver the module does not take): an app runs `panel.AdminCommand`
+  over `SQLAccountStore` from a program that links its driver.
+- `sqlstore.NewSchemaOf`, `sqlstore.TableDef`, `sqlstore.IndexDef` and
+  `Schema.Types` (`sqlstore.ColumnTypes`): a package's own tables beside
+  the SQL stores', created, listed and dropped as theirs are.
 - The contract's 76 cases of these operations replayed against the panel
   on the seed and held to `openapi.json`, and `scripts/panel-screenshots.sh`,
   which takes the Login and Account screenshots of the panel on the seed

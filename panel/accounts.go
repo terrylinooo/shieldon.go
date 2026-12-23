@@ -33,8 +33,9 @@ const (
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]{1,63}$`)
 
 // Account is one of the panel's own accounts, as an AccountStore keeps it.
-// The panel's accounts are this port's own: none is shared with the PHP
-// package or another port.
+// The panel's accounts are apart from the app's users and from the PHP
+// package's (shieldon_users); SQLAccountStore keeps them in the table
+// the Python and TypeScript ports' panels use.
 //
 // PasswordHash and TwoFactor hold secrets: they are read where they are
 // checked and never leave the server.
@@ -109,9 +110,9 @@ var ErrUsernameTaken = errors.New("panel: the username is taken")
 // account has.
 var ErrNoAccount = errors.New("panel: no such account")
 
-// AccountStore keeps the panel's accounts. MemoryAccountStore and
-// FileAccountStore are the port's own; an app may keep them anywhere
-// else. Usernames are compared in lower case. It must be safe for
+// AccountStore keeps the panel's accounts: MemoryAccountStore,
+// FileAccountStore and SQLAccountStore, or any store of the app's own.
+// Usernames are compared in lower case. It must be safe for
 // concurrent use.
 type AccountStore interface {
 	// Insert stores a new account under the next id and returns it.

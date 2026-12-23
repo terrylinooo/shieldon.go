@@ -71,8 +71,14 @@ func readSeed(t testing.TB) contractSeed {
 // the TOTP secrets sealed, the recovery codes hashed).
 func seeded(t testing.TB, seed contractSeed, changes ...func(*Options)) *fixture {
 	t.Helper()
+	return seededOn(t, seed, memoryStores, changes...)
+}
+
+// seededOn is seeded over the stores stores gives.
+func seededOn(t testing.TB, seed contractSeed, stores storesFunc, changes ...func(*Options)) *fixture {
+	t.Helper()
 	changes = append([]func(*Options){func(o *Options) { o.TwoFactorPolicy = NewMemoryTwoFactorPolicy(seed.TwoFactorPolicy...) }}, changes...)
-	f := newFixture(t, changes...)
+	f := newFixtureOn(t, stores, changes...)
 	f.clock.Set(seed.Now)
 	ctx := context.Background()
 	for _, u := range seed.Users {

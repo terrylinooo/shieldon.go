@@ -214,8 +214,10 @@ sign-in throttle), sudo mode, and the Account page: the password,
 two-factor setup and recovery codes. The firewall's own pages (rules,
 logs, settings...) come in the next stages.
 
-The panel has accounts of its own, kept in a file (or any
-`panel.AccountStore`). Create the first Owner with the command line,
+The panel has accounts of its own, kept in a file
+(`panel.FileAccountStore`), in the app's SQL database
+(`panel.SQLAccountStore`, the `shieldon_panel_users` table) or any
+`panel.AccountStore`. Create the first Owner with the command line,
 never from the web:
 
 ```sh
@@ -258,9 +260,23 @@ func main() {
 
 Behind a proxy or a load balancer, give the panel the middleware's
 visitor factory (`Options.Visitors`), so the sign-in throttle and the
-last sign-in see the client's address; with several servers, share the
-sessions (`panel.NewCacheSessionStore` over a shared cache) and the
-counters (`Options.Counters`). [PANEL.md](PANEL.md) says how the frontend
+last sign-in see the client's address. With several servers, keep the
+accounts and the sessions where every server sees them, in the app's
+database, and share the counters (`Options.Counters`):
+
+```go
+d, err := sqlstore.NewDatabase(db, enums.DialectMySQL, sqlstore.DefaultPrefix) // db: your *sql.DB and driver
+err = panel.SQLSchema(d).Create(ctx) // shieldon_panel_users, shieldon_panel_sessions
+p, err := panel.New(panel.Options{
+	SecretKey: key, // the same on every server
+	Accounts:  panel.NewSQLAccountStore(d),
+	Sessions:  panel.NewSQLSessionStore(d, nil), // or panel.NewCacheSessionStore over a shared cache
+})
+```
+
+`shieldon admin` manages the account file; for accounts in SQL, run
+`panel.AdminCommand` over `SQLAccountStore` from a program that links
+your driver (PANEL.md shows one). [PANEL.md](PANEL.md) says how the frontend
 is copied from the PHP repository, built and checked, what differs from
 PHP, and how the contract's cases and screenshots are replayed.
 

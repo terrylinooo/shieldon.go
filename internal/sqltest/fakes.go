@@ -1,52 +1,68 @@
-package sqlstore_test
+package sqltest
 
 import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 )
 
-// scripted is a database/sql connector whose answers a test writes, for
-// the MySQL statements, which SQLite cannot run. It logs every statement.
-type scripted struct {
-	mu         sync.Mutex
-	log        []string
-	connectErr error
-	answer     func(query string, args []driver.NamedValue) (*cliResult, error)
+// Scripted is a database/sql connector whose answers a test writes, for
+// the statements SQLite cannot run (MySQL's). It logs every statement,
+// BEGIN, COMMIT and ROLLBACK included.
+type Scripted struct {
+	// ConnectErr fails every connection.
+	ConnectErr error
+	// Answer answers a statement; nil answers each with an empty result.
+	Answer func(query string, args []driver.NamedValue) (*Result, error)
+
+	mu  sync.Mutex
+	log []string
 }
 
-func (s *scripted) Driver() driver.Driver { return cliDriver{} }
+// Driver implements driver.Connector.
+func (s *Scripted) Driver() driver.Driver { return cliDriver{} }
 
-func (s *scripted) Connect(context.Context) (driver.Conn, error) {
-	if s.connectErr != nil {
-		return nil, s.connectErr
+// Connect implements driver.Connector.
+func (s *Scripted) Connect(context.Context) (driver.Conn, error) {
+	if s.ConnectErr != nil {
+		return nil, s.ConnectErr
 	}
 	return &scriptedConn{s}, nil
 }
 
-func (s *scripted) record(query string, args []driver.NamedValue) (*cliResult, error) {
+func (s *Scripted) record(query string, args []driver.NamedValue) (*Result, error) {
 	s.mu.Lock()
 	s.log = append(s.log, query)
 	s.mu.Unlock()
-	if s.answer == nil {
-		return &cliResult{}, nil
+	if s.Answer == nil {
+		return &Result{}, nil
 	}
-	return s.answer(query, args)
+	return s.Answer(query, args)
 }
 
-func (s *scripted) statements() []string {
+// Statements returns the statements run so far.
+func (s *Scripted) Statements() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]string(nil), s.log...)
+	return slices.Clone(s.log)
 }
 
-type scriptedConn struct{ s *scripted }
+// OpenScripted opens s, closed with the test.
+func OpenScripted(t testing.TB, s *Scripted) *sql.DB {
+	t.Helper()
+	db := sql.OpenDB(s)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+type scriptedConn struct{ s *Scripted }
 
 func (c *scriptedConn) Prepare(string) (driver.Stmt, error) {
-	return nil, errors.New("scripted: no prepare")
+	return nil, errors.New("sqltest: no prepare")
 }
 func (c *scriptedConn) Close() error { return nil }
 func (c *scriptedConn) Begin() (driver.Tx, error) {
@@ -65,7 +81,7 @@ func (c *scriptedConn) ExecContext(_ context.Context, query string, args []drive
 	if err != nil {
 		return nil, err
 	}
-	return cliExecResult{res.affected, res.lastID}, nil
+	return execResult{res.Affected, res.LastID}, nil
 }
 
 func (c *scriptedConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -73,10 +89,10 @@ func (c *scriptedConn) QueryContext(_ context.Context, query string, args []driv
 	if err != nil {
 		return nil, err
 	}
-	return &cliRows{res: res}, nil
+	return &rows{res: res}, nil
 }
 
-type scriptedTx struct{ s *scripted }
+type scriptedTx struct{ s *Scripted }
 
 func (t scriptedTx) Commit() error {
 	_, err := t.s.record("COMMIT", nil)
@@ -88,32 +104,34 @@ func (t scriptedTx) Rollback() error {
 	return err
 }
 
-func openScripted(t *testing.T, s *scripted) *sql.DB {
-	t.Helper()
-	db := sql.OpenDB(s)
-	t.Cleanup(func() { _ = db.Close() })
-	return db
-}
+// ErrFault is the error Faults injects.
+var ErrFault = errors.New("injected fault")
 
-// one is a result of one row of one value.
-func one(v driver.Value) *cliResult {
-	return &cliResult{columns: []string{"v"}, rows: [][]driver.Value{{v}}}
-}
-
-var errFault = errors.New("injected fault")
-
-// faults wraps the sqlite3 shell driver and fails its failAt-th call
+// Faults wraps the SQLite shell driver and fails its n-th call
 // (statement, row read, begin, commit or rollback) once armed.
-type faults struct {
-	inner  cliConnector
+type Faults struct {
+	inner  SQLite
 	mu     sync.Mutex
 	calls  int
 	failAt int
 }
 
-func (f *faults) Driver() driver.Driver { return cliDriver{} }
+// OpenFaults opens the SQLite file through a Faults on one connection,
+// closed with the test.
+func OpenFaults(t testing.TB, file string) (*sql.DB, *Faults) {
+	t.Helper()
+	f := &Faults{inner: SQLite{Binary: Shell(t), File: file}}
+	db := sql.OpenDB(f)
+	db.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = db.Close() })
+	return db, f
+}
 
-func (f *faults) Connect(ctx context.Context) (driver.Conn, error) {
+// Driver implements driver.Connector.
+func (f *Faults) Driver() driver.Driver { return cliDriver{} }
+
+// Connect implements driver.Connector.
+func (f *Faults) Connect(ctx context.Context) (driver.Conn, error) {
 	conn, err := f.inner.Connect(ctx)
 	if err != nil {
 		return nil, err
@@ -121,21 +139,22 @@ func (f *faults) Connect(ctx context.Context) (driver.Conn, error) {
 	return &faultConn{f: f, c: conn.(*cliConn)}, nil
 }
 
-func (f *faults) arm(n int) {
+// Arm fails the n-th call from now.
+func (f *Faults) Arm(n int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls, f.failAt = 0, n
 }
 
-// disarm stops failing and returns how many calls the run made.
-func (f *faults) disarm() int {
+// Disarm stops failing and returns how many calls were made since Arm.
+func (f *Faults) Disarm() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failAt = 0
 	return f.calls
 }
 
-func (f *faults) hit() error {
+func (f *Faults) hit() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failAt == 0 {
@@ -143,13 +162,35 @@ func (f *faults) hit() error {
 	}
 	f.calls++
 	if f.calls == f.failAt {
-		return errFault
+		return ErrFault
 	}
 	return nil
 }
 
+// Sweep runs op failing its first driver call, then its second, and so
+// on until a run makes fewer calls than the one that fails: every
+// injected fault must come back as op's error (wrapping ErrFault), and
+// the clean run must succeed.
+func Sweep(t testing.TB, f *Faults, name string, op func(ctx context.Context) error) {
+	t.Helper()
+	for n := 1; n < 1000; n++ {
+		f.Arm(n)
+		err := op(t.Context())
+		if calls := f.Disarm(); calls < n {
+			if err != nil {
+				t.Errorf("%s: clean run failed: %v", name, err)
+			}
+			return
+		}
+		if !errors.Is(err, ErrFault) {
+			t.Errorf("%s: fault at call %d: err = %v", name, n, err)
+		}
+	}
+	t.Errorf("%s: never ran clean", name)
+}
+
 type faultConn struct {
-	f *faults
+	f *Faults
 	c *cliConn
 }
 
@@ -189,7 +230,7 @@ func (c *faultConn) QueryContext(ctx context.Context, query string, args []drive
 }
 
 type faultTx struct {
-	f  *faults
+	f  *Faults
 	tx driver.Tx
 }
 
@@ -211,7 +252,7 @@ func (t faultTx) Rollback() error {
 }
 
 type faultRows struct {
-	f    *faults
+	f    *Faults
 	rows driver.Rows
 }
 

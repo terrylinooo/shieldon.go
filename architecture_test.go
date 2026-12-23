@@ -423,6 +423,8 @@ var moduleImportsAllowed = map[string][]string{
 	"storage/sqlstore":   {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/storeerr", "logs", "rules", "storage"},
 	"queries":            {"clock", "contracts", "enums", "logs", "rules"},
 	"internal/storetest": {"alerts", "clock", "contracts", "edge", "enums", "logs", "rules"},
+	// The SQL drivers of the SQL stores' tests (storage/sqlstore, panel).
+	"internal/sqltest": {},
 	// Stage 5: the CAPTCHAs. They read the visitor and the shared counter
 	// store, nothing of the firewall.
 	"captcha": {"contracts", "inspection", "internal/phpstr", "ipnet"},
@@ -451,10 +453,12 @@ var moduleImportsAllowed = map[string][]string{
 	"middleware": {"", "actions", "alerts", "captcha", "enums", "httpx", "inspection"},
 	// The admin panel (P1) sits beside the middleware: the accounts' rules
 	// and the second factor, the logo and the stores' helpers, the client
-	// address as the middleware reads it (httpx) and the in-memory counter
-	// store (storage); it imports neither the Firewall nor the middleware. cmd/shieldon, the command
-	// line, runs its admin command.
-	"panel":        {"access", "auth", "branding", "clock", "contracts", "enums", "httpx", "internal/atomicfile", "internal/phpstr", "storage"},
+	// address as the middleware reads it (httpx), the in-memory counter
+	// store (storage) and the SQL database its SQL stores share with the
+	// firewall's (storage/sqlstore); it imports neither the Firewall nor
+	// the middleware. cmd/shieldon, the command line, runs its admin
+	// command.
+	"panel":        {"access", "auth", "branding", "clock", "contracts", "enums", "httpx", "internal/atomicfile", "internal/phpstr", "storage", "storage/sqlstore"},
 	"cmd/shieldon": {"panel"},
 	// The Firewall (stage 3): the pipeline runs through inspection, the
 	// rules are its bans and allows, and it dispatches its events. It

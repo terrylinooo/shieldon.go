@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/storage/filecache"
 )
 
 // accountStoreSuite is what every AccountStore does.
@@ -112,6 +114,153 @@ func accountStoreSuite(t *testing.T, open func(t *testing.T) AccountStore) {
 				t.Errorf("%s: got %v", name, err)
 			}
 		}
+	})
+
+	t.Run("uses a TOTP step once and swaps the recovery codes once", func(t *testing.T) {
+		store := open(t)
+		id, _ := store.Insert(ctx, Account{Username: "ada", TwoFactor: TwoFactor{RecoveryCodes: []string{"a", "b"}}})
+		for _, c := range []struct {
+			step int64
+			used bool
+		}{{10, true}, {10, false}, {9, false}, {11, true}} {
+			if used, err := store.UseTOTPStep(ctx, id, c.step); used != c.used || err != nil {
+				t.Errorf("step %d: %v %v", c.step, used, err)
+			}
+		}
+		if swapped, err := store.SwapRecoveryCodes(ctx, id, []string{"a"}, []string{"c"}); swapped || err != nil {
+			t.Errorf("a stale swap: %v %v", swapped, err)
+		}
+		if swapped, err := store.SwapRecoveryCodes(ctx, id, []string{"a", "b"}, []string{"b"}); !swapped || err != nil {
+			t.Errorf("swap: %v %v", swapped, err)
+		}
+		if swapped, err := store.SwapRecoveryCodes(ctx, id, []string{"b"}, []string{"b"}); !swapped || err != nil {
+			t.Errorf("a swap to the same codes: %v %v", swapped, err)
+		}
+		a, _, _ := store.Find(ctx, id)
+		if *a.TwoFactor.LastStep != 11 || len(a.TwoFactor.RecoveryCodes) != 1 || a.TwoFactor.RecoveryCodes[0] != "b" {
+			t.Errorf("%+v", a.TwoFactor)
+		}
+		// From none to some, and back to none.
+		bob, _ := store.Insert(ctx, Account{Username: "bob"})
+		if swapped, err := store.SwapRecoveryCodes(ctx, bob, nil, []string{"x"}); !swapped || err != nil {
+			t.Errorf("a first swap: %v %v", swapped, err)
+		}
+		if swapped, err := store.SwapRecoveryCodes(ctx, bob, nil, []string{"y"}); swapped || err != nil {
+			t.Errorf("a stale first swap: %v %v", swapped, err)
+		}
+		if swapped, err := store.SwapRecoveryCodes(ctx, bob, []string{"x"}, nil); !swapped || err != nil {
+			t.Errorf("the last code: %v %v", swapped, err)
+		}
+		if b, _, _ := store.Find(ctx, bob); len(b.TwoFactor.RecoveryCodes) != 0 {
+			t.Errorf("%+v", b.TwoFactor)
+		}
+		if _, err := store.UseTOTPStep(ctx, 99, 1); !errors.Is(err, ErrNoAccount) {
+			t.Error(err)
+		}
+		if _, err := store.SwapRecoveryCodes(ctx, 99, nil, nil); !errors.Is(err, ErrNoAccount) {
+			t.Error(err)
+		}
+	})
+
+	t.Run("changes are seen by a second store over the same place", func(t *testing.T) {
+		store := open(t)
+		id, _ := store.Insert(ctx, Account{Username: "ada", Role: enums.RoleAdmin, Permissions: []string{"rules:view", "rules:manage"}})
+		if err := store.RecordLogin(ctx, id, at, "192.0.2.1"); err != nil {
+			t.Fatal(err)
+		}
+		a, found, err := store.FindByUsername(ctx, "ada")
+		if err != nil || !found || a.Role != enums.RoleAdmin || !reflect.DeepEqual(a.Permissions, []string{"rules:view", "rules:manage"}) ||
+			!a.LastLoginAt.Equal(at) || a.LastLoginIP != "192.0.2.1" {
+			t.Fatalf("got %+v, %v, %v", a, found, err)
+		}
+		// Recording a sign-in again with the same values is no error
+		// (MySQL counts such an update as no row changed).
+		if err := store.RecordLogin(ctx, id, at, "192.0.2.1"); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// sessionStoreSuite is what every SessionStore does, on a clock open's
+// store reads.
+func sessionStoreSuite(t *testing.T, open func(t *testing.T, c *clock.Frozen) SessionStore) {
+	ctx := context.Background()
+	full := Session{
+		CSRFToken: "t", UserID: 3, Fingerprint: "f", SeenAt: seedNow, ConfirmedAt: seedNow.Add(-time.Minute),
+		ChallengeID: 2, ChallengeFingerprint: "g", ChallengeAt: seedNow.Add(-time.Hour),
+	}
+	key := strings.Repeat("ab", 32)
+
+	t.Run("keeps every field until it expires", func(t *testing.T) {
+		c := clock.NewFrozen(seedNow)
+		store := open(t, c)
+		if _, found, err := store.Load(ctx, key); found || err != nil {
+			t.Fatalf("got %v, %v", found, err)
+		}
+		if err := store.Save(ctx, key, full, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		got, found, err := store.Load(ctx, key)
+		if err != nil || !found || !reflect.DeepEqual(got, full) {
+			t.Fatalf("got %+v, %v, %v", got, found, err)
+		}
+		c.Advance(59 * time.Second)
+		if _, found, _ := store.Load(ctx, key); !found {
+			t.Fatal("gone before its time")
+		}
+		c.Advance(time.Second)
+		if _, found, err := store.Load(ctx, key); found || err != nil {
+			t.Fatalf("an expired session loads: %v", err)
+		}
+	})
+
+	t.Run("a save replaces the session and starts its time again", func(t *testing.T) {
+		c := clock.NewFrozen(seedNow)
+		store := open(t, c)
+		_ = store.Save(ctx, key, Session{CSRFToken: "guest"}, time.Minute)
+		c.Advance(50 * time.Second)
+		if err := store.Save(ctx, key, full, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		c.Advance(50 * time.Second)
+		if got, found, _ := store.Load(ctx, key); !found || got.UserID != 3 {
+			t.Fatalf("got %+v, %v", got, found)
+		}
+	})
+
+	t.Run("keeps the sessions apart and forgets one", func(t *testing.T) {
+		c := clock.NewFrozen(seedNow)
+		store := open(t, c)
+		other := strings.Repeat("cd", 32)
+		_ = store.Save(ctx, key, Session{CSRFToken: "a"}, time.Minute)
+		_ = store.Save(ctx, other, Session{CSRFToken: "b"}, time.Minute)
+		if err := store.Delete(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Delete(ctx, key); err != nil {
+			t.Fatalf("deleting a session there is not: %v", err)
+		}
+		if _, found, _ := store.Load(ctx, key); found {
+			t.Fatal("deleted, and found")
+		}
+		if got, found, _ := store.Load(ctx, other); !found || got.CSRFToken != "b" {
+			t.Fatalf("got %+v, %v", got, found)
+		}
+	})
+}
+
+func TestTheSessionStores(t *testing.T) {
+	t.Run("memory", func(t *testing.T) {
+		sessionStoreSuite(t, func(_ *testing.T, c *clock.Frozen) SessionStore { return NewMemorySessionStore(c.Now) })
+	})
+	t.Run("cache", func(t *testing.T) {
+		sessionStoreSuite(t, func(t *testing.T, c *clock.Frozen) SessionStore {
+			cache, err := filecache.New(t.TempDir(), c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return NewCacheSessionStore(cache)
+		})
 	})
 }
 

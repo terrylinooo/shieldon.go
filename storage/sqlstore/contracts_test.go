@@ -13,6 +13,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/contracts"
 	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/internal/sqltest"
 	"github.com/terrylinooo/shieldon.go/internal/storetest"
 	"github.com/terrylinooo/shieldon.go/logs"
 	"github.com/terrylinooo/shieldon.go/rules"
@@ -146,9 +147,9 @@ func TestSQLStores(t *testing.T) {
 			// An in-memory SQLite database belongs to one connection, so
 			// these share a file, as PHP's do.
 			t.Run("counts each increment once across connections", func(t *testing.T) {
-				db, file := openSQLite(t)
+				db, file := sqltest.OpenSQLite(t)
 				first := onDB(t, db, dialect)
-				second, _ := sqlstore.NewDatabase(openFile(t, mustLookPath(t), file), dialect, first.Prefix())
+				second, _ := sqlstore.NewDatabase(sqltest.Open(t, file), dialect, first.Prefix())
 				c := clock.NewFrozenAt(storetest.Start)
 				one, two := sqlstore.NewCounterStore(first, c), sqlstore.NewCounterStore(second, c)
 				for i := 1; i <= 10; i++ {
@@ -172,9 +173,9 @@ func TestSQLStores(t *testing.T) {
 			})
 
 			t.Run("counts each attempt once across connections", func(t *testing.T) {
-				db, file := openSQLite(t)
+				db, file := sqltest.OpenSQLite(t)
 				first := onDB(t, db, dialect)
-				second, _ := sqlstore.NewDatabase(openFile(t, mustLookPath(t), file), dialect, first.Prefix())
+				second, _ := sqlstore.NewDatabase(sqltest.Open(t, file), dialect, first.Prefix())
 				c := clock.NewFrozenAt(storetest.Start)
 				one, two := sqlstore.NewRuleRepository(first, c), sqlstore.NewRuleRepository(second, c)
 				now := c.Now()

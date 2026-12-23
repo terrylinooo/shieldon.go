@@ -288,7 +288,12 @@ func (rp *replay) capture(body []byte, paths map[string]string) {
 	}
 }
 
-func TestReplaysTheCasesOfThisStage(t *testing.T) {
+func TestReplaysTheCasesOfThisStage(t *testing.T) { replayCases(t, memoryStores) }
+
+// The cases again, on the SQL stores (over SQLite: sqlStores).
+func TestReplaysTheCasesOnTheSQLStores(t *testing.T) { replayCases(t, sqlStores) }
+
+func replayCases(t *testing.T, stores storesFunc) {
 	seed := readSeed(t)
 	doc := readOpenAPI(t)
 	served := map[string]bool{}
@@ -323,7 +328,7 @@ func TestReplaysTheCasesOfThisStage(t *testing.T) {
 					prefixed++
 					prefix := c
 					prefix.Steps = c.Steps[:first]
-					t.Run(name+"/prefix", func(t *testing.T) { replayCase(t, seed, doc, prefix) })
+					t.Run(name+"/prefix", func(t *testing.T) { replayCase(t, seed, stores, doc, prefix) })
 				}
 			}
 			continue
@@ -332,7 +337,7 @@ func TestReplaysTheCasesOfThisStage(t *testing.T) {
 			t.Errorf("%s is replayable now: take it out of laterCases", name)
 		}
 		replayed++
-		t.Run(name, func(t *testing.T) { replayCase(t, seed, doc, c) })
+		t.Run(name, func(t *testing.T) { replayCase(t, seed, stores, doc, c) })
 	}
 	t.Logf("replayed %d of %d cases; skipped %d that need a later stage's operations, of them these of an operation served here (their leading steps replayed: %d): %v",
 		replayed, len(files), len(later), prefixed, laterList())
@@ -356,8 +361,8 @@ func laterList() []string {
 	return list
 }
 
-func replayCase(t *testing.T, seed contractSeed, doc openAPI, c contractCase) {
-	rp := &replay{t: t, f: seeded(t, seed), seed: seed, cookies: map[string]*http.Cookie{}, captures: map[string]any{}}
+func replayCase(t *testing.T, seed contractSeed, stores storesFunc, doc openAPI, c contractCase) {
+	rp := &replay{t: t, f: seededOn(t, seed, stores), seed: seed, cookies: map[string]*http.Cookie{}, captures: map[string]any{}}
 	rp.signIn(c)
 	for i, step := range c.Steps {
 		if step.Advance > 0 {

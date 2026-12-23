@@ -1,0 +1,102 @@
+mysql:
+CREATE TABLE IF NOT EXISTS `shieldon_panel_users` (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(64) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(16) NOT NULL,
+    permissions TEXT NOT NULL,
+    two_factor_secret TEXT NULL,
+    two_factor_confirmed_at BIGINT NULL,
+    two_factor_recovery_codes TEXT NULL,
+    two_factor_last_step BIGINT NULL,
+    last_login_at BIGINT NULL,
+    last_login_ip VARCHAR(45) NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    UNIQUE KEY `shieldon_panel_users_username_unique` (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+
+mysql:
+CREATE TABLE IF NOT EXISTS `shieldon_panel_sessions` (
+    id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    account_id BIGINT NULL,
+    data TEXT NOT NULL,
+    last_seen_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL,
+    KEY `shieldon_panel_sessions_account_id_index` (account_id),
+    KEY `shieldon_panel_sessions_expires_at_index` (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+
+pgsql:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_users" (
+    id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(64) COLLATE "C" NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(16) NOT NULL,
+    permissions TEXT NOT NULL,
+    two_factor_secret TEXT NULL,
+    two_factor_confirmed_at BIGINT NULL,
+    two_factor_recovery_codes TEXT NULL,
+    two_factor_last_step BIGINT NULL,
+    last_login_at BIGINT NULL,
+    last_login_ip VARCHAR(45) NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+)
+
+pgsql:
+CREATE UNIQUE INDEX IF NOT EXISTS "shieldon_panel_users_username_unique" ON "shieldon_panel_users" (username)
+
+pgsql:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_sessions" (
+    id CHAR(64) NOT NULL PRIMARY KEY,
+    account_id BIGINT NULL,
+    data TEXT NOT NULL,
+    last_seen_at BIGINT NOT NULL,
+    expires_at BIGINT NOT NULL
+)
+
+pgsql:
+CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_account_id_index" ON "shieldon_panel_sessions" (account_id)
+
+pgsql:
+CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_expires_at_index" ON "shieldon_panel_sessions" (expires_at)
+
+sqlite:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_users" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username VARCHAR(64) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(16) NOT NULL,
+    permissions TEXT NOT NULL,
+    two_factor_secret TEXT NULL,
+    two_factor_confirmed_at INTEGER NULL,
+    two_factor_recovery_codes TEXT NULL,
+    two_factor_last_step INTEGER NULL,
+    last_login_at INTEGER NULL,
+    last_login_ip VARCHAR(45) NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+)
+
+sqlite:
+CREATE UNIQUE INDEX IF NOT EXISTS "shieldon_panel_users_username_unique" ON "shieldon_panel_users" (username)
+
+sqlite:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_sessions" (
+    id CHAR(64) NOT NULL PRIMARY KEY,
+    account_id INTEGER NULL,
+    data TEXT NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+)
+
+sqlite:
+CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_account_id_index" ON "shieldon_panel_sessions" (account_id)
+
+sqlite:
+CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_expires_at_index" ON "shieldon_panel_sessions" (expires_at)
+

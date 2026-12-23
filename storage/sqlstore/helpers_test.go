@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/internal/sqltest"
 	"github.com/terrylinooo/shieldon.go/storage/sqlstore"
 )
 
@@ -20,7 +21,7 @@ const testPrefix = "t1234abcd_"
 // the tables created.
 func newDatabase(t *testing.T, dialect enums.Dialect) *sqlstore.Database {
 	t.Helper()
-	db, _ := openSQLite(t)
+	db, _ := sqltest.OpenSQLite(t)
 	return onDB(t, db, dialect)
 }
 

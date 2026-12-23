@@ -2,7 +2,6 @@ package sqlstore_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/internal/sqltest"
 	"github.com/terrylinooo/shieldon.go/logs"
 	"github.com/terrylinooo/shieldon.go/rules"
 	"github.com/terrylinooo/shieldon.go/storage/sqlstore"
@@ -19,9 +19,9 @@ import (
 // faulty returns a Database of dialect whose driver calls fail on demand,
 // over a seeded SQLite file: a rule, a log entry, a setting and a
 // provider holding two entries.
-func faulty(t *testing.T, dialect enums.Dialect) (*sqlstore.Database, *faults) {
+func faulty(t *testing.T, dialect enums.Dialect) (*sqlstore.Database, *sqltest.Faults) {
 	t.Helper()
-	db, file := openSQLite(t)
+	db, file := sqltest.OpenSQLite(t)
 	seed := onDB(t, db, dialect)
 	ctx := t.Context()
 	c := clock.NewFrozenAt(1_700_000_000)
@@ -38,36 +38,12 @@ func faulty(t *testing.T, dialect enums.Dialect) (*sqlstore.Database, *faults) {
 			t.Fatal(err)
 		}
 	}
-	f := &faults{inner: cliConnector{binary: mustLookPath(t), file: file}}
-	fdb := sql.OpenDB(f)
-	fdb.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = fdb.Close() })
+	fdb, f := sqltest.OpenFaults(t, file)
 	d, err := sqlstore.NewDatabase(fdb, dialect, testPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d, f
-}
-
-// sweep runs op failing its first driver call, then its second, and so on
-// until a run makes fewer calls than the one that fails: every injected
-// fault must come back as op's error, and the clean run must succeed.
-func sweep(t *testing.T, f *faults, name string, op func(ctx context.Context) error) {
-	t.Helper()
-	for n := 1; n < 1000; n++ {
-		f.arm(n)
-		err := op(t.Context())
-		if calls := f.disarm(); calls < n {
-			if err != nil {
-				t.Errorf("%s: clean run failed: %v", name, err)
-			}
-			return
-		}
-		if !errors.Is(err, errFault) {
-			t.Errorf("%s: fault at call %d: err = %v", name, n, err)
-		}
-	}
-	t.Errorf("%s: never ran clean", name)
 }
 
 func TestReturnsEveryDriverError(t *testing.T) {
@@ -134,10 +110,10 @@ func TestReturnsEveryDriverError(t *testing.T) {
 				"create":        func(ctx context.Context) error { return sqlstore.NewSchema(sqliteOn(t, d)).Create(ctx) },
 			}
 			for name, op := range ops {
-				sweep(t, f, name, op)
+				sqltest.Sweep(t, f, name, op)
 			}
 			// Last, as it empties the database.
-			sweep(t, f, "drop", func(ctx context.Context) error { return sqlstore.NewSchema(d).Drop(ctx) })
+			sqltest.Sweep(t, f, "drop", func(ctx context.Context) error { return sqlstore.NewSchema(d).Drop(ctx) })
 		})
 	}
 }

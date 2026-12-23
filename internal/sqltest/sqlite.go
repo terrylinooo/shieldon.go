@@ -1,12 +1,23 @@
-package sqlstore_test
+// Package sqltest holds the database/sql drivers the tests of the SQL
+// stores run on (storage/sqlstore, and the admin panel's in panel): the
+// module takes no dependencies, and the standard library has no SQL
+// driver.
+//
+//   - OpenSQLite: a driver over the sqlite3 command-line shell, so the
+//     stores run against a real SQLite engine;
+//   - Scripted: a driver whose answers a test writes, for the statements
+//     SQLite cannot run (MySQL's), logging every statement;
+//   - Faults: the SQLite driver failing its n-th call on demand, and
+//     Sweep, which fails every call of an operation in turn.
+//
+// Only tests import it.
+package sqltest
 
-// A database/sql driver over the sqlite3 command-line shell, for the tests
-// only. The module takes no dependencies, and the standard library has no
-// SQL driver, so the SQL stores are exercised against a real SQLite engine
-// this way: each connection is one sqlite3 process on a database file,
-// fed statements on stdin with their arguments bound through the shell's
-// ".parameter set", and read back in ".mode json". Arguments are bound by
-// both "?N" and "$N", so the PostgreSQL placeholders run too.
+// A database/sql driver over the sqlite3 command-line shell: each
+// connection is one sqlite3 process on a database file, fed statements on
+// stdin with their arguments bound through the shell's ".parameter set",
+// and read back in ".mode json". Arguments are bound by both "?N" and
+// "$N", so the PostgreSQL placeholders run too.
 
 import (
 	"bufio"
@@ -18,7 +29,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -26,28 +36,30 @@ import (
 	"testing"
 )
 
-var cliMarker atomic.Int64
+var marker atomic.Int64
 
-type cliConnector struct{ binary, file string }
+// SQLite is a connector of sqlite3 shells on File, Binary the shell.
+type SQLite struct{ Binary, File string }
 
-func (c cliConnector) Driver() driver.Driver { return cliDriver{} }
+// Driver implements driver.Connector.
+func (c SQLite) Driver() driver.Driver { return cliDriver{} }
 
-func (c cliConnector) Connect(context.Context) (driver.Conn, error) {
-	cmd := exec.Command(c.binary, "-batch", c.file)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	r, w, err := os.Pipe()
-	if err != nil {
-		return nil, err
-	}
+// Connect implements driver.Connector: it starts a shell.
+func (c SQLite) Connect(context.Context) (driver.Conn, error) {
+	cmd := exec.Command(c.Binary, "-batch", c.File)
+	// A pipe of one's own: the shell writes errors to stderr and rows to
+	// stdout, which must come in one stream, in order.
+	r, w := io.Pipe()
 	cmd.Stdout, cmd.Stderr = w, w
+	stdin, _ := cmd.StdinPipe() // fails only when Stdin is set, which it is not
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	_ = w.Close()
-	conn := &cliConn{cmd: cmd, stdin: stdin, out: bufio.NewReader(r), pipe: r}
+	conn := &cliConn{cmd: cmd, stdin: stdin, out: bufio.NewReader(r), pipe: w}
+	go func() {
+		// The shell's output ends with it.
+		_ = w.CloseWithError(cmd.Wait())
+	}()
 	if _, err := conn.run(".mode json\n.timeout 5000\n", nil); err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -58,26 +70,33 @@ func (c cliConnector) Connect(context.Context) (driver.Conn, error) {
 type cliDriver struct{}
 
 func (cliDriver) Open(string) (driver.Conn, error) {
-	return nil, errors.New("sqlitecli: use the connector")
+	return nil, errors.New("sqltest: use the connector")
 }
 
 type cliConn struct {
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
 	out   *bufio.Reader
-	pipe  *os.File
+	pipe  *io.PipeWriter
 }
 
-type cliResult struct {
-	columns  []string
-	rows     [][]driver.Value
-	affected int64
-	lastID   int64
+// Result is what a statement gave: rows of columns, the rows it changed
+// and the last id it inserted.
+type Result struct {
+	Columns  []string
+	Rows     [][]driver.Value
+	Affected int64
+	LastID   int64
+}
+
+// One is a result of one row of one value.
+func One(v driver.Value) *Result {
+	return &Result{Columns: []string{"v"}, Rows: [][]driver.Value{{v}}}
 }
 
 // run sends text (SQL or dot-commands) with args bound, and reads the
 // output up to an end marker.
-func (c *cliConn) run(text string, args []driver.NamedValue) (*cliResult, error) {
+func (c *cliConn) run(text string, args []driver.NamedValue) (*Result, error) {
 	var in strings.Builder
 	in.WriteString(".parameter clear\n")
 	for _, arg := range args {
@@ -91,23 +110,22 @@ func (c *cliConn) run(text string, args []driver.NamedValue) (*cliResult, error)
 	if !strings.HasSuffix(strings.TrimSpace(text), ";") && !strings.HasPrefix(text, ".") {
 		in.WriteString(";")
 	}
-	marker := fmt.Sprintf("__sqlitecli_end_%d__", cliMarker.Add(1))
-	fmt.Fprintf(&in, "\nSELECT changes() AS c, last_insert_rowid() AS r, '%s' AS m;\n", marker)
-	if _, err := io.WriteString(c.stdin, in.String()); err != nil {
-		return nil, err
-	}
-	res := &cliResult{}
+	end := fmt.Sprintf("__sqltest_end_%d__", marker.Add(1))
+	fmt.Fprintf(&in, "\nSELECT changes() AS c, last_insert_rowid() AS r, '%s' AS m;\n", end)
+	// A shell that is gone fails the read below.
+	_, _ = io.WriteString(c.stdin, in.String())
+	res := &Result{}
 	var failure string
 	for {
 		line, err := c.out.ReadString('\n')
 		if err != nil {
-			return nil, fmt.Errorf("sqlitecli: %v (output so far %q)", err, line)
+			return nil, fmt.Errorf("sqltest: %v (output so far %q)", err, line)
 		}
 		line = strings.TrimRight(line, "\r\n")
-		if strings.Contains(line, marker) {
-			end, _ := decodeRow(line)
-			res.affected, _ = end.values[0].(int64)
-			res.lastID, _ = end.values[1].(int64)
+		if strings.Contains(line, end) {
+			row, _ := decodeRow(line)
+			res.Affected, _ = row.values[0].(int64)
+			res.LastID, _ = row.values[1].(int64)
 			break
 		}
 		switch {
@@ -120,14 +138,14 @@ func (c *cliConn) run(text string, args []driver.NamedValue) (*cliResult, error)
 			if err != nil {
 				return nil, err
 			}
-			if res.columns == nil {
-				res.columns = row.columns
+			if res.Columns == nil {
+				res.Columns = row.columns
 			}
-			res.rows = append(res.rows, row.values)
+			res.Rows = append(res.Rows, row.values)
 		}
 	}
 	if failure != "" {
-		return nil, errors.New("sqlitecli: " + failure)
+		return nil, errors.New("sqltest: " + failure)
 	}
 	return res, nil
 }
@@ -196,7 +214,7 @@ func literal(v any) (string, error) {
 	case []byte:
 		return "X'" + hex.EncodeToString(v) + "'", nil
 	}
-	return "", fmt.Errorf("sqlitecli: cannot bind %T", v)
+	return "", fmt.Errorf("sqltest: cannot bind %T", v)
 }
 
 func (c *cliConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
@@ -204,7 +222,7 @@ func (c *cliConn) ExecContext(_ context.Context, query string, args []driver.Nam
 	if err != nil {
 		return nil, err
 	}
-	return cliExecResult{res.affected, res.lastID}, nil
+	return execResult{res.Affected, res.LastID}, nil
 }
 
 func (c *cliConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -212,7 +230,7 @@ func (c *cliConn) QueryContext(_ context.Context, query string, args []driver.Na
 	if err != nil {
 		return nil, err
 	}
-	return &cliRows{res: res}, nil
+	return &rows{res: res}, nil
 }
 
 func (c *cliConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
@@ -223,17 +241,17 @@ func (c *cliConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) 
 }
 
 func (c *cliConn) Prepare(string) (driver.Stmt, error) {
-	return nil, errors.New("sqlitecli: prepared statements are not supported")
+	return nil, errors.New("sqltest: prepared statements are not supported")
 }
 
 func (c *cliConn) Begin() (driver.Tx, error) {
 	return c.BeginTx(context.Background(), driver.TxOptions{})
 }
 
+// Close ends the shell: its input closed, it exits and its output ends.
 func (c *cliConn) Close() error {
-	_ = c.stdin.Close()
-	err := c.cmd.Wait()
-	_ = c.pipe.Close()
+	err := c.stdin.Close()
+	_, _ = io.Copy(io.Discard, c.out)
 	return err
 }
 
@@ -249,50 +267,52 @@ func (t cliTx) Rollback() error {
 	return err
 }
 
-type cliExecResult struct{ affected, lastID int64 }
+type execResult struct{ affected, lastID int64 }
 
-func (r cliExecResult) LastInsertId() (int64, error) { return r.lastID, nil }
-func (r cliExecResult) RowsAffected() (int64, error) { return r.affected, nil }
+func (r execResult) LastInsertId() (int64, error) { return r.lastID, nil }
+func (r execResult) RowsAffected() (int64, error) { return r.affected, nil }
 
-type cliRows struct {
-	res  *cliResult
+type rows struct {
+	res  *Result
 	next int
 }
 
-func (r *cliRows) Columns() []string { return r.res.columns }
-func (r *cliRows) Close() error      { return nil }
+func (r *rows) Columns() []string { return r.res.Columns }
+func (r *rows) Close() error      { return nil }
 
-func (r *cliRows) Next(dest []driver.Value) error {
-	if r.next >= len(r.res.rows) {
+func (r *rows) Next(dest []driver.Value) error {
+	if r.next >= len(r.res.Rows) {
 		return io.EOF
 	}
-	copy(dest, r.res.rows[r.next])
+	copy(dest, r.res.Rows[r.next])
 	r.next++
 	return nil
 }
 
-// openSQLite opens a fresh SQLite database file through the shell. Every
-// test that needs one calls it; it fails the test when sqlite3 is missing
-// (CI installs it).
-func openSQLite(t *testing.T) (*sql.DB, string) {
+// OpenSQLite opens a fresh SQLite database file through the shell, closed
+// with the test, and returns it and the file. It fails the test when
+// sqlite3 is missing (CI installs it).
+func OpenSQLite(t testing.TB) (*sql.DB, string) {
 	t.Helper()
 	file := t.TempDir() + "/test.db"
-	db := openFile(t, mustLookPath(t), file)
-	return db, file
+	return Open(t, file), file
 }
 
-func mustLookPath(t *testing.T) string {
+// Open opens the SQLite database file through the shell, closed with the
+// test.
+func Open(t testing.TB, file string) *sql.DB {
+	t.Helper()
+	db := sql.OpenDB(SQLite{Binary: Shell(t), File: file})
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// Shell returns the sqlite3 shell's path, failing the test without one.
+func Shell(t testing.TB) string {
 	t.Helper()
 	binary, err := exec.LookPath("sqlite3")
 	if err != nil {
 		t.Fatal("the SQL store tests need the sqlite3 command-line shell on PATH")
 	}
 	return binary
-}
-
-func openFile(t *testing.T, binary, file string) *sql.DB {
-	t.Helper()
-	db := sql.OpenDB(cliConnector{binary: binary, file: file})
-	t.Cleanup(func() { _ = db.Close() })
-	return db
 }

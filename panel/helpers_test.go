@@ -28,18 +28,32 @@ var seedNow = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 
 type fixture struct {
 	panel    *Panel
-	accounts *MemoryAccountStore
-	sessions *MemorySessionStore
+	accounts AccountStore
+	sessions SessionStore
 	clock    *clock.Frozen
 	logs     *bytes.Buffer
+}
+
+// storesFunc returns the account and session stores of a fixture whose
+// clock is c.
+type storesFunc func(t testing.TB, c *clock.Frozen) (AccountStore, SessionStore)
+
+func memoryStores(_ testing.TB, c *clock.Frozen) (AccountStore, SessionStore) {
+	return NewMemoryAccountStore(), NewMemorySessionStore(c.Now)
 }
 
 // newFixture returns a panel over memory stores at seedNow, with opts
 // changed by each change.
 func newFixture(t testing.TB, changes ...func(*Options)) *fixture {
 	t.Helper()
-	f := &fixture{accounts: NewMemoryAccountStore(), clock: clock.NewFrozen(seedNow), logs: &bytes.Buffer{}}
-	f.sessions = NewMemorySessionStore(f.clock.Now)
+	return newFixtureOn(t, memoryStores, changes...)
+}
+
+// newFixtureOn is newFixture over the stores stores gives.
+func newFixtureOn(t testing.TB, stores storesFunc, changes ...func(*Options)) *fixture {
+	t.Helper()
+	f := &fixture{clock: clock.NewFrozen(seedNow), logs: &bytes.Buffer{}}
+	f.accounts, f.sessions = stores(t, f.clock)
 	opts := Options{
 		SecretKey: testSecret,
 		Accounts:  f.accounts,
