@@ -6,11 +6,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/terrylinooo/shieldon.go/components"
 	"github.com/terrylinooo/shieldon.go/contracts"
 	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/httpx"
+	"github.com/terrylinooo/shieldon.go/inspection"
+	"github.com/terrylinooo/shieldon.go/inspection/checks"
 	"github.com/terrylinooo/shieldon.go/logs"
 	"github.com/terrylinooo/shieldon.go/pipeline"
+	"github.com/terrylinooo/shieldon.go/probes"
 	"github.com/terrylinooo/shieldon.go/rules"
 	"github.com/terrylinooo/shieldon.go/settings"
 	"github.com/terrylinooo/shieldon.go/storage"
@@ -68,6 +73,41 @@ type Firewall struct {
 	// Environment is what the System page says of the runtime's
 	// configuration: setup.Shieldon.PanelOptions fills it.
 	Environment Environment
+
+	// Components keeps the components built in the panel, which the Rule
+	// components page shows in the pipeline (switched on or off by the
+	// stored pipeline settings). nil: an empty store in memory.
+	Components components.Repository
+	// AppStage returns the app's own stage of an id (a stage of Pipeline
+	// that is not Shieldon's), for the Rule components page's dry run,
+	// which runs the stages checked in memory; nil, or a nil stage: the
+	// dry run cannot try that stage and fails. The built-in stages and the
+	// components are built by the panel from the settings.
+	AppStage func(id string) inspection.Stage
+	// Traps are the honeypot's traps, as the app's honeypot stage reads
+	// them (a *honeypot.TrapFile): the dry run's honeypot. nil: none, so
+	// it denies nothing.
+	Traps checks.TrapSource
+	// Routes are the app's routes, which win over a probe pattern: the
+	// probe tester says which answers a path, and the dry run's probes
+	// stage lets it through. nil: none known.
+	Routes probes.AppRoutes
+	// ProbeGroups are the scanner probes' groups the configuration gives,
+	// before the settings switch them off. nil: probes.DefaultGroups().
+	ProbeGroups []probes.ProbeGroup
+	// Crawlers are the trusted crawlers the honeypot and the probes spare
+	// a long ban while the trusted crawlers' stage runs before them. nil:
+	// checks.DefaultTrustedBots().
+	Crawlers []checks.TrustedBot
+	// HeaderDeny is the headers' deny list the configuration gives
+	// (checks.NewHeaderRule's), for the dry run's header stage.
+	HeaderDeny []checks.HeaderFragments
+	// EdgeRanges returns the ranges an edge network connects from, as the
+	// trusted-proxy presets read them: the Edge firewalls page lists and
+	// searches them. nil: the ranges Shieldon ships
+	// (httpx.ShippedEdgeRanges). An app that refreshes them into a
+	// directory gives httpx.LoadEdgeRanges(edge, directory).
+	EdgeRanges func(ctx context.Context, edge enums.TrustedEdge) httpx.ProxyRanges
 }
 
 // DefaultCaptchaDrivers are the CAPTCHA drivers of package captcha, by the
@@ -198,6 +238,14 @@ func newFirewall(f Firewall, secret []byte, c contracts.Clock) firewall {
 	}
 	if f.SettingsSecrets == nil {
 		f.SettingsSecrets = SettingsBox(secret)
+	}
+	if f.Components == nil {
+		f.Components = storage.NewInMemoryComponentRepository()
+	}
+	if f.EdgeRanges == nil {
+		f.EdgeRanges = func(_ context.Context, edge enums.TrustedEdge) httpx.ProxyRanges {
+			return httpx.ShippedEdgeRanges(edge, "")
+		}
 	}
 	if f.CaptchaDrivers == nil {
 		f.CaptchaDrivers = DefaultCaptchaDrivers

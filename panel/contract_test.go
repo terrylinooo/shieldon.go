@@ -74,7 +74,7 @@ var laterCases = map[string]string{
 }
 
 // inScopeCases is how many cases this stage replays whole.
-const inScopeCases = 134
+const inScopeCases = 193
 
 // prefixCases is how many of laterCases have steps before their first
 // later-stage call, replayed up to it (disableTwoFactor--required starts
@@ -88,7 +88,8 @@ var screens = []string{
 	"getLoginPage--screen-login.json", "getShellPage--screen-account.json",
 	"getShellHome--screen-dashboard.json", "getShellPage--screen-rules.json",
 	"getShellPage--screen-logs.json", "getShellPage--screen-audit.json", "getShellPage--screen-users.json",
-	"getShellPage--screen-settings.json", "getShellPage--screen-system.json",
+	"getShellPage--screen-settings.json", "getShellPage--screen-system.json", "getShellPage--screen-edge.json",
+	"getShellPage--screen-edge-blocklist.json", "getShellPage--screen-edge-ranges.json", "getShellPage--screen-components.json",
 }
 
 // openAPI is contracts/panel/openapi.json, decoded with json.Number.
@@ -454,8 +455,8 @@ func TestTheOperationsAreTheContracts(t *testing.T) {
 			t.Errorf("%s: throttle %v, the document says %v", op.ID, op.Throttle, limit)
 		}
 	}
-	if later := len(doc.operations) - len(operations); later != 42 {
-		t.Errorf("%d operations of the document are not served, not 42: update the count as the stages land", later)
+	if later := len(doc.operations) - len(operations); later != 32 {
+		t.Errorf("%d operations of the document are not served, not 32: update the count as the stages land", later)
 	}
 }
 

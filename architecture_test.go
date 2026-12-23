@@ -419,7 +419,7 @@ var moduleImportsAllowed = map[string][]string{
 	"edge":               {"clock", "contracts", "edge/edgeresult", "enums", "internal/errname", "internal/phpstr", "internal/phpurl", "internal/textlimit", "internal/vault", "ipnet", "rules"},
 	"edge/edgeresult":    {"clock", "enums", "ipnet", "rules"},
 	"internal/edgestate": {"edge", "internal/phpstr", "ipnet"},
-	"storage":            {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/paging", "internal/storeerr", "logs", "rules"},
+	"storage":            {"clock", "components", "contracts", "edge", "enums", "internal/edgestate", "internal/paging", "internal/storeerr", "logs", "rules"},
 	"storage/cachestore": {"clock", "contracts", "internal/storeerr", "storage"},
 	"storage/filecache":  {"clock", "contracts", "internal/atomicfile"},
 	"storage/sqlstore":   {"clock", "contracts", "edge", "enums", "internal/edgestate", "internal/storeerr", "logs", "rules", "storage"},
@@ -460,9 +460,12 @@ var moduleImportsAllowed = map[string][]string{
 	// firewall's (storage/sqlstore); it imports not the middleware. Its
 	// pages (P2) read the firewall's stores and settings as they are
 	// (edge, logs, rules, settings, pipeline, probes, queries), and the
-	// module's version (""), but it builds no Firewall.
-	"panel": {"", "access", "auth", "branding", "clock", "contracts", "edge", "enums", "httpx", "inspection", "internal/atomicfile", "internal/phpstr",
-		"internal/terminal", "ipnet", "logs", "pipeline", "probes", "queries", "rules", "settings", "storage", "storage/sqlstore"},
+	// module's version (""), but it builds no Firewall; it builds the
+	// stages checked in memory (components, inspection/checks, honeypot)
+	// for the Rule components page's dry run.
+	"panel": {"", "access", "auth", "branding", "clock", "components", "contracts", "edge", "enums", "honeypot", "httpx", "inspection", "inspection/checks",
+		"internal/atomicfile", "internal/edgestate", "internal/phpstr", "internal/terminal", "ipnet", "logs", "pipeline", "probes", "queries", "rules",
+		"settings", "storage", "storage/sqlstore"},
 	// setup builds every store from a configuration (PHP's
 	// config/shieldon.php), and the Firewall, the challenge action and the
 	// panel's options over them; the middleware stays the app's to build

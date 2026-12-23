@@ -127,7 +127,7 @@ func (p *Panel) system(c *call, network bool) reply {
 	if settingsErr != nil {
 		s, _ = f.defaultSettings()
 	}
-	layout, layoutErr := f.layout(ctx)
+	layout, layoutErr := f.running(ctx)
 	setting := func(id, key, kind string) SystemRow {
 		value, _ := s.Get(key)
 		if list, ok := value.([]string); ok {
@@ -212,14 +212,6 @@ func pipelineRow(env *Environment, layout *pipeline.Layout) SystemRow {
 		r.Stored = layout.Stored()
 	}
 	return r
-}
-
-// layout returns the pipeline as it runs, nil without Firewall.Pipeline.
-func (f *firewall) layout(ctx context.Context) (*pipeline.Layout, error) {
-	if f.Pipeline == nil {
-		return nil, nil
-	}
-	return f.Pipeline(ctx)
 }
 
 // storage returns Environment.Storage, or what the stores' types tell.
@@ -310,7 +302,7 @@ func (p *Panel) doctor(ctx context.Context, out *healthReport, s *settings.Setti
 	if settingsOK {
 		p.checkSecrets(ctx, out, s)
 	}
-	p.checkPipeline(out, s, layout, layoutErr, settingsOK)
+	p.checkPipelineHealth(out, s, layout, layoutErr, settingsOK)
 	out.check("CAPTCHA driver", func() (string, error) {
 		driver, _ := s.Get("captcha.driver")
 		if !slices.Contains(f.CaptchaDrivers, fmt.Sprint(driver)) {
@@ -345,8 +337,8 @@ func (p *Panel) checkSecrets(ctx context.Context, out *healthReport, s *settings
 	}
 }
 
-// checkPipeline reports the pipeline's order and what is wrong with it.
-func (p *Panel) checkPipeline(out *healthReport, s *settings.Settings, layout *pipeline.Layout, err error, settingsOK bool) {
+// checkPipelineHealth reports the pipeline's order and what is wrong with it.
+func (p *Panel) checkPipelineHealth(out *healthReport, s *settings.Settings, layout *pipeline.Layout, err error, settingsOK bool) {
 	const label = "Inspection pipeline order"
 	switch {
 	case !settingsOK:

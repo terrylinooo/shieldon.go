@@ -2,7 +2,8 @@
  * This port's own words (shieldon.go), merged over the dictionaries
  * copied from the PHP package: the messages of the pages this port serves
  * that speak of PHP (php artisan, .env, config/shieldon.php), reworded
- * for Go, and the labels of the System page's rows only this port has.
+ * for Go (the app's configuration), and the labels of the System page's
+ * rows only this port has.
  * Every language has every key (PANEL.md, "Differences").
  */
 
@@ -24,6 +25,14 @@ const en = {
   'system.row.secret_key': 'Panel secret key',
   'system.row.secure_cookie': 'HTTPS-only session cookie',
   'system.row.database': 'Database driver',
+  'blocklist.keepBanNote': 'never_block is then kept in the database with the whole list in force, so a later change to the app\'s configuration applies only after “Use config value” on the Edge firewalls page.',
+  'ranges.manualList': '{edge} publishes its list at a new address every week: download it into the folder the app reads its ranges from, or edit it below.',
+  'components.how.config': 'The app\'s configuration gives the order and the switches; what you save here goes over it stage by stage, and “Back to the configuration” forgets it. Changes apply from the next request; an order with an error is refused.',
+  'components.fromConfig': 'The order is the one in the app\'s configuration until you save one here.',
+  'components.resetConfirm': 'Forget the order and the switches saved here? The app\'s configuration decides them again from the next request.',
+  'components.resetDone': 'The pipeline follows the app\'s configuration again, from the next request.',
+  'probes.intro': 'The groups and their patterns ship with Shieldon; the app\'s configuration can replace them or add to them. Switch groups off, and add your own patterns and exceptions, in the options above; a group a later release adds is on. A route of your app wins over a pattern, but a single-page app or a catch-all route answers every path: list the paths it really serves as exceptions.',
+  'help.edge.providers.google.credentials': 'The JSON key of a service account with only networksecurity.addressGroups.get, .update and networksecurity.operations.get. A path to the key file can only be set in the app\'s configuration.',
 };
 
 /** A key of this port's words. */
@@ -49,6 +58,14 @@ const zh_TW: PortMessages = {
   'system.row.secret_key': '後台金鑰',
   'system.row.secure_cookie': '只透過 HTTPS 傳送的 session cookie',
   'system.row.database': '資料庫驅動',
+  'blocklist.keepBanNote': '之後 never_block 會把目前生效的整份清單存進資料庫，所以日後改應用程式的設定，要到邊緣防火牆頁按「使用設定檔的值」才會生效。',
+  'ranges.manualList': '{edge} 每週把清單放到新的網址：請下載到應用程式讀取網段的資料夾，或在下方編輯。',
+  'components.how.config': '應用程式的設定決定順序與開關；在這裡儲存的內容會逐一蓋過它，按「回到設定檔」即可清除。變更從下一個請求開始生效；有錯誤的順序會被拒絕。',
+  'components.fromConfig': '在這裡儲存順序之前，使用的是應用程式設定中的順序。',
+  'components.resetConfirm': '要清除在這裡儲存的順序與開關嗎？從下一個請求起改由應用程式的設定決定。',
+  'components.resetDone': '檢查流程已回到應用程式的設定，從下一個請求起生效。',
+  'probes.intro': '群組和其中的樣式隨 Shieldon 提供；應用程式的設定可以整份換掉，或另外加上。要關閉群組、加上自己的樣式和例外，請在上面的選項設定；之後版本新增的群組預設開啟。網站自己的路由優先於樣式，但單頁應用程式或接住所有路徑的路由會回應每個路徑：它真正提供的路徑請列為例外。',
+  'help.edge.providers.google.credentials': '服務帳戶的 JSON 金鑰，該帳戶只有 networksecurity.addressGroups.get、.update 與 networksecurity.operations.get 權限。金鑰檔的路徑只能在應用程式的設定中設定。',
 };
 
 const zh_CN: PortMessages = {
@@ -69,6 +86,14 @@ const zh_CN: PortMessages = {
   'system.row.secret_key': '后台密钥',
   'system.row.secure_cookie': '仅通过 HTTPS 发送的会话 Cookie',
   'system.row.database': '数据库驱动',
+  'blocklist.keepBanNote': '之后 never_block 会把当前生效的整份清单存进数据库，所以日后改应用的配置，要到边缘防火墙页点「使用配置文件的值」才会生效。',
+  'ranges.manualList': '{edge} 每周把列表放到新的网址：请下载到应用读取网段的文件夹，或在下方编辑。',
+  'components.how.config': '应用的配置决定顺序和开关；在这里保存的内容会逐一覆盖它，点“回到配置文件”即可清除。更改从下一个请求开始生效；有错误的顺序会被拒绝。',
+  'components.fromConfig': '在这里保存顺序之前，使用的是应用配置中的顺序。',
+  'components.resetConfirm': '要清除在这里保存的顺序和开关吗？从下一个请求起改由应用的配置决定。',
+  'components.resetDone': '检查流程已回到应用的配置，从下一个请求起生效。',
+  'probes.intro': '分组和其中的模式随 Shieldon 提供；应用的配置可以整份替换，或另外添加。要关闭分组、添加自己的模式和例外，请在上面的选项中设置；之后版本新增的分组默认开启。网站自己的路由优先于模式，但单页应用或接住所有路径的路由会响应每个路径：它真正提供的路径请列为例外。',
+  'help.edge.providers.google.credentials': '服务账号的 JSON 密钥，该账号只有 networksecurity.addressGroups.get、.update 和 networksecurity.operations.get 权限。密钥文件的路径只能在应用的配置中设置。',
 };
 
 const ja: PortMessages = {
@@ -89,6 +114,14 @@ const ja: PortMessages = {
   'system.row.secret_key': '管理画面の秘密鍵',
   'system.row.secure_cookie': 'HTTPS 限定のセッション Cookie',
   'system.row.database': 'データベースドライバー',
+  'blocklist.keepBanNote': '以後 never_block は有効なリスト全体がデータベースに保存されるため、アプリの設定の変更はエッジファイアウォール画面で「設定ファイルの値を使う」を押すまで反映されません。',
+  'ranges.manualList': '{edge} は毎週新しいアドレスで一覧を公開します。アプリが範囲を読み込むフォルダーにダウンロードするか、下で編集してください。',
+  'components.how.config': '順番とオン・オフはアプリの設定が決めます。ここで保存した内容はステージごとにそれより優先され、「設定ファイルに戻す」で消せます。変更は次のリクエストから反映され、エラーのある順番は保存できません。',
+  'components.fromConfig': 'ここで保存するまでは、アプリの設定の順番が使われます。',
+  'components.resetConfirm': 'ここで保存した順番とオン・オフを消しますか？次のリクエストからアプリの設定が決めるようになります。',
+  'components.resetDone': '検査パイプラインは次のリクエストからアプリの設定に従います。',
+  'probes.intro': 'グループとそのパターンは Shieldon に同梱されています。アプリの設定で置き換えや追加ができます。グループのオフや、独自のパターンと例外の追加は上のオプションで設定してください。今後のリリースで増えたグループはオンになります。アプリのルートはパターンより優先されますが、シングルページアプリやすべてのパスを受けるルートはどのパスにも応答するので、実際に提供するパスは例外に入れてください。',
+  'help.edge.providers.google.credentials': 'networksecurity.addressGroups.get、.update、networksecurity.operations.get だけを持つサービスアカウントの JSON キー。キーファイルのパスはアプリの設定でしか設定できません。',
 };
 
 const ko: PortMessages = {
@@ -109,6 +142,14 @@ const ko: PortMessages = {
   'system.row.secret_key': '패널 비밀 키',
   'system.row.secure_cookie': 'HTTPS 전용 세션 쿠키',
   'system.row.database': '데이터베이스 드라이버',
+  'blocklist.keepBanNote': '이후 never_block은 현재 적용 중인 전체 목록과 함께 데이터베이스에 저장되므로, 나중에 앱 설정을 변경해도 엣지 방화벽 페이지에서 “설정 파일 값 사용”을 누르기 전까지는 적용되지 않습니다.',
+  'ranges.manualList': '{edge}은(는) 매주 새 주소에 목록을 게시합니다. 앱이 대역을 읽는 폴더에 내려받거나 아래에서 편집하세요.',
+  'components.how.config': '순서와 켜기/끄기는 앱 설정에서 정하며, 여기에서 저장한 내용은 단계별로 이를 덮어씁니다. “설정 파일로 되돌리기”를 누르면 저장한 내용을 버립니다. 변경 내용은 다음 요청부터 적용되며, 오류가 있는 순서는 저장되지 않습니다.',
+  'components.fromConfig': '여기에서 순서를 저장하기 전까지는 앱 설정의 순서를 따릅니다.',
+  'components.resetConfirm': '여기에서 저장한 순서와 켜기/끄기를 버릴까요? 다음 요청부터 다시 앱 설정이 이를 결정합니다.',
+  'components.resetDone': '다음 요청부터 파이프라인이 다시 앱 설정을 따릅니다.',
+  'probes.intro': '그룹과 패턴은 Shieldon에 기본으로 포함되어 있으며, 앱 설정에서 교체하거나 추가할 수 있습니다. 위의 옵션에서 그룹을 끄고 직접 만든 패턴과 예외를 추가할 수 있으며, 이후 릴리스에서 추가되는 그룹은 켜진 상태로 적용됩니다. 앱의 라우트가 패턴보다 우선하지만, 싱글 페이지 앱이나 모든 경로를 받는 라우트는 어떤 경로에든 응답합니다. 실제로 제공하는 경로는 예외로 등록하세요.',
+  'help.edge.providers.google.credentials': 'networksecurity.addressGroups.get, .update와 networksecurity.operations.get 권한만 있는 서비스 계정의 JSON 키입니다. 키 파일 경로는 앱 설정에서만 지정할 수 있습니다.',
 };
 
 const fr: PortMessages = {
@@ -129,6 +170,14 @@ const fr: PortMessages = {
   'system.row.secret_key': 'Clé secrète du panneau',
   'system.row.secure_cookie': 'Cookie de session HTTPS uniquement',
   'system.row.database': 'Pilote de base de données',
+  'blocklist.keepBanNote': 'never_block est alors conservé en base de données avec toute la liste en vigueur ; une modification ultérieure de la configuration de l\'application ne s\'appliquera qu\'après « Utiliser la valeur de configuration » sur la page Pare-feu périphériques.',
+  'ranges.manualList': '{edge} publie sa liste à une nouvelle adresse chaque semaine : téléchargez-la dans le dossier où l\'application lit ses plages, ou modifiez-la ci-dessous.',
+  'components.how.config': 'La configuration de l\'application définit l\'ordre et les interrupteurs ; ce que vous enregistrez ici s\'y superpose étape par étape, et « Revenir à la configuration » l\'oublie. Les changements s\'appliquent dès la requête suivante ; un ordre comportant une erreur est refusé.',
+  'components.fromConfig': 'L\'ordre est celui de la configuration de l\'application tant que vous n\'en enregistrez pas un ici.',
+  'components.resetConfirm': 'Oublier l\'ordre et les interrupteurs enregistrés ici ? La configuration de l\'application décidera de nouveau dès la requête suivante.',
+  'components.resetDone': 'Le pipeline suit de nouveau la configuration de l\'application dès la requête suivante.',
+  'probes.intro': 'Les groupes et leurs motifs sont fournis avec Shieldon ; la configuration de l\'application peut les remplacer ou en ajouter. Désactivez des groupes et ajoutez vos propres motifs et exceptions dans les options ci-dessus ; un groupe ajouté par une version ultérieure est activé. Une route de votre application prime sur un motif, mais une application monopage ou une route générique répond à tous les chemins : listez les chemins réellement servis comme exceptions.',
+  'help.edge.providers.google.credentials': 'La clé JSON d\'un compte de service disposant uniquement de networksecurity.addressGroups.get, .update et networksecurity.operations.get. Un chemin vers le fichier de clé ne peut être défini que dans la configuration de l\'application.',
 };
 
 const de: PortMessages = {
@@ -149,6 +198,14 @@ const de: PortMessages = {
   'system.row.secret_key': 'Geheimer Schlüssel des Panels',
   'system.row.secure_cookie': 'Sitzungscookie nur über HTTPS',
   'system.row.database': 'Datenbanktreiber',
+  'blocklist.keepBanNote': 'never_block wird dann mit der gesamten geltenden Liste in der Datenbank gespeichert. Eine spätere Änderung in der Konfiguration der App wirkt daher erst nach „Konfigurationswert verwenden“ auf der Seite „Edge-Firewalls“.',
+  'ranges.manualList': '{edge} veröffentlicht seine Liste jede Woche unter einer neuen Adresse: Laden Sie sie in den Ordner herunter, aus dem die App ihre Bereiche liest, oder bearbeiten Sie sie unten.',
+  'components.how.config': 'Die Konfiguration der App legt die Reihenfolge und die Schalter fest; was Sie hier speichern, hat Vorrang, Stufe für Stufe, und „Zurück zur Konfiguration“ verwirft es. Änderungen gelten ab der nächsten Anfrage; eine fehlerhafte Reihenfolge wird abgelehnt.',
+  'components.fromConfig': 'Es gilt die Reihenfolge aus der Konfiguration der App, bis Sie hier eine speichern.',
+  'components.resetConfirm': 'Die hier gespeicherte Reihenfolge und die Schalter verwerfen? Ab der nächsten Anfrage bestimmt wieder die Konfiguration der App darüber.',
+  'components.resetDone': 'Die Pipeline folgt ab der nächsten Anfrage wieder der Konfiguration der App.',
+  'probes.intro': 'Die Gruppen und ihre Muster werden mit Shieldon ausgeliefert; die Konfiguration der App kann sie ersetzen oder ergänzen. In den Optionen oben schalten Sie Gruppen aus und fügen eigene Muster und Ausnahmen hinzu; eine Gruppe, die eine spätere Version mitbringt, ist eingeschaltet. Eine Route Ihrer App hat Vorrang vor einem Muster, aber eine Single-Page-App oder eine Catch-all-Route beantwortet jeden Pfad: Tragen Sie die Pfade, die sie tatsächlich bedient, als Ausnahmen ein.',
+  'help.edge.providers.google.credentials': 'Der JSON-Schlüssel eines Dienstkontos, das nur networksecurity.addressGroups.get, .update und networksecurity.operations.get hat. Ein Pfad zur Schlüsseldatei kann nur in der Konfiguration der App festgelegt werden.',
 };
 
 const es: PortMessages = {
@@ -169,6 +226,14 @@ const es: PortMessages = {
   'system.row.secret_key': 'Clave secreta del panel',
   'system.row.secure_cookie': 'Cookie de sesión solo por HTTPS',
   'system.row.database': 'Controlador de base de datos',
+  'blocklist.keepBanNote': 'never_block pasa entonces a guardarse en la base de datos con la lista completa vigente, de modo que un cambio posterior en la configuración de la aplicación solo se aplica tras pulsar «Usar el valor de la configuración» en la página Firewalls perimetrales.',
+  'ranges.manualList': '{edge} publica su lista en una dirección nueva cada semana: descárguela en la carpeta de la que la aplicación lee sus rangos o edítela más abajo.',
+  'components.how.config': 'La configuración de la aplicación define el orden y qué está activado; lo que guarde aquí lo sustituye etapa por etapa, y «Volver a la configuración» lo descarta. Los cambios se aplican desde la siguiente solicitud; un orden con errores se rechaza.',
+  'components.fromConfig': 'El orden es el de la configuración de la aplicación hasta que guarde uno aquí.',
+  'components.resetConfirm': '¿Descartar el orden y los interruptores guardados aquí? La configuración de la aplicación volverá a definirlos desde la siguiente solicitud.',
+  'components.resetDone': 'La cadena de inspección vuelve a seguir la configuración de la aplicación desde la siguiente solicitud.',
+  'probes.intro': 'Los grupos y sus patrones vienen incluidos con Shieldon; la configuración de la aplicación puede sustituirlos o ampliarlos. En las opciones de arriba puede desactivar grupos y añadir sus propios patrones y excepciones; un grupo que añada una versión posterior estará activado. Una ruta de su aplicación prevalece sobre un patrón, pero una aplicación de una sola página o una ruta comodín responde a cualquier ruta: indique como excepciones las rutas que realmente sirve.',
+  'help.edge.providers.google.credentials': 'La clave JSON de una cuenta de servicio que solo tenga networksecurity.addressGroups.get, .update y networksecurity.operations.get. La ruta a un archivo de clave solo se puede definir en la configuración de la aplicación.',
 };
 
 const pt_BR: PortMessages = {
@@ -189,6 +254,14 @@ const pt_BR: PortMessages = {
   'system.row.secret_key': 'Chave secreta do painel',
   'system.row.secure_cookie': 'Cookie de sessão só por HTTPS',
   'system.row.database': 'Driver do banco de dados',
+  'blocklist.keepBanNote': 'never_block passa então a ser guardado no banco de dados com a lista inteira em vigor; por isso, uma alteração posterior na configuração do aplicativo só vale depois de usar “Usar valor da configuração” na página Firewalls de borda.',
+  'ranges.manualList': '{edge} publica a lista em um endereço novo toda semana: baixe-a para a pasta de onde o aplicativo lê as faixas ou edite-a abaixo.',
+  'components.how.config': 'A configuração do aplicativo define a ordem e quais etapas estão ativadas; o que você salva aqui tem prioridade, etapa por etapa, e “Voltar à configuração” descarta isso. As alterações valem a partir da próxima requisição; uma ordem com erro é recusada.',
+  'components.fromConfig': 'A ordem é a da configuração do aplicativo até você salvar uma aqui.',
+  'components.resetConfirm': 'Descartar a ordem e as ativações salvas aqui? A configuração do aplicativo volta a defini-las a partir da próxima requisição.',
+  'components.resetDone': 'O pipeline volta a seguir a configuração do aplicativo a partir da próxima requisição.',
+  'probes.intro': 'Os grupos e os padrões deles vêm com o Shieldon; a configuração do aplicativo pode substituí-los ou complementá-los. Desative grupos e adicione seus próprios padrões e exceções nas opções acima; um grupo adicionado por uma versão futura vem ativado. Uma rota do seu app prevalece sobre um padrão, mas um app de página única ou uma rota curinga responde a qualquer caminho: liste como exceções os caminhos que ele realmente atende.',
+  'help.edge.providers.google.credentials': 'A chave JSON de uma conta de serviço apenas com networksecurity.addressGroups.get, .update e networksecurity.operations.get. Um caminho para o arquivo da chave só pode ser definido na configuração do aplicativo.',
 };
 
 const it: PortMessages = {
@@ -209,6 +282,14 @@ const it: PortMessages = {
   'system.row.secret_key': 'Chiave segreta del pannello',
   'system.row.secure_cookie': 'Cookie di sessione solo HTTPS',
   'system.row.database': 'Driver del database',
+  'blocklist.keepBanNote': 'never_block viene quindi salvato nel database con l’intero elenco in vigore: una modifica successiva alla configurazione dell’app si applica solo dopo “Usa il valore di configurazione” nella pagina Firewall edge.',
+  'ranges.manualList': '{edge} pubblica il suo elenco a un indirizzo diverso ogni settimana: scaricalo nella cartella da cui l’app legge i suoi intervalli oppure modificalo qui sotto.',
+  'components.how.config': 'La configurazione dell’app stabilisce l’ordine e le attivazioni; ciò che salvi qui la sovrascrive fase per fase e “Torna alla configurazione” lo annulla. Le modifiche si applicano dalla richiesta successiva; un ordine con errori viene rifiutato.',
+  'components.fromConfig': 'L’ordine è quello della configurazione dell’app finché non ne salvi uno qui.',
+  'components.resetConfirm': 'Annullare l’ordine e le attivazioni salvati qui? Dalla richiesta successiva tornerà a deciderli la configurazione dell’app.',
+  'components.resetDone': 'Dalla richiesta successiva la pipeline segue di nuovo la configurazione dell’app.',
+  'probes.intro': 'I gruppi e i relativi pattern sono forniti con Shieldon; la configurazione dell’app può sostituirli o integrarli. Nelle opzioni qui sopra puoi disattivare gruppi e aggiungere pattern ed eccezioni tuoi; un gruppo aggiunto da una versione successiva è attivo. Una route della tua app prevale su un pattern, ma una single-page app o una route catch-all risponde a ogni percorso: elenca come eccezioni i percorsi che serve davvero.',
+  'help.edge.providers.google.credentials': 'La chiave JSON di un account di servizio con i soli permessi networksecurity.addressGroups.get, .update e networksecurity.operations.get. Il percorso di un file di chiave si può impostare solo nella configurazione dell’app.',
 };
 
 const ru: PortMessages = {
@@ -229,6 +310,14 @@ const ru: PortMessages = {
   'system.row.secret_key': 'Секретный ключ панели',
   'system.row.secure_cookie': 'Cookie сеанса только по HTTPS',
   'system.row.database': 'Драйвер базы данных',
+  'blocklist.keepBanNote': 'Тогда never_block будет храниться в базе данных целиком, со всем действующим списком, и последующие изменения в конфигурации приложения вступят в силу только после «Взять из конфигурации» на странице «Пограничные файрволы».',
+  'ranges.manualList': '{edge} каждую неделю публикует список по новому адресу: скачайте его в папку, из которой приложение читает диапазоны, или измените ниже.',
+  'components.how.config': 'Порядок и переключатели задаёт конфигурация приложения; сохранённое здесь заменяет их поэтапно, а кнопка «Вернуть конфигурацию» это сбрасывает. Изменения действуют со следующего запроса; порядок с ошибкой не принимается.',
+  'components.fromConfig': 'Порядок берётся из конфигурации приложения, пока вы не сохраните свой здесь.',
+  'components.resetConfirm': 'Сбросить порядок и переключатели, сохранённые здесь? Со следующего запроса их снова будет определять конфигурация приложения.',
+  'components.resetDone': 'Со следующего запроса конвейер снова следует конфигурации приложения.',
+  'probes.intro': 'Группы и их шаблоны поставляются с Shieldon; в конфигурации приложения их можно заменить или дополнить. Выключайте группы и добавляйте собственные шаблоны и исключения в параметрах выше; группа, добавленная в новой версии, включена. Маршрут вашего приложения важнее шаблона, но одностраничное приложение или маршрут-перехватчик (catch-all) отвечает на любой путь: перечислите пути, которые оно действительно обслуживает, как исключения.',
+  'help.edge.providers.google.credentials': 'JSON-ключ сервисного аккаунта только с правами networksecurity.addressGroups.get, .update и networksecurity.operations.get. Путь к файлу ключа можно задать только в конфигурации приложения.',
 };
 
 const tr: PortMessages = {
@@ -249,6 +338,14 @@ const tr: PortMessages = {
   'system.row.secret_key': 'Panel gizli anahtarı',
   'system.row.secure_cookie': 'Yalnızca HTTPS oturum çerezi',
   'system.row.database': 'Veritabanı sürücüsü',
+  'blocklist.keepBanNote': 'Bundan sonra never_block, geçerli listenin tamamıyla birlikte veritabanında tutulur. Bu yüzden uygulamanın yapılandırmasında sonradan yapılan bir değişiklik, ancak Uç güvenlik duvarları sayfasında “Yapılandırma değerini kullan” seçildikten sonra uygulanır.',
+  'ranges.manualList': '{edge} listesini her hafta yeni bir adreste yayımlıyor: uygulamanın aralıkları okuduğu klasöre indirin ya da aşağıdan düzenleyin.',
+  'components.how.config': 'Sırayı ve açma/kapama durumlarını uygulamanın yapılandırması belirler; burada kaydettikleriniz aşama aşama bunların yerine geçer, “Yapılandırmaya dön” ise kaydedilenleri unutur. Değişiklikler bir sonraki istekten itibaren geçerli olur; hata içeren bir sıra reddedilir.',
+  'components.fromConfig': 'Burada bir sıra kaydedene kadar uygulamanın yapılandırmasındaki sıra geçerlidir.',
+  'components.resetConfirm': 'Burada kaydedilen sıra ve açma/kapama durumları unutulsun mu? Bir sonraki istekten itibaren bunları yeniden uygulamanın yapılandırması belirler.',
+  'components.resetDone': 'Denetim hattı, bir sonraki istekten itibaren yeniden uygulamanın yapılandırmasına uyar.',
+  'probes.intro': 'Gruplar ve kalıpları Shieldon ile birlikte gelir; uygulamanın yapılandırması bunların yerine geçebilir veya bunlara ekleme yapabilir. Yukarıdaki seçeneklerden grupları kapatın, kendi kalıplarınızı ve istisnalarınızı ekleyin; sonraki bir sürümle gelen yeni bir grup açık olur. Uygulamanızdaki bir rota her zaman kalıptan önce gelir; ancak tek sayfalı bir uygulama veya her şeyi yakalayan bir rota her yola yanıt verir: gerçekten sunduğu yolları istisna olarak ekleyin.',
+  'help.edge.providers.google.credentials': 'Yalnızca networksecurity.addressGroups.get, .update ve networksecurity.operations.get izinlerine sahip bir hizmet hesabının JSON anahtarı. Anahtar dosyasının yolu yalnızca uygulamanın yapılandırmasında ayarlanabilir.',
 };
 
 const vi: PortMessages = {
@@ -269,6 +366,14 @@ const vi: PortMessages = {
   'system.row.secret_key': 'Khóa bí mật của bảng quản trị',
   'system.row.secure_cookie': 'Cookie phiên chỉ qua HTTPS',
   'system.row.database': 'Trình điều khiển cơ sở dữ liệu',
+  'blocklist.keepBanNote': 'Khi đó never_block được lưu trong cơ sở dữ liệu cùng toàn bộ danh sách đang áp dụng, nên thay đổi sau này trong cấu hình của ứng dụng chỉ có hiệu lực sau khi chọn “Dùng giá trị cấu hình” trên trang Tường lửa biên.',
+  'ranges.manualList': '{edge} công bố danh sách ở một địa chỉ mới mỗi tuần: hãy tải về thư mục mà ứng dụng đọc các dải địa chỉ, hoặc sửa bên dưới.',
+  'components.how.config': 'Cấu hình của ứng dụng quy định thứ tự và trạng thái bật/tắt; những gì bạn lưu ở đây sẽ ghi đè lên từng giai đoạn, và “Quay về cấu hình” sẽ bỏ chúng đi. Thay đổi có hiệu lực từ yêu cầu tiếp theo; thứ tự có lỗi sẽ bị từ chối.',
+  'components.fromConfig': 'Thứ tự lấy theo cấu hình của ứng dụng cho đến khi bạn lưu một thứ tự ở đây.',
+  'components.resetConfirm': 'Bỏ thứ tự và trạng thái bật/tắt đã lưu ở đây? Cấu hình của ứng dụng sẽ quyết định lại kể từ yêu cầu tiếp theo.',
+  'components.resetDone': 'Chuỗi kiểm tra lại theo cấu hình của ứng dụng, kể từ yêu cầu tiếp theo.',
+  'probes.intro': 'Các nhóm và mẫu của chúng đi kèm Shieldon; cấu hình của ứng dụng có thể thay thế hoặc bổ sung. Bạn có thể tắt nhóm, thêm mẫu và ngoại lệ của riêng mình trong phần tùy chọn ở trên; nhóm mới do phiên bản sau thêm vào sẽ được bật. Route của ứng dụng luôn được ưu tiên hơn mẫu, nhưng ứng dụng một trang (SPA) hoặc route bắt mọi đường dẫn sẽ trả lời mọi đường dẫn: hãy liệt kê các đường dẫn nó thực sự phục vụ vào mục ngoại lệ.',
+  'help.edge.providers.google.credentials': 'Khóa JSON của một tài khoản dịch vụ chỉ có quyền networksecurity.addressGroups.get, .update và networksecurity.operations.get. Đường dẫn tới tệp khóa chỉ có thể đặt trong cấu hình của ứng dụng.',
 };
 
 const id: PortMessages = {
@@ -289,6 +394,14 @@ const id: PortMessages = {
   'system.row.secret_key': 'Kunci rahasia panel',
   'system.row.secure_cookie': 'Cookie sesi khusus HTTPS',
   'system.row.database': 'Driver basis data',
+  'blocklist.keepBanNote': 'never_block kemudian disimpan di basis data dengan seluruh daftar yang berlaku, sehingga perubahan berikutnya di konfigurasi aplikasi baru berlaku setelah “Gunakan nilai konfigurasi” di halaman Firewall edge.',
+  'ranges.manualList': '{edge} memublikasikan daftarnya di alamat baru setiap minggu: unduh ke folder tempat aplikasi membaca rentangnya, atau ubah di bawah.',
+  'components.how.config': 'Konfigurasi aplikasi menentukan urutan dan status aktifnya; yang Anda simpan di sini menimpanya per tahap, dan “Kembali ke konfigurasi” menghapusnya. Perubahan berlaku mulai permintaan berikutnya; urutan yang mengandung kesalahan ditolak.',
+  'components.fromConfig': 'Urutan yang berlaku adalah urutan di konfigurasi aplikasi sampai Anda menyimpan urutan di sini.',
+  'components.resetConfirm': 'Hapus urutan dan status aktif yang disimpan di sini? Konfigurasi aplikasi kembali menentukannya mulai permintaan berikutnya.',
+  'components.resetDone': 'Alur pemeriksaan kembali mengikuti konfigurasi aplikasi, mulai permintaan berikutnya.',
+  'probes.intro': 'Grup dan polanya disertakan dalam Shieldon; konfigurasi aplikasi dapat menggantinya atau menambahkannya. Nonaktifkan grup, serta tambahkan pola dan pengecualian Anda sendiri, di opsi di atas; grup yang ditambahkan pada rilis berikutnya dalam keadaan aktif. Route aplikasi Anda selalu mengalahkan pola, tetapi aplikasi satu halaman (SPA) atau route catch-all menjawab semua jalur: daftarkan jalur yang benar-benar dilayaninya sebagai pengecualian.',
+  'help.edge.providers.google.credentials': 'Kunci JSON akun layanan yang hanya memiliki networksecurity.addressGroups.get, .update, dan networksecurity.operations.get. Jalur ke file kunci hanya dapat diatur di konfigurasi aplikasi.',
 };
 
 const ar: PortMessages = {
@@ -309,6 +422,14 @@ const ar: PortMessages = {
   'system.row.secret_key': 'المفتاح السري للوحة التحكم',
   'system.row.secure_cookie': 'ملف تعريف ارتباط الجلسة عبر HTTPS فقط',
   'system.row.database': 'برنامج تشغيل قاعدة البيانات',
+  'blocklist.keepBanNote': 'عندئذٍ تُحفظ never_block في قاعدة البيانات بالقائمة السارية كاملةً، لذا لن يسري أي تغيير لاحق في إعداد التطبيق إلا بعد الضغط على «استخدام قيمة ملف الإعداد» في صفحة جدران حماية الحافة.',
+  'ranges.manualList': 'ينشر {edge} قائمته على عنوان جديد كل أسبوع: نزّلها إلى المجلد الذي يقرأ منه التطبيق نطاقاته، أو عدّلها أدناه.',
+  'components.how.config': 'يحدّد إعداد التطبيق الترتيب وحالة التفعيل؛ وما تحفظه هنا يتقدّم عليه مرحلةً مرحلة، والزر «العودة إلى ملف الإعداد» يتجاهله. تسري التغييرات بدءًا من الطلب التالي، ويُرفض أي ترتيب فيه خطأ.',
+  'components.fromConfig': 'الترتيب هو المحدَّد في إعداد التطبيق إلى أن تحفظ ترتيبًا هنا.',
+  'components.resetConfirm': 'هل تريد تجاهل الترتيب وحالات التفعيل المحفوظة هنا؟ سيعود إعداد التطبيق إلى تحديدها بدءًا من الطلب التالي.',
+  'components.resetDone': 'تتبع سلسلة الفحص إعداد التطبيق مجددًا، بدءًا من الطلب التالي.',
+  'probes.intro': 'المجموعات وأنماطها مضمَّنة في Shieldon، ويمكن لإعداد التطبيق استبدالها أو الإضافة إليها. عطّل المجموعات وأضف أنماطك واستثناءاتك من الخيارات أعلاه؛ وأي مجموعة يضيفها إصدار لاحق تكون مفعَّلة. المسار الذي يجيب عنه تطبيقك يتغلّب على النمط، لكن تطبيق الصفحة الواحدة أو المسار الشامل (catch-all) يجيب عن كل المسارات: أدرِج المسارات التي يخدمها فعلًا ضمن الاستثناءات.',
+  'help.edge.providers.google.credentials': 'مفتاح JSON لحساب خدمة لا يملك إلا networksecurity.addressGroups.get و‎.update وnetworksecurity.operations.get. لا يمكن تحديد مسار ملف المفتاح إلا في إعداد التطبيق.',
 };
 
 /** This port's words, by locale. */

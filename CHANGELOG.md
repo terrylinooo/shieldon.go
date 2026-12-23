@@ -8,6 +8,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Admin panel, the Edge firewalls and Rule components pages, read only:
+  a provider's connection test, each provider's blocklist (held, waiting
+  and kept-off bans, as the next sync would change them), the edge
+  networks' ranges with a search and an address check
+  (`panel.Firewall.EdgeRanges`), the inspection pipeline with the
+  components built in the panel (`panel.Firewall.Components`), the order
+  judge's findings for an order being edited, a dry run of a sample
+  request through the stages checked in memory (`AppStage`, `Traps`,
+  `Routes`, `ProbeGroups`, `Crawlers`, `HeaderDeny`), and the scanner
+  probes with their tester. The dashboard and the System page read the
+  pipeline with its stored order and components.
+- `storage.InMemoryComponentRepository`, the components built in the
+  panel, in memory.
 - Admin panel, preview (package `panel`, see `PANEL.md`): the PHP
   package's React frontend, copied into `panel/frontend` from the PHP
   commit in `contracts/panel/UPSTREAM`, built into `panel/dist` and

@@ -23,7 +23,7 @@ cd "$(dirname "$0")/.."
 # The pages this port serves, by pages.json's names (a page's phone shot,
 # Login--mobile, comes with it). panel/screenshots_test.go checks that they
 # are the screen cases the replay test takes in.
-SERVED="Login,Account,Dashboard,Rules,Logs,Audit,Users,Settings,System"
+SERVED="Login,Account,Dashboard,Rules,Logs,Audit,Users,Settings,System,Edge,EdgeBlocklist,EdgeRanges,Components"
 PAGES="${1:-$SERVED}"
 PORT="${PORT:-8765}"
 OUT="${OUT:-shots/port}"

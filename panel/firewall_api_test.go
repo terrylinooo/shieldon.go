@@ -472,12 +472,16 @@ func TestTheHealthChecks(t *testing.T) {
 	})
 	t.Run("stages gone, an app's stage", func(t *testing.T) {
 		app := pipeline.Entry{Stage: inspection.ForType("example.com/app/guard.CountryRule"), Source: enums.StageSourceApp, TypeName: "example.com/app/guard.CountryRule"}
-		layout, err := pipeline.Arrange([]pipeline.Entry{app}, nil, nil, pipeline.Stored{Order: []string{"gone", app.ID()}})
+		layout, err := pipeline.Arrange([]pipeline.Entry{app}, nil, nil, pipeline.Stored{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		rp := on(t, "ada", func(f *firewall) {
 			f.Pipeline = func(context.Context) (*pipeline.Layout, error) { return layout, nil }
+			stored := map[string]any{pipeline.SettingOrder: []string{"gone", app.ID()}, pipeline.SettingEnabled: []string{}, pipeline.SettingDisabled: []string{}}
+			if err := f.Settings.Put(context.Background(), stored); err != nil {
+				t.Fatal(err)
+			}
 		})
 		if body := system(t, rp, false); !body.has("", enums.HealthStatusWarn, "stages that are gone (gone)") {
 			t.Fatalf("%+v", body.Health)

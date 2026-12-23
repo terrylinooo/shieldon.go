@@ -391,9 +391,12 @@ serves the pages, signing in (a password, then a TOTP code or a
 recovery code when two-factor authentication is on, with the contract's
 sign-in throttle), sudo mode, the Account page (the password,
 two-factor setup and recovery codes), and, to read, the Dashboard, Rules,
-Logs, Audit log, Users, Settings and System pages. Changing rules,
-settings and accounts from the panel, and the other pages, come in the
-next stages.
+Logs, Audit log, Users, Settings, System, Edge firewalls (with each
+provider's blocklist, its connection test, and the edge networks'
+ranges) and Rule components pages (the pipeline, the order check, a dry
+run of a sample request, the scanner probes and their tester). Changing
+rules, settings, components and accounts from the panel, and the other
+pages, come in the next stages.
 
 The panel has accounts of its own, kept in a file
 (`panel.FileAccountStore`), in the app's SQL database

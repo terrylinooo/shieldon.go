@@ -70,7 +70,13 @@ type edgeSetup struct {
 
 // edge returns the edge setup of s, its drivers built.
 func (f *firewall) edge(ctx context.Context, s *settings.Settings) *edgeSetup {
-	e := &edgeSetup{f: f, settings: s, names: edgeNames(s), built: map[string]edge.Blocklist{}, problems: map[string]string{}}
+	return f.edgeOf(ctx, s, edgeNames(s))
+}
+
+// edgeOf returns the edge setup of s for the drivers names, switched on or
+// not, built.
+func (f *firewall) edgeOf(ctx context.Context, s *settings.Settings, names []string) *edgeSetup {
+	e := &edgeSetup{f: f, settings: s, names: names, built: map[string]edge.Blocklist{}, problems: map[string]string{}}
 	values := map[string]any{}
 	for _, name := range e.names {
 		if providerOf(name) == "" {
@@ -158,41 +164,49 @@ type ruleEdge struct {
 	Providers map[string]string `json:"providers"`
 }
 
-// forRules returns where each permanent ban of list stands with each
-// driver switched on (PHP EdgeStatus::forRules), by address: held after
-// the provider's last sync ("synced"), kept off it ("excluded", with the
-// reason), or not there yet ("pending"). Rules that are never pushed are
-// left out, and all of them without a driver.
-func (e *edgeSetup) forRules(ctx context.Context, list []rules.Rule) (map[string]*ruleEdge, error) {
-	type pushed struct {
-		ip    string
+// providerState is where one permanent ban stands with one driver: held
+// after its last sync, why it is kept off ("" for no reason), and its
+// entry as the driver stores it (as the ban gives it when the driver
+// cannot hold it).
+type providerState struct {
+	held   bool
+	reason string
+	cidr   string
+}
+
+// classify returns where each permanent ban of list stands with each of
+// names (PHP EdgeStatus::classify), by address then by driver: each ban's
+// entry as the built driver stores it (as it is for a driver that could
+// not be built), whether the driver held it after its last sync, and why
+// it is kept off. Rules that are never pushed are left out, and all of
+// them without a name.
+func (e *edgeSetup) classify(ctx context.Context, list []rules.Rule, names []string) (map[string]map[string]providerState, error) {
+	type own struct {
 		entry edge.Entry
-		own   map[string]*edge.Entry // by driver: as it stores it, nil when it cannot
+		holds bool
+	}
+	type pushed struct {
+		ip  string
+		own map[string]own // by driver
 	}
 	var bans []pushed
 	var cidrs []string
 	for _, rule := range list {
-		if len(e.names) == 0 || rule.Type() != enums.RuleTypeDeny {
+		if len(names) == 0 || rule.Type() != enums.RuleTypeDeny {
 			continue
 		}
-		b := pushed{ip: rule.IP(), entry: edge.EntryFromRule(rule), own: map[string]*edge.Entry{}}
-		for _, name := range e.names {
-			entry := b.entry
+		b := pushed{ip: rule.IP(), own: map[string]own{}}
+		for _, name := range names {
+			o := own{entry: edge.EntryFromRule(rule), holds: true}
 			if driver, ok := e.built[name]; ok {
-				normalized, holds := driver.Normalize(entry)
-				if !holds {
-					b.own[name] = nil
-					cidrs = append(cidrs, entry.CIDR())
-					continue
-				}
-				entry = normalized
+				o.entry, o.holds = driver.Normalize(o.entry)
 			}
-			b.own[name] = &entry
-			cidrs = append(cidrs, entry.CIDR())
+			cidrs = append(cidrs, o.entry.CIDR())
+			b.own[name] = o
 		}
 		bans = append(bans, b)
 	}
-	states := map[string]*ruleEdge{}
+	states := map[string]map[string]providerState{}
 	if len(bans) == 0 {
 		return states, nil
 	}
@@ -202,23 +216,49 @@ func (e *edgeSetup) forRules(ctx context.Context, list []rules.Rule) (map[string
 	}
 	safety, _ := e.safety()
 	for _, b := range bans {
-		state := &ruleEdge{Providers: map[string]string{}}
-		synced, pending := 0, false
-		for _, name := range e.names {
-			entry := b.own[name]
+		states[b.ip] = map[string]providerState{}
+		for _, name := range names {
+			o := b.own[name]
+			entry := &o.entry
+			if !o.holds {
+				entry = nil
+			}
 			why, err := exclusion(ctx, safety, entry)
 			if err != nil {
 				return nil, err
 			}
-			held := entry != nil && slices.Contains(holders[entry.CIDR()], name)
-			if state.Reason == nil && why != "" {
+			cidr := o.entry.CIDR()
+			states[b.ip][name] = providerState{reason: why, cidr: cidr, held: o.holds && slices.Contains(holders[cidr], name)}
+		}
+	}
+	return states, nil
+}
+
+// forRules returns where each permanent ban of list stands with each
+// driver switched on (PHP EdgeStatus::forRules), by address: held after
+// the provider's last sync ("synced"), kept off it ("excluded", with the
+// reason), or not there yet ("pending"). Rules that are never pushed are
+// left out, and all of them without a driver.
+func (e *edgeSetup) forRules(ctx context.Context, list []rules.Rule) (map[string]*ruleEdge, error) {
+	classified, err := e.classify(ctx, list, e.names)
+	if err != nil {
+		return nil, err
+	}
+	states := map[string]*ruleEdge{}
+	for ip, byDriver := range classified {
+		state := &ruleEdge{Providers: map[string]string{}}
+		synced, pending := 0, false
+		for _, name := range e.names {
+			p := byDriver[name]
+			if state.Reason == nil && p.reason != "" {
+				why := p.reason
 				state.Reason = &why
 			}
 			switch {
-			case held:
+			case p.held:
 				state.Providers[name] = "synced"
 				synced++
-			case why != "":
+			case p.reason != "":
 				state.Providers[name] = "excluded"
 			default:
 				state.Providers[name] = "pending"
@@ -235,7 +275,7 @@ func (e *edgeSetup) forRules(ctx context.Context, list []rules.Rule) (map[string
 		default:
 			state.State = "pending"
 		}
-		states[b.ip] = state
+		states[ip] = state
 	}
 	return states, nil
 }

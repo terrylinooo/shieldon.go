@@ -165,7 +165,7 @@ describe('ComponentsPage', () => {
     expect(frequency).toHaveTextContent('Filter');
 
     expect(screen.getByRole('alert')).toHaveTextContent('The saved order or switches name components that are gone (component:9)');
-    expect(screen.getByText('The order is the one in config/shieldon.php until you save one here.')).toBeInTheDocument();
+    expect(screen.getByText('The order is the one in the app\'s configuration until you save one here.')).toBeInTheDocument();
     await userEvent.click(within(tabs()).getByRole('link', { name: /^About/ }));
     expect(screen.getByText(/Every component is switched off/)).toBeInTheDocument();
   });
@@ -830,7 +830,7 @@ describe('what was saved over the configuration', () => {
     expect(within(await card('IP addresses')).queryByText('Set here')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Back to the configuration' }));
-    expect(screen.getByText('Forget the order and the switches saved here? config/shieldon.php decides them again from the next request.')).toBeInTheDocument();
+    expect(screen.getByText('Forget the order and the switches saved here? The app\'s configuration decides them again from the next request.')).toBeInTheDocument();
     expect(screen.queryByText(/It also switches off/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
@@ -841,9 +841,9 @@ describe('what was saved over the configuration', () => {
 
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-    expect(await screen.findByText('The pipeline follows config/shieldon.php again, from the next request.')).toBeInTheDocument();
+    expect(await screen.findByText('The pipeline follows the app\'s configuration again, from the next request.')).toBeInTheDocument();
     expect(last(calls, 'DELETE', '/components/pipeline')?.body).toEqual({ version: 'v1' });
-    expect(screen.getByText('The order is the one in config/shieldon.php until you save one here.')).toBeInTheDocument();
+    expect(screen.getByText('The order is the one in the app\'s configuration until you save one here.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back to the configuration' })).toBeNull();
     expect(screen.queryByText('Set here')).toBeNull();
   });

@@ -71,7 +71,7 @@ these (`scripts/panel-diff.sh` lists them):
 | `go.mod`, `UPSTREAM` | added | above |
 | `src/i18n/port.ts` | added | this port's own words (below), every key in all 15 languages |
 | `src/i18n/index.tsx` | `DICTIONARIES` is `withPort({...})` | merges `port.ts` over the copied dictionaries, which stay unchanged |
-| `test/edge.test.tsx`, `test/edgepage.test.tsx`, `test/logo.test.tsx`, `test/system.test.tsx` | the English words they look for are `port.ts`'s | they find the reworded messages |
+| `test/components.test.tsx`, `test/edge.test.tsx`, `test/edgepage.test.tsx`, `test/logo.test.tsx`, `test/system.test.tsx` | the English words they look for are `port.ts`'s | they find the reworded messages |
 
 ### The frontend's own words
 
@@ -93,18 +93,25 @@ update copies those over unchanged. The keys, in every language:
 | `system.storage.hint.sqlite` | an sqlite file on this server | an sqlite file, or this process's memory (the `memory` and `file` drivers) |
 | `system.storage.hint.single_server`, `system.storage.hint.cacheSqlite` | use the cache stores `redis`, `memcached` or `database` (Laravel's) | `counters.driver` `database` on MySQL or PostgreSQL, or `cache` over a Redis every server shares |
 | `system.row.go`, `system.row.platform`, `system.row.secret_key`, `system.row.secure_cookie`, `system.row.database` | (none: PHP's rows are PHP, Laravel) | the labels of the System page's Go rows |
+| `blocklist.keepBanNote` | a later change to `config/shieldon.php` | a later change to the app's configuration |
+| `ranges.manualList` | refresh it with `php artisan shieldon:edge-ranges azure --file` | download it into the folder the app reads its ranges from (`httpx.LoadEdgeRanges`) |
+| `components.how.config`, `components.fromConfig`, `components.resetConfirm`, `components.resetDone` | `config/shieldon.php` gives (gives again) the order and the switches | the app's configuration does |
+| `probes.intro` | `config/shieldon.php` replaces the groups (`probes.catalogue`) or adds to them (`probes.extra`) | the app's configuration replaces them or adds to them (`panel.Firewall.ProbeGroups`) |
+| `help.edge.providers.google.credentials` | a key file's path only in `config/shieldon.php` | only in the app's configuration |
 
-Two words of served pages stay PHP's: `settings.intro` (the Settings
-page's "replaces the one in config/shieldon.php"), because the Settings
-screenshot must match the contract's baseline pixel for pixel and the
-System page is the only one the contract lets differ (the contract's
-list of these words leaves `settings.intro` out, and its allow-list has
-no region for it: both are the PHP repository's to change, after which
-`port.ts` takes the key); and
-`help.edge.providers.google.credentials`, shown only on the Edge
-firewalls page, whose screen case is a later stage's. The words of the
-pages still to come (Rule components, probes, honeypot, MCP, the edge
-ranges) are settled with their pages.
+Some words of served pages stay PHP's, because they are on a page's
+screenshot, which must match the contract's baseline pixel for pixel
+(the System page is the only one the contract lets differ, and its
+allow-list has no region for these): `settings.intro` (the Settings
+page's "replaces the one in config/shieldon.php"), `edgePage.intro` and
+`edgePage.proxyNone` (the Edge firewalls page: "config/shieldon.php and
+.env", "Laravel's TrustProxies"), `edgePage.proxyHint`, and on the Rule
+components page `components.stored`, `stage.honeypot.description` (`php
+artisan shieldon:honeypot generate`) and `stage.header.description`
+(`shieldon.rules.header.deny (config/shieldon.php)`). They are the PHP
+repository's to change (the contract's list of these words names most of
+them), after which `port.ts` takes the key. The words of the pages
+still to come (MCP, the API keys) are settled with their pages.
 
 ## Serving
 
@@ -120,6 +127,8 @@ default; mount it at `Path()` and `Path() + "/"`):
 | `GET /static/{file}` | (none: PHP serves them from `public/vendor/shieldon`) | the built files; those under `assets/` (hashed names) are cached for a year, `immutable`, the favicons for an hour, each with an `ETag` |
 | `/api/auth/...`, `/api/account...` | the sign-in and account operations | below ("Signing in and the account") |
 | `GET /api/dashboard`, `/api/rules`, `/api/rules/{ip}`, `/api/logs`, `/api/audit`, `/api/users`, `/api/settings`, `/api/edge`, `/api/system`, `POST /api/system/network-checks` | `getDashboard`, `listRules`, `getRule`, `listLogs`, `listAudit`, `listUsers`, `getSettings`, `getEdge`, `getSystem`, `runNetworkChecks` | below ("The firewall's pages") |
+| `POST /api/edge/test/{provider}`, `GET /api/edge/blocklist/{provider}`, `/api/edge/ranges`, `/api/edge/ranges/{edge}`, `/api/edge/ranges/{edge}/check` | `testEdgeProvider`, `getEdgeBlocklist`, `listEdgeRanges`, `getEdgeRanges`, `checkEdgeRange` | below ("The edge firewalls' pages") |
+| `GET /api/components`, `POST /api/components/pipeline/check`, `POST /api/components/trial`, `GET /api/components/probes`, `POST /api/components/probes/test` | `getPipeline`, `checkPipeline`, `trialPipeline`, `getProbes`, `testProbe` | below ("The Rule components page") |
 | `/api/...` (the others) | | 404 until their stage lands |
 
 Every route is an entry of the operations table (`panel/operations.go`):
@@ -543,6 +552,39 @@ edge state of the rules list, which leaves the edge column out. A
 credential is never shown, logged or quoted in a problem: errors from an
 edge provider go through `edge.Describe`.
 
+### The edge firewalls' pages
+
+`panel/edge_api.go`, as PHP's `EdgeController::test`,
+`EdgeBlocklistController` (with `EdgeBlocklistView`) and
+`EdgeRangesController`, read only:
+
+| Operation | What |
+| --- | --- |
+| `testEdgeProvider` | builds the provider from the settings in force (switched on or not) and asks it for its list, through `Firewall.EdgeHTTP`: `{ok, provider, held}`, or `{ok: false, provider, message}` with the problem (`edge.Describe`, never a credential); 10 a minute |
+| `getEdgeBlocklist` | a page of what a provider switched on held after its last sync (each entry kept, or removed by the next sync and why: kept off, past the cap, no ban any more), the bans waiting for it, or those kept off it, with the counts; the bans are read in the sync's order (manual first) up to `edge.max_entries`, so the work is bounded by the cap, and the provider itself is never asked; 404 for a provider that is off. `sync_queued` is always false: this port has no queue, a sync runs when asked |
+| `listEdgeRanges`, `getEdgeRanges`, `checkEdgeRange` | each edge network's ranges (`Firewall.EdgeRanges`: by default those Shieldon ships, `httpx.ShippedEdgeRanges`; an app that refreshes them into a folder gives `httpx.LoadEdgeRanges`), counted, paged and searched, and whether an address is inside them |
+
+### The Rule components page
+
+`panel/pipeline_api.go` and `panel/stages.go`, as PHP's
+`ComponentController` (index, check, trial), `ProbeController` (index,
+test), `PipelineCatalog`, `PipelineChanges` and `StageFactory`, read
+only. The pipeline the page shows is the configured one
+(`Firewall.Pipeline`, its stages on), every built-in stage, the
+components built in the panel (`Firewall.Components`, a
+`components.Repository`; an empty one in memory when nil, so nothing is
+kept until the stage that edits them, which brings a store of its own),
+and the order and switches stored in the settings (`pipeline.order`,
+`pipeline.enabled`, `pipeline.disabled`) over them. The dashboard's
+stages and the System page's pipeline checks read the same.
+
+| Operation | What |
+| --- | --- |
+| `getPipeline` | every stage in order with its description, source, switch and settings; the components; what the order judge finds; how the order stands against the configuration; the components that no longer fit; the conditions' fields, methods and limits; and the version (a hash of the stored order and switches and of every component) |
+| `checkPipeline` | the order judge's findings for an order being edited; 120 a minute |
+| `trialPipeline` | runs a sample request through the stages checked in memory, nothing counted, stored or looked up: the components, the built-in stages built from the settings in force (the IP lists, the user agents, the headers with `Firewall.HeaderDeny`, the honeypot over `Firewall.Traps`, the scanner probes over `Firewall.ProbeGroups` and `Firewall.Routes`, sparing `Firewall.Crawlers`), and an app's own stage from `Firewall.AppStage` (without it, a trial that reaches such a stage fails, 500); 60 a minute |
+| `getProbes`, `testProbe` | the scanner probes' groups with their patterns and switches, the administrator's patterns and exceptions; what the probes stage makes of a path (the pattern, the exception, the app's route that answers it); 60 tests a minute |
+
 ### The audit log
 
 `panel.AuditStore` (`Record`, `Query`, `Count`) keeps what the panel
@@ -603,14 +645,16 @@ can sign in.
 ## The contract's cases
 
 `panel/contract_test.go` replays every case of `contracts/panel/cases`
-whose every step is an operation of the table: 134 of 397, the Login,
-Account, Dashboard, Rules, Logs, Audit log, Users, Settings and System
-page cases among them. Each runs on a freshly loaded seed (the
+whose every step is an operation of the table: 193 of 397, the Login,
+Account, Dashboard, Rules, Logs, Audit log, Users, Settings, System, Edge
+firewalls, edge blocklist, edge ranges and Rule components page cases
+among them. Each runs on a freshly loaded seed (the
 accounts with their passwords hashed, their TOTP secrets sealed and
 their recovery codes hashed; the two-factor policy; the rules, the log,
 the audit log, the settings with their credentials sealed, the
 components, the pipeline's stored order and the edge's sync records and
-Cloudflare list) with the clock
+Cloudflare list, a fake API answering the seed's token only and 403 to
+any other, no request leaving the test) with the clock
 frozen at the seed's `now` and moved only by a step's `advance`; the
 actor signs in through the API (`GET /api/auth/session`, the password,
 the TOTP code at the clock's time; 20 minutes before `now` without sudo
@@ -623,7 +667,7 @@ checked against `openapi.json`: a documented status, and a body that
 fits its schema (a checker of the contract's JSON Schema subset,
 `panel/schema_test.go`).
 
-The 263 others need operations of later stages. The test fails when a
+The 204 others need operations of later stages. The test fails when a
 case of an operation served here is skipped, but for these two, each of
 which also calls a later stage's operation: `confirmPassword.json`
 (`createUser`) and `disableTwoFactor--required.json`
@@ -653,7 +697,7 @@ SHIELDON_TEST_PGSQL_DSN='postgres://shieldon:shieldon@127.0.0.1:5432/shieldon' \
 ## Screenshots
 
 ```sh
-scripts/panel-screenshots.sh                  # every page served: Login, Account, Dashboard, Rules, Logs, Audit, Users, Settings, System (and the phone shots)
+scripts/panel-screenshots.sh                  # every page served: Login, Account, Dashboard, Rules, Logs, Audit, Users, Settings, System, Edge, EdgeBlocklist, EdgeRanges, Components (and the phone shots)
 scripts/panel-screenshots.sh Login,Account    # the pages, by pages.json's names
 FUZZY=1 scripts/panel-screenshots.sh          # with a Chromium other than browser.json's
 ```
@@ -668,8 +712,8 @@ CSRF checks on, and the System page given a fixed environment of the
 screenshots, and a diff image of each that differs, are in `shots/port`
 (ignored by git). In Chromium 159.0.8154.112 (`browser.json`'s), Login,
 Login--mobile, Account, Dashboard, Dashboard--mobile, Rules,
-Rules--mobile, Logs, Audit, Users and Settings match the baselines with
-0 differing pixels; System is on the contract's allow-list (it shows
+Rules--mobile, Logs, Audit, Users, Settings, Edge, EdgeBlocklist,
+EdgeRanges and Components match the baselines with 0 differing pixels; System is on the contract's allow-list (it shows
 Go's rows, not PHP's) and is looked at instead. The harness checks the
 sign-in it makes from the newest entry of `GET /api/audit`, which the
 panel now serves.

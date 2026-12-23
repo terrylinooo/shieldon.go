@@ -139,12 +139,9 @@ var coreNames = map[string]string{
 // by its id ("component:<id>").
 func (f *firewall) stages(ctx context.Context) ([]string, error) {
 	stages := []string{}
-	if f.Pipeline == nil {
-		return stages, nil
-	}
-	layout, err := f.Pipeline(ctx)
-	if err != nil {
-		return nil, err
+	layout, err := f.running(ctx)
+	if err != nil || layout == nil {
+		return stages, err
 	}
 	for _, entry := range layout.Enabled() {
 		stages = append(stages, stageName(entry))

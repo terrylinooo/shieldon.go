@@ -182,8 +182,9 @@ func seededOn(t testing.TB, seed contractSeed, stores storesFunc, changes ...fun
 	t.Helper()
 	changes = append([]func(*Options){func(o *Options) {
 		o.TwoFactorPolicy = NewMemoryTwoFactorPolicy(seed.TwoFactorPolicy...)
-		o.Firewall.Pipeline = seedPipeline(t, seed)
-		o.Firewall.EdgeHTTP = &fakeEdge{items: seed.Edge.Cloudflare.Items}
+		o.Firewall.Pipeline = seedPipeline(t)
+		token, _ := seed.Settings["edge.providers.cloudflare.api_token"].(string)
+		o.Firewall.EdgeHTTP = &fakeEdge{items: seed.Edge.Cloudflare.Items, token: token}
 	}}, changes...)
 	f := newFixtureOn(t, stores, changes...)
 	f.clock.Set(seed.Now)
@@ -261,8 +262,20 @@ func loadFirewall(t testing.TB, f *fixture, seed contractSeed) {
 		}
 		values[key] = value
 	}
+	values[pipeline.SettingOrder] = seed.Pipeline.Order
+	values[pipeline.SettingEnabled] = seed.Pipeline.Enabled
+	values[pipeline.SettingDisabled] = seed.Pipeline.Disabled
 	if _, err := update.Update(ctx, values, nil); err != nil {
 		t.Fatalf("seed settings: %v", err)
+	}
+	for _, values := range seed.Components {
+		c, err := components.FromValues(values)
+		if err == nil {
+			c, err = fw.Components.Add(ctx, c)
+		}
+		if err != nil || c.ID() != int64(values["id"].(float64)) {
+			t.Fatalf("seed component %v: %v", values["id"], err)
+		}
 	}
 	for _, s := range seed.Edge.Syncs {
 		result := edge.SyncResult{
@@ -282,33 +295,19 @@ func loadFirewall(t testing.TB, f *fixture, seed contractSeed) {
 // switches on, in its order.
 var seedStages = []string{"ip", "rule_list", "trusted_bots", "honeypot", "probes", "user_agent", "header", "frequency"}
 
-// seedPipeline is the seed's pipeline: the stages of seedStages, the
-// other built-in stages and the seed's components, with its order and
-// switches stored over them.
-func seedPipeline(t testing.TB, seed contractSeed) func(context.Context) (*pipeline.Layout, error) {
+// seedPipeline is the app's pipeline at the seed: the stages of
+// seedStages, configured in its order; the components and the order and
+// switches stored over them are loaded into the stores (loadFirewall).
+func seedPipeline(t testing.TB) func(context.Context) (*pipeline.Layout, error) {
 	t.Helper()
-	var configured, builtins, built []pipeline.Entry
+	var configured, builtins []pipeline.Entry
 	for _, stage := range pipeline.BuiltinStages() {
-		entry := pipeline.Entry{Stage: stage.Describe(), Source: enums.StageSourceBuiltin, TypeName: inspection.TypeName(stage)}
-		builtins = append(builtins, entry)
+		builtins = append(builtins, pipeline.Entry{Stage: stage.Describe(), Source: enums.StageSourceBuiltin, TypeName: inspection.TypeName(stage)})
 	}
 	for _, id := range seedStages {
 		configured = append(configured, builtins[slices.IndexFunc(builtins, func(e pipeline.Entry) bool { return e.ID() == id })])
 	}
-	for _, values := range seed.Components {
-		c, err := components.FromValues(values)
-		if err == nil {
-			c, err = c.WithID(int64(values["id"].(float64)))
-		}
-		if err != nil {
-			t.Fatalf("seed component: %v", err)
-		}
-		described, _ := c.Describe()
-		built = append(built, pipeline.Entry{Stage: described, Source: enums.StageSourcePanel, Component: c})
-	}
-	layout, err := pipeline.Arrange(configured, builtins, built, seed.Pipeline)
-	if err != nil {
-		t.Fatalf("seed pipeline: %v", err)
-	}
+	// The built-in stages' descriptions fit.
+	layout, _ := pipeline.Arrange(configured, builtins, nil, pipeline.Stored{})
 	return func(context.Context) (*pipeline.Layout, error) { return layout, nil }
 }
