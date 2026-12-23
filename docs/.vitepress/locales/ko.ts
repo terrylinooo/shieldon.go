@@ -224,9 +224,10 @@ export default {
     footerLicensePrefix: 'Shieldon for Go는 다음 라이선스에 따라 배포됩니다: ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: '제작자의 또 다른 프로젝트',
-    pcdiyTitle: 'PCDIY — 무료 브라우저 기반 온라인 도구',
+    pcdiyTitle: 'PCDIY — 서버 점검용 브라우저 도구',
     pcdiyDesc:
-      '개발자 유틸리티, 네트워크 진단, 미디어 변환, 이미지·동영상 처리, 3D 모델 및 로컬 AI 도구를 제공합니다. 파일 도구는 업로드나 회원가입 없이 브라우저에서 로컬로 처리됩니다.',
-    pcdiyCta: 'pcdiy.com 방문하기',
+      '서비스를 디버깅하다가 IP·DNS 조회, CIDR 계산, HTTP 헤더 확인, JWT 디코딩이 필요할 때 브라우저에서 바로 처리하세요. PDF·이미지·영상·코드를 다루는 {link}도 있고, 가입은 필요 없습니다.',
+    pcdiyLinkText: '무료 온라인 도구',
+    pcdiyCta: '도구 목록 보기',
   },
 } satisfies LocaleStrings;

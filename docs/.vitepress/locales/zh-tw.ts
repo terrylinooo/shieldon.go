@@ -224,9 +224,10 @@ export default {
     footerLicensePrefix: 'Shieldon for Go 授權條款為 ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: '作者的另一個專案',
-    pcdiyTitle: 'PCDIY — 免費瀏覽器線上工具集',
+    pcdiyTitle: 'PCDIY — 網路排查與開發小工具',
     pcdiyDesc:
-      '收錄開發者工具、網路診斷、影音轉檔、圖片與影片處理、3D 模型與本機 AI 工具。檔案類工具全程在您的瀏覽器本機處理，免上傳、免註冊。',
-    pcdiyCta: '前往 pcdiy.com',
+      '排查服務時要查 IP、查 DNS、切 CIDR 網段、看 HTTP 標頭或解 JWT，開瀏覽器就能做；另有處理 PDF、圖片、影音與程式碼的{link}，免註冊。',
+    pcdiyLinkText: '免費線上工具',
+    pcdiyCta: '看全部工具',
   },
 } satisfies LocaleStrings;

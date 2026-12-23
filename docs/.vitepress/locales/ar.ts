@@ -224,9 +224,10 @@ export default {
     footerLicensePrefix: 'صدر Shieldon for Go بموجب ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: 'أيضًا من نفس المؤلف',
-    pcdiyTitle: 'PCDIY — أدوات مجانية عبر المتصفح',
+    pcdiyTitle: 'PCDIY — أدوات الشبكة والتطوير في المتصفح',
     pcdiyDesc:
-      'أدوات للمطورين، تشخيص الشبكة، تحويل الوسائط، معالجة الصور والفيديو، نماذج ثلاثية الأبعاد، والذكاء الاصطناعي المحلي. تعمل أدوات الملفات محليًا على جهازك دون رفع ملفات أو تسجيل.',
-    pcdiyCta: 'تصفح pcdiy.com',
+      'افحص عنوان IP، واستعلم عن DNS، واحسب نطاقات CIDR، وراجع ترويسات HTTP أو فكّ رمز JWT أثناء تصحيح أخطاء خدمتك. ويضم الموقع أيضًا {link} لملفات PDF والصور والوسائط والشيفرة، دون تسجيل.',
+    pcdiyLinkText: 'أدوات مجانية على الإنترنت',
+    pcdiyCta: 'استعرض الأدوات',
   },
 } satisfies LocaleStrings;

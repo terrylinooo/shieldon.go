@@ -107,7 +107,9 @@ export interface HomeStrings {
   footerLicenseLink: string;
   pcdiyEyebrow: string;
   pcdiyTitle: string;
+  /** Contains `{link}`, where pcdiyLinkText is inserted as a link. */
   pcdiyDesc: string;
+  pcdiyLinkText: string;
   pcdiyCta: string;
 }
 

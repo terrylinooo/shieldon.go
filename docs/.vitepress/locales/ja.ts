@@ -224,9 +224,10 @@ export default {
     footerLicensePrefix: 'Shieldon for Go のライセンス: ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: '作者の別プロジェクト',
-    pcdiyTitle: 'PCDIY — 無料のブラウザ完結オンラインツール',
+    pcdiyTitle: 'PCDIY — サーバー調査に使えるブラウザツール',
     pcdiyDesc:
-      '開発者向けユーティリティ、ネットワーク診断、メディア変換、画像・動画処理、3Dモデル、ローカルAIツールを提供。ファイル処理はブラウザ内で完結し、アップロードや登録は不要です。',
-    pcdiyCta: 'pcdiy.com を見る',
+      'サービスの調査中に IP や DNS を引く、CIDR を計算する、HTTP ヘッダーや JWT を確かめる。そんな作業がブラウザだけで済みます。PDF・画像・動画・コード向けの{link}もそろっていて、登録は不要です。',
+    pcdiyLinkText: '無料オンラインツール',
+    pcdiyCta: 'ツール一覧へ',
   },
 } satisfies LocaleStrings;

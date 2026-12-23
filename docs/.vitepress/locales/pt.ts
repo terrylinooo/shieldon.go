@@ -224,9 +224,10 @@ export default {
     footerLicensePrefix: 'O Shieldon for Go é lançado sob a ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: 'Também pelo autor',
-    pcdiyTitle: 'PCDIY — Ferramentas online gratuitas no navegador',
+    pcdiyTitle: 'PCDIY — Ferramentas de rede e dev no navegador',
     pcdiyDesc:
-      'Utilitários para desenvolvedores, diagnóstico de rede, conversão de mídia, processamento de imagem e vídeo, modelos 3D e ferramentas de IA local. As ferramentas de arquivo rodam localmente no seu navegador, sem uploads nem cadastro.',
-    pcdiyCta: 'Explorar pcdiy.com',
+      'Consulte um IP ou DNS, calcule faixas CIDR, confira cabeçalhos HTTP ou decodifique um JWT enquanto depura um serviço. Também há {link} para PDF, imagens, mídia e código, sem cadastro.',
+    pcdiyLinkText: 'ferramentas online grátis',
+    pcdiyCta: 'Ver as ferramentas',
   },
 } satisfies LocaleStrings;

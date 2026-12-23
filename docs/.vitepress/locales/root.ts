@@ -228,9 +228,10 @@ export default {
     footerLicensePrefix: 'Shieldon for Go is released under the ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: 'Also by the Author',
-    pcdiyTitle: 'PCDIY — Free Browser-Based Online Tools',
+    pcdiyTitle: 'PCDIY — Network & Dev Tools in Your Browser',
     pcdiyDesc:
-      'Developer utilities, network diagnostics, media conversion, image & video processing, 3D models, and local AI tools. File tools run locally in your browser with no uploads and no sign-up.',
-    pcdiyCta: 'Explore pcdiy.com',
+      'Check an IP, query DNS, split a CIDR range, inspect HTTP headers or decode a JWT while you debug a service. There are also {link} for PDFs, images, media and code, with no sign-up.',
+    pcdiyLinkText: 'free online tools',
+    pcdiyCta: 'See the full list',
   },
 } satisfies LocaleStrings;

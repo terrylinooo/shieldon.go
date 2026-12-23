@@ -224,9 +224,10 @@ export default {
     footerLicensePrefix: 'Shieldon for Go dirilis di bawah ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: 'Juga dari Penulis',
-    pcdiyTitle: 'PCDIY — Alat Online Gratis Berbasis Browser',
+    pcdiyTitle: 'PCDIY — Alat Jaringan & Developer di Browser',
     pcdiyDesc:
-      'Utilitas pengembang, diagnostik jaringan, konversi media, pemrosesan gambar & video, model 3D, dan alat AI lokal. Alat file berjalan secara lokal di browser Anda tanpa unggahan dan tanpa pendaftaran.',
-    pcdiyCta: 'Jelajahi pcdiy.com',
+      'Cek IP, kueri DNS, hitung rentang CIDR, periksa header HTTP, atau dekode JWT saat men-debug layanan. Tersedia juga {link} untuk PDF, gambar, media, dan kode, tanpa perlu mendaftar.',
+    pcdiyLinkText: 'alat online gratis',
+    pcdiyCta: 'Lihat daftar alat',
   },
 } satisfies LocaleStrings;

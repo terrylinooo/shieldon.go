@@ -224,9 +224,10 @@ export default {
     footerLicensePrefix: 'Shieldon for Go şu lisans altında yayımlanmıştır: ',
     footerLicenseLink: 'MIT License',
     pcdiyEyebrow: 'Yazardan başka bir proje',
-    pcdiyTitle: 'PCDIY — Ücretsiz tarayıcı tabanlı çevrimiçi araçlar',
+    pcdiyTitle: 'PCDIY — Tarayıcıda ağ ve geliştirici araçları',
     pcdiyDesc:
-      'Geliştirici araçları, ağ tanılama, medya dönüştürme, görsel ve video işleme, 3D modeller ve yerel yapay zeka araçları. Dosya araçları doğrudan tarayıcınızda çalışır. Yükleme veya kayıt gerekmez.',
-    pcdiyCta: 'pcdiy.com sitesini keşfet',
+      'Bir servisin hatasını ayıklarken IP sorgulayın, DNS kayıtlarına bakın, CIDR aralığı hesaplayın, HTTP başlıklarını ya da bir JWT’yi inceleyin. PDF, görsel, medya ve kod için {link} de var; kayıt gerekmez.',
+    pcdiyLinkText: 'ücretsiz çevrimiçi araçlar',
+    pcdiyCta: 'Araçlara göz at',
   },
 } satisfies LocaleStrings;
