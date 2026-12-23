@@ -177,6 +177,11 @@ func decodeRow(line string) (cliRow, error) {
 		row.columns = append(row.columns, key.(string))
 		row.values = append(row.values, value(raw))
 	}
+	// The closing brace: Decoder.More reports false at the end of the
+	// input on some Go versions, so "{" alone must fail here.
+	if _, err := dec.Token(); err != nil {
+		return row, err
+	}
 	return row, nil
 }
 
