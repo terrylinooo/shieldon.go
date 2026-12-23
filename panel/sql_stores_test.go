@@ -146,6 +146,57 @@ func TestSQLSessionStore(t *testing.T) {
 	}
 }
 
+func TestSQLTwoFactorPolicy(t *testing.T) {
+	for _, b := range sqlBackends() {
+		t.Run(b.name, func(t *testing.T) {
+			twoFactorPolicySuite(t, func(t *testing.T) TwoFactorPolicy { return NewSQLTwoFactorPolicy(b.open(t)) })
+		})
+	}
+}
+
+// The policy's row is PHP's and shieldon.js's: panel.two-factor-policy,
+// application/json, the roles' values as a JSON list. A row whose content
+// is not a list is no role.
+func TestTheSQLTwoFactorPolicyRow(t *testing.T) {
+	ctx := context.Background()
+	d := onSQLite(t, enums.DialectSQLite)
+	p := NewSQLTwoFactorPolicy(d)
+	if err := p.SetRoles(ctx, []enums.Role{enums.RoleAdmin, enums.RoleOwner}, seedNow); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.DB().QueryContext(ctx, "SELECT name, type, content, updated_at FROM t_panel_files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var name, kind, content string
+		var updated int64
+		_ = rows.Scan(&name, &kind, &content, &updated)
+		got = append(got, fmt.Sprint(name, " ", kind, " ", content, " ", updated))
+	}
+	_ = rows.Close()
+	if want := fmt.Sprintf("panel.two-factor-policy application/json [\"owner\",\"admin\"] %d", seedNow.Unix()); len(got) != 1 || got[0] != want {
+		t.Fatalf("the rows are %q", got)
+	}
+	for _, damaged := range []string{"not json", `{"admin": true}`, `"admin"`, `[7, null]`} {
+		if _, err := d.DB().ExecContext(ctx, "UPDATE t_panel_files SET content = ?", damaged); err != nil {
+			t.Fatal(err)
+		}
+		if roles, err := p.Roles(ctx); err != nil || len(roles) != 0 {
+			t.Fatalf("%s: got %v, %v", damaged, roles, err)
+		}
+	}
+	// As shieldon.js reads the row: the known roles of the list stay,
+	// whatever else it holds.
+	if _, err := d.DB().ExecContext(ctx, "UPDATE t_panel_files SET content = ?", `["viewer", 7, "admin", "root", {"owner": 1}]`); err != nil {
+		t.Fatal(err)
+	}
+	if roles, err := p.Roles(ctx); err != nil || fmt.Sprint(roles) != "[admin viewer]" {
+		t.Fatalf("got %v, %v", roles, err)
+	}
+}
+
 // The cases on the real databases the environment names.
 func TestReplaysTheCasesOnRealDatabases(t *testing.T) {
 	backends := sqlBackends()[2:]
@@ -235,7 +286,7 @@ func TestTheUniqueIndexRefusesAUsernameCreatedMeanwhile(t *testing.T) {
 }
 
 // The panel's tables are the TypeScript port's (shieldon.js
-// PanelSqlSchema: panel_users and panel_sessions, statement for
+// PanelSqlSchema: panel_users, panel_sessions and panel_files, statement for
 // statement), with the PHP package's shieldon_users columns.
 func TestTheSQLSchemaIsThePorts(t *testing.T) {
 	var got strings.Builder
@@ -495,6 +546,10 @@ func TestTheSQLStoresReturnEveryDriverError(t *testing.T) {
 					return err
 				},
 				"session delete": func(ctx context.Context) error { return NewSQLSessionStore(d, clk.Now).Delete(ctx, "k") },
+				"policy":         func(ctx context.Context) error { _, err := NewSQLTwoFactorPolicy(d).Roles(ctx); return err },
+				"policy set": func(ctx context.Context) error {
+					return NewSQLTwoFactorPolicy(d).SetRoles(ctx, []enums.Role{enums.RoleAdmin}, seedNow)
+				},
 			} {
 				sqltest.Sweep(t, f, name, op)
 			}
@@ -542,6 +597,9 @@ func TestTheSQLStoresOnMySQL(t *testing.T) {
 	if err := NewSQLSessionStore(d, func() time.Time { return seedNow }).Save(ctx, "k", Session{}, time.Minute); err != nil {
 		t.Fatal(err)
 	}
+	if err := NewSQLTwoFactorPolicy(d).SetRoles(ctx, nil, seedNow); err != nil {
+		t.Fatal(err)
+	}
 	want := []string{
 		"UPDATE `x_panel_users` SET last_login_at = ?, last_login_ip = ? WHERE id = ?",
 		"SELECT COUNT(*) FROM `x_panel_users` WHERE id = ?",
@@ -550,6 +608,8 @@ func TestTheSQLStoresOnMySQL(t *testing.T) {
 		"INSERT INTO `x_panel_sessions` (id, account_id, data, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE " +
 			"account_id = VALUES(account_id), data = VALUES(data), last_seen_at = VALUES(last_seen_at), expires_at = VALUES(expires_at)",
 		"DELETE FROM `x_panel_sessions` WHERE expires_at <= ?",
+		"INSERT INTO `x_panel_files` (name, type, content, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE " +
+			"type = VALUES(type), content = VALUES(content), updated_at = VALUES(updated_at)",
 	}
 	if got := s.Statements(); !slices.Equal(got, want) {
 		t.Errorf("statements = %q", got)

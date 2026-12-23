@@ -28,6 +28,14 @@ CREATE TABLE IF NOT EXISTS `shieldon_panel_sessions` (
     KEY `shieldon_panel_sessions_expires_at_index` (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
 
+mysql:
+CREATE TABLE IF NOT EXISTS `shieldon_panel_files` (
+    name VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    type VARCHAR(100) NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+
 pgsql:
 CREATE TABLE IF NOT EXISTS "shieldon_panel_users" (
     id BIGSERIAL PRIMARY KEY,
@@ -64,6 +72,14 @@ CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_account_id_index" ON "shield
 pgsql:
 CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_expires_at_index" ON "shieldon_panel_sessions" (expires_at)
 
+pgsql:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_files" (
+    name VARCHAR(191) COLLATE "C" NOT NULL PRIMARY KEY,
+    type VARCHAR(100) NOT NULL,
+    content TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+)
+
 sqlite:
 CREATE TABLE IF NOT EXISTS "shieldon_panel_users" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -99,4 +115,12 @@ CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_account_id_index" ON "shield
 
 sqlite:
 CREATE INDEX IF NOT EXISTS "shieldon_panel_sessions_expires_at_index" ON "shieldon_panel_sessions" (expires_at)
+
+sqlite:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_files" (
+    name VARCHAR(191) NOT NULL PRIMARY KEY,
+    type VARCHAR(100) NOT NULL,
+    content TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+)
 

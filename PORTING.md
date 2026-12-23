@@ -12,6 +12,17 @@ PHP is listed under [Deviations from PHP](#deviations-from-php).
 The admin panel (`src/Laravel` in PHP, the frontend and `contracts/panel`)
 is ported apart: [PANEL.md](PANEL.md) says what is copied, how it is
 built and served, and what differs.
+The configuration layer (package `setup`: the `database`, `counters` and
+panel sections of the PHP package's `config/shieldon.php`, which is
+Laravel's) is Go-only as well; README "Choosing the storage" describes
+it. Its configuration keys are the ports' shared ones; the names a port
+copying the rest should keep are `Build` returning the stores as a
+`Shieldon` (`Migrate`, `Firewall`, `PanelOptions`, `Panel`, and the
+stores as fields), the `Command` of `migrate` and `admin`, and the file
+driver's `panel-accounts.json`, `panel-two-factor-policy.json` and
+`cache/`. `TemporaryBans`, `Challenges`, `Tables` and
+`DefaultBanSeconds` are Go conveniences, not yet agreed with
+shieldon.js and shieldon.py.
 
 ## Gates
 

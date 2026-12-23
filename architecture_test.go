@@ -397,13 +397,15 @@ var moduleImportsAllowed = map[string][]string{
 	"internal/glob":        {},
 	"internal/requestpath": {},
 	"internal/atomicfile":  {},
-	"inspection":           {"enums", "internal/phpstr", "internal/requestpath", "ipnet"},
-	"inspection/filters":   {"contracts", "enums", "inspection", "internal/phpstr", "ipnet"},
-	"rules":                {"clock", "contracts", "enums", "inspection", "ipnet"},
-	"probes":               {"inspection", "internal/glob", "internal/phpstr"},
-	"honeypot":             {"inspection", "internal/atomicfile", "internal/phpstr"},
-	"httpx":                {"enums", "inspection", "internal/atomicfile", "internal/phpstr", "internal/phpurl", "internal/requestpath", "ipnet"},
-	"inspection/checks":    {"contracts", "dns", "enums", "honeypot", "inspection", "inspection/filters", "internal/phpstr", "ipnet", "probes", "rules"},
+	// terminal turns a terminal's echo off for panel.AdminCommand's passwords.
+	"internal/terminal":  {},
+	"inspection":         {"enums", "internal/phpstr", "internal/requestpath", "ipnet"},
+	"inspection/filters": {"contracts", "enums", "inspection", "internal/phpstr", "ipnet"},
+	"rules":              {"clock", "contracts", "enums", "inspection", "ipnet"},
+	"probes":             {"inspection", "internal/glob", "internal/phpstr"},
+	"honeypot":           {"inspection", "internal/atomicfile", "internal/phpstr"},
+	"httpx":              {"enums", "inspection", "internal/atomicfile", "internal/phpstr", "internal/phpurl", "internal/requestpath", "ipnet"},
+	"inspection/checks":  {"contracts", "dns", "enums", "honeypot", "inspection", "inspection/filters", "internal/phpstr", "ipnet", "probes", "rules"},
 	// Stage 3: the components, the pipeline and the Firewall's events.
 	"components": {"enums", "inspection", "internal/glob", "internal/phpstr", "internal/requestpath", "ipnet"},
 	"pipeline":   {"components", "enums", "inspection", "inspection/checks", "inspection/filters"},
@@ -456,10 +458,16 @@ var moduleImportsAllowed = map[string][]string{
 	// address as the middleware reads it (httpx), the in-memory counter
 	// store (storage) and the SQL database its SQL stores share with the
 	// firewall's (storage/sqlstore); it imports neither the Firewall nor
-	// the middleware. cmd/shieldon, the command line, runs its admin
+	// the middleware.
+	"panel": {"access", "auth", "branding", "clock", "contracts", "enums", "httpx", "internal/atomicfile", "internal/phpstr", "internal/terminal", "storage", "storage/sqlstore"},
+	// setup builds every store from a configuration (PHP's
+	// config/shieldon.php), and the Firewall, the challenge action and the
+	// panel's options over them; the middleware stays the app's to build
+	// (checkMiddlewareIsTop). cmd/shieldon, the command line, runs its
 	// command.
-	"panel":        {"access", "auth", "branding", "clock", "contracts", "enums", "httpx", "internal/atomicfile", "internal/phpstr", "storage", "storage/sqlstore"},
-	"cmd/shieldon": {"panel"},
+	"setup": {"", "actions", "clock", "contracts", "edge", "enums", "httpx", "inspection", "logs", "panel", "rules",
+		"storage", "storage/cachestore", "storage/filecache", "storage/sqlstore"},
+	"cmd/shieldon": {"setup"},
 	// The Firewall (stage 3): the pipeline runs through inspection, the
 	// rules are its bans and allows, and it dispatches its events. It
 	// compiles in neither the stores, the edge providers nor the alerts.

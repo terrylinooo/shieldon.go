@@ -42,6 +42,8 @@ func TestCasesKeepThePHPValuesAndOrder(t *testing.T) {
 	checkCases(t, "ConditionField", ConditionFields(), []string{"path", "method", "header", "user_agent", "ip"}, ParseConditionField)
 	checkCases(t, "ConditionOperator", ConditionOperators(), []string{"equals", "prefix", "glob", "contains", "present", "in_range"}, ParseConditionOperator)
 	checkCases(t, "Dialect", Dialects(), []string{"mysql", "pgsql", "sqlite"}, ParseDialect)
+	checkCases(t, "DatabaseDriver", DatabaseDrivers(), []string{"memory", "sqlite", "mysql", "pgsql", "file"}, ParseDatabaseDriver)
+	checkCases(t, "StoreDriver", StoreDrivers(), []string{"database", "cache", "memory"}, ParseStoreDriver)
 	checkCases(t, "PanelAuth", PanelAuths(), []string{"guest", "setup", "signed_in"}, ParsePanelAuth)
 	checkCases(t, "EdgeExclusion", EdgeExclusions(), []string{"reserved", "never_block", "allowed", "trusted_bot", "unsupported"}, ParseEdgeExclusion)
 	checkCases(t, "FindingSeverity", FindingSeverities(), []string{"error", "warning"}, ParseFindingSeverity)
@@ -253,6 +255,21 @@ func TestTrustedEdgeNamesUsePHPTrimAndASCIIFolding(t *testing.T) {
 		var unknown *UnknownTrustedEdgeError
 		if !errors.As(err, &unknown) || unknown.Name != kept {
 			t.Errorf("TrustedEdgeFromName(%q) = %v; want an *UnknownTrustedEdgeError naming %q", name, err, kept)
+		}
+	}
+}
+
+func TestDatabaseDriverDialect(t *testing.T) {
+	for d, want := range map[DatabaseDriver]Dialect{
+		DatabaseDriverSQLite: DialectSQLite, DatabaseDriverMySQL: DialectMySQL, DatabaseDriverPostgreSQL: DialectPostgreSQL,
+	} {
+		if got, ok := d.Dialect(); !ok || got != want {
+			t.Errorf("%s.Dialect() = %q, %v", d, got, ok)
+		}
+	}
+	for _, d := range []DatabaseDriver{DatabaseDriverMemory, DatabaseDriverFile} {
+		if got, ok := d.Dialect(); ok || got != "" {
+			t.Errorf("%s.Dialect() = %q, %v", d, got, ok)
 		}
 	}
 }

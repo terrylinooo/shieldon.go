@@ -128,6 +128,42 @@ them.
 
 ## Accounts, passwords and sessions
 
+### Where they are kept: the configuration
+
+Package `setup` builds the panel's stores from the same configuration as
+the firewall's (README, "Choosing the storage"), as the PHP package's
+`database.connection` holds its `users` and `files` tables:
+
+| `database.driver` | Accounts | Two-factor policy | Sessions (`panel.sessions.driver` `database`, the default) |
+| --- | --- | --- | --- |
+| `sqlite`, `mysql`, `pgsql` (the app's `*sql.DB`) | `SQLAccountStore` | `SQLTwoFactorPolicy` | `SQLSessionStore` |
+| `file` (a directory) | `FileAccountStore` (`panel-accounts.json`) | `FileTwoFactorPolicy` (`panel-two-factor-policy.json`) | `NewCacheSessionStore` over `storage/filecache` (`cache/`) |
+| `memory` | `MemoryAccountStore` | `MemoryTwoFactorPolicy` | `MemorySessionStore` (the default with `memory`) |
+
+`memory` is for tests and demos; `file` and `sqlite` are one server's
+(each server would have accounts and sessions of its own); several
+servers keep the accounts in `mysql` or `pgsql` and the sessions beside
+them or in a shared Redis (`cache`), as README's "Choosing the storage"
+table says. A row of the two-factor policy is read as shieldon.js reads
+it: the known roles of its JSON list, anything else in the list left
+out.
+
+`panel.sessions.driver` `cache` keeps the sessions in the app's
+`contracts.Cache` (`panel.sessions.cache`, a Redis adapter), `memory` in
+the process; the sign-in throttle and route limits count in the
+configured counters (`counters.driver`). The panel's options are the
+`panel` section (`path`, `secret_key`, `session_minutes`,
+`secure_cookie`, `cookie_name`, `app_name`, `locale`, and in code the
+visitor factory, the audit hook, the logo, the hasher, the nonce and the
+logger); `PanelOptions()` of what `setup.Build` returns gives
+`panel.Options` over the configured stores, `Panel()` the panel itself,
+and `Migrate` creates the panel's tables with the firewall's. Without
+`panel.secret_key` (or `SHIELDON_PANEL_SECRET_KEY`) there is no panel,
+and both say so, naming the key. The stores below stay the advanced
+path: give `panel.Options` any of them by hand.
+
+### The stores
+
 `panel.AccountStore` keeps the panel's accounts:
 
 | Store | Where | When |
@@ -141,7 +177,7 @@ them.
 `*sql.DB` with the driver it imports (the module ships none), and names
 the dialect and the table prefix (`shieldon_` by default) to
 `sqlstore.NewDatabase`. `panel.SQLSchema(db).Create(ctx)` creates their
-tables beside `sqlstore.NewSchema(db).Create(ctx)`'s, idempotently, so it
+tables (and `SQLTwoFactorPolicy`'s) beside `sqlstore.NewSchema(db).Create(ctx)`'s, idempotently, so it
 can run on each deploy:
 
 ```go
@@ -152,13 +188,18 @@ p, err := panel.New(panel.Options{
 	SecretKey: key,
 	Accounts:  panel.NewSQLAccountStore(d),
 	Sessions:  panel.NewSQLSessionStore(d, nil),
+	TwoFactorPolicy: panel.NewSQLTwoFactorPolicy(d),
 })
 ```
 
-Both tables are shieldon.js's (`PanelSqlSchema`, statement for
+The three tables are shieldon.js's (`PanelSqlSchema`, statement for
 statement: the same names, columns, types and indexes), so
-`shieldon_panel_users` and `shieldon_panel_sessions` by default. The
-Python port differs:
+`shieldon_panel_users`, `shieldon_panel_sessions` and
+`shieldon_panel_files` by default. `panel_files` holds small named
+documents, as the PHP package's `shieldon_files` (`name` its primary key,
+`type`, `content`, `updated_at`): the two-factor policy is its row
+`panel.two-factor-policy`, `application/json`, the roles' values as a
+JSON list, as PHP and shieldon.js write it. The Python port differs:
 
 - Its `panel_users` has the same columns, and one more index (on
   `role`): the two ports share the table whichever creates it.
@@ -259,7 +300,11 @@ changes (the session keeps a fingerprint of the hash, as PHP's does) or
 the account is gone.
 
 `Options.TwoFactorPolicy` is the roles two-factor authentication is
-required of (none by default; the seed's is Admin): such an account
+required of (none by default; the seed's is Admin), kept in memory
+(`MemoryTwoFactorPolicy`, the default), a JSON file
+(`FileTwoFactorPolicy`) or the `panel_files` table
+(`SQLTwoFactorPolicy`, shared by every server); a role a store does not
+know is left out, and a damaged SQL row reads as no role: such an account
 without it gets the pages, where the frontend shows the setup, and 403
 `two_factor_setup` from what answers JSON.
 
@@ -341,14 +386,22 @@ The first Owner is created only on the command line, never from the web
 (the contract has no setup flow):
 
 ```sh
-shieldon admin create <username> [--name <name>] [--role owner|admin|operator|viewer] [--password-stdin] --accounts <file>
-shieldon admin password <username> [--password-stdin] --accounts <file>
-shieldon admin reset-2fa <username> --accounts <file>
-shieldon admin list --accounts <file>
+shieldon admin create <username> [--name <name>] [--role owner|admin|operator|viewer] [--password-stdin] [--config <file.json> | --accounts <file>]
+shieldon admin password <username> [--password-stdin] [--config <file.json> | --accounts <file>]
+shieldon admin reset-2fa <username> [--config <file.json> | --accounts <file>]
+shieldon admin list [--config <file.json> | --accounts <file>]
+shieldon migrate [--config <file.json>]
 ```
 
-`--accounts` defaults to `$SHIELDON_PANEL_ACCOUNTS`; flags may come before
-or after the task. A password is asked for twice with the terminal's echo
+The accounts are where the configuration keeps them: `--config` (a JSON
+file, `setup.LoadConfig`) with the `SHIELDON_*` variables beneath it
+(`SHIELDON_DB_DRIVER`, `SHIELDON_DB_PATH`, ...), the same the app reads.
+`--accounts <file>`, or `$SHIELDON_PANEL_ACCOUNTS` when neither flag is
+given, is an account file instead (`FileAccountStore`), as before
+(`$SHIELDON_PANEL_ACCOUNTS` beside `$SHIELDON_DB_DRIVER` is refused: the
+two name different accounts, and the app's panel reads the second's);
+`shieldon migrate` creates the tables (or the `file` driver's directory).
+Flags may come before or after the task. A password is asked for twice with the terminal's echo
 off (`stty -echo`, run with the terminal as its standard input; the
 standard library cannot turn echo off itself, and `golang.org/x/term` is a
 dependency); Ctrl-C or SIGTERM while the echo is off turns it back on
@@ -363,12 +416,35 @@ printf '%s\n' "$PASSWORD" | shieldon admin create alice --accounts accounts.json
 Where `stty` is missing or fails (Windows), the command refuses to read a
 password that would show and asks for `--password-stdin`.
 
-`shieldon admin` works on the account file only. Opening a SQL database
-needs a driver, and the module takes no dependencies, so the command
-cannot take a DSN: a driver it does not link in cannot be named by a flag.
-An app whose accounts are in SQL runs `panel.AdminCommand` over
-`SQLAccountStore` from a small program of its own (or a subcommand of its
-binary), which links the app's driver, with the same tasks and flags:
+`shieldon` opens the `file` and `memory` drivers only (it refuses
+`memory` for `admin`: the accounts would vanish with the process).
+Opening a SQL database needs a driver, and the module takes no
+dependencies, so the command cannot take a DSN: a driver it does not link
+in cannot be named by a flag. An app whose accounts are in SQL runs
+`setup.Command` from a small program of its own (or a subcommand of its
+binary), which links the app's driver and gives its configuration with
+the connection: the same `migrate` and `admin` tasks and flags, over the
+same stores the app builds.
+
+```go
+func main() { // myapp-shieldon migrate; myapp-shieldon admin create alice
+	db, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	cfg, err := setup.Config{Database: setup.DatabaseConfig{Driver: "pgsql", Connection: db}}.WithEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
+	command := &setup.Command{Config: &cfg, Name: "myapp-shieldon", Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	os.Exit(command.Run(context.Background(), os.Args[1:]))
+}
+```
+
+(`--config` and `--accounts` are refused there: the app gives the
+configuration, and no variable is read but through the app's
+`WithEnv`, so the command works on the tables the server does.) `panel.AdminCommand` alone runs the account tasks over
+any `AccountStore`:
 
 ```go
 func main() {
@@ -389,8 +465,10 @@ func main() {
 }
 ```
 
-(Set `Echo` as `cmd/shieldon` does to read the password without echo on a
-terminal; without it the password is read as one line of standard input.)
+(When `Stdin` is a terminal, an `*os.File` such as `os.Stdin` at a
+prompt, and neither `Interactive` nor `Echo` is set, the command asks for
+the password twice with the echo off, as `shieldon admin` does; piped in,
+or read through any other `io.Reader`, it is one line of standard input.)
 
 Against PHP's `shieldon:admin`: `delete` waits for the API keys (an
 account's keys go with it), and the changes are not written to the audit
@@ -424,15 +502,16 @@ which also calls a later stage's operation: `confirmPassword.json`
 the other pages wait for their pages' API.
 
 The same cases run again over the SQL stores (`SQLAccountStore` and
-`SQLSessionStore` on SQLite), and the stores themselves run the contract
-suites the memory, file and cache stores run (`panel/stores_test.go`),
+`SQLSessionStore` on SQLite), and the stores themselves (with
+`SQLTwoFactorPolicy`) run the contract suites the memory, file and cache stores run (`panel/stores_test.go`),
 on SQLite as the `sqlite` and the `pgsql` dialect (PostgreSQL's
 placeholders and upserts are SQLite's too) through the test-only driver
 over the `sqlite3` shell (`internal/sqltest`), with every driver call
 failed in turn and MySQL's statements checked as text. With
 `SHIELDON_TEST_MYSQL_DSN` and `SHIELDON_TEST_PGSQL_DSN` set,
-`scripts/sql-databases.sh` runs them, and the cases, on real MySQL and
-PostgreSQL: in a copy of the module that adds the two drivers, as the
+`scripts/sql-databases.sh` runs them, the cases, and `setup`'s
+configuration over the app's connection (`Build`, `Migrate` twice,
+every store), on real MySQL and PostgreSQL: in a copy of the module that adds the two drivers, as the
 module itself takes none.
 
 ```sh

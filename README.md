@@ -202,6 +202,185 @@ the proxy itself gets banned; see
 Schedule the clean-up of expired bans and counters from a job; see
 [Storage](https://terrylinooo.github.io/shieldon.go/guide/storage.html#scheduled-clean-up).
 
+## Choosing the storage
+
+The Quick start news each store and wires it by hand, which stays the way
+for anything unusual. Package `setup` builds the same objects from one
+configuration instead, as the PHP package's `config/shieldon.php` does
+(`database.connection`, `counters.cache_store`): where the tables are, where
+the counters are, and where the admin panel keeps its sessions.
+
+| Key | Values | What it holds |
+| --- | --- | --- |
+| `database.driver` | `memory`, `sqlite`, `mysql`, `pgsql`, `file` | the firewall's rules, logs, settings and edge state, and the panel's accounts and two-factor policy |
+| `database.path` | a directory | the `file` driver's files |
+| `database.connection` | the app's `*sql.DB` (code only) | required for `sqlite`, `mysql` and `pgsql`: the module ships no SQL driver, so the app opens the database with the one it imports |
+| `database.prefix` | `shieldon_` by default | the SQL tables' prefix |
+| `counters.driver` | `database` (default), `cache`, `memory` | the filters', the CAPTCHA's and the panel's sign-in counters; `cache` takes `counters.cache`, a `contracts.Cache` (code only) |
+| `panel.sessions.driver` | `database` (default), `cache`, `memory` | the panel's sessions; `cache` takes `panel.sessions.cache` |
+| `panel.*` | `path`, `secret_key`, `session_minutes`, `secure_cookie`, `cookie_name`, `app_name`, `locale` | the panel's options |
+
+`memory` keeps everything in the process: for tests and demos only, a
+restart forgets every ban, log and account (with it, the counters and
+sessions default to `memory` too). `file` needs no driver: the panel's
+accounts and two-factor policy are JSON files in the directory, the
+counters and sessions a file cache in it; the firewall's rules, logs,
+settings and edge state have no file store and stay in memory, so give
+them a SQL database where bans must outlive a restart.
+
+Which driver suits which deployment:
+
+| Deployment | `database.driver` | Counters and sessions |
+| --- | --- | --- |
+| tests, demos | `memory` | `memory` (the default with it) |
+| one server | `file` (bans and logs in memory) or `sqlite` | `database` (the default) |
+| several servers behind a load balancer | `mysql` or `pgsql`, which every server reaches | `database`, or `cache` over a Redis every server shares |
+
+`file` and `sqlite` are one host's: with several servers each would keep
+its own bans, logs, settings, counters and sessions (and with `file` its
+own accounts). [Running on several servers](https://terrylinooo.github.io/shieldon.go/guide/several-servers.html)
+says what else must be shared.
+
+The configuration comes from JSON (`setup.LoadConfig`, snake_case keys),
+from code (`setup.Config`, the only way to give a connection or a cache),
+or from the environment: `SHIELDON_DB_DRIVER`, `SHIELDON_DB_PATH`,
+`SHIELDON_DB_PREFIX`, `SHIELDON_COUNTERS_DRIVER`,
+`SHIELDON_PANEL_SESSIONS_DRIVER`, `SHIELDON_PANEL_PATH`,
+`SHIELDON_PANEL_SECRET_KEY` and `SHIELDON_PANEL_SESSION_MINUTES`. A key
+the configuration sets wins over its variable, and the variable over the
+default (`cfg.WithEnv(os.Getenv)`): the code says what it says, the
+deploy says the rest. `setup.Build` checks it, naming the key at fault
+(`database.connection is required for driver mysql: ...`), and returns
+the stores, the Firewall and the panel built over them; nothing is
+global. `Migrate` creates every table they need, the panel's included,
+and can run on each deploy. `database.prefix` names the SQL tables only,
+so it is refused with `memory` and `file`; an empty `SHIELDON_DB_PREFIX`
+counts as unset, so no prefix at all is given in JSON (`"prefix": ""`) or
+code. `panel.session_minutes` 0 (or unset) is the default, 30.
+
+A SQLite file, opened with the app's driver:
+
+```go
+package main
+
+import (
+	"context"
+	"database/sql"
+	"log"
+	"net/http"
+	"os"
+
+	_ "modernc.org/sqlite" // or any database/sql driver
+
+	"github.com/terrylinooo/shieldon.go/inspection"
+	"github.com/terrylinooo/shieldon.go/inspection/checks"
+	"github.com/terrylinooo/shieldon.go/inspection/filters"
+	"github.com/terrylinooo/shieldon.go/middleware"
+	"github.com/terrylinooo/shieldon.go/setup"
+)
+
+func main() {
+	conn, err := sql.Open("sqlite", "/var/lib/myapp/shieldon.sqlite")
+	if err != nil {
+		log.Fatal(err)
+	}
+	cfg, err := setup.Config{
+		Database: setup.DatabaseConfig{Driver: "sqlite", Connection: conn},
+		Panel:    setup.PanelConfig{SecureCookie: true},
+	}.WithEnv(os.Getenv) // SHIELDON_PANEL_SECRET_KEY
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := setup.Build(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := s.Migrate(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+
+	perSecond, perMinute := 5, 60 // DefaultFrequencyConfig has every limit off
+	limits := filters.DefaultFrequencyConfig()
+	limits.PerSecond, limits.PerMinute = &perSecond, &perMinute
+	frequency, err := filters.NewFrequencyFilter(s.Counters, s.Clock, limits) // counted in s.Counters
+	if err != nil {
+		log.Fatal(err)
+	}
+	pipeline := inspection.NewInspectionPipeline(checks.NewRuleListRule(s.Rules, s.Clock, nil), frequency)
+	shield, err := middleware.New(s.Firewall(pipeline), middleware.Options{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	admin, err := s.Panel() // the configured accounts, sessions, policy and counters
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle(admin.Path()+"/", admin)
+	mux.Handle(admin.Path(), admin)
+	mux.Handle("/", shield(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("Hello")) })))
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+```
+
+MySQL with the app's connection, the rest in a JSON file
+(`{"database": {"driver": "mysql"}, "panel": {"secure_cookie": true}}`):
+
+```go
+conn, err := sql.Open("mysql", os.Getenv("DATABASE_DSN")) // go-sql-driver/mysql
+data, err := os.ReadFile("/etc/myapp/shieldon.json")
+cfg, err := setup.LoadConfig(data)
+cfg.Database.Connection = conn
+cfg, err = cfg.WithEnv(os.Getenv)
+s, err := setup.Build(cfg)
+```
+
+The counters and the panel's sessions in a Redis every server shares (any
+`contracts.Cache`: Get, Set with a TTL, Delete), the tables in PostgreSQL:
+
+```go
+s, err := setup.Build(setup.Config{
+	Database: setup.DatabaseConfig{Driver: "pgsql", Connection: conn},
+	Counters: setup.StoreConfig{Driver: "cache", Cache: redisCache},
+	Panel: setup.PanelConfig{
+		SecretKey: os.Getenv("SHIELDON_PANEL_SECRET_KEY"),
+		Sessions:  setup.StoreConfig{Driver: "cache", Cache: redisCache},
+	},
+})
+```
+
+With no SQL driver at all, the `file` driver from the environment alone:
+`SHIELDON_DB_DRIVER=file SHIELDON_DB_PATH=/var/lib/myapp/shieldon`.
+
+The command line reads the same configuration (`--config <file.json>` and
+the variables): `shieldon migrate` creates the tables, `shieldon admin`
+manages the panel's accounts where the configuration keeps them. It links
+no SQL driver, so it opens the `memory` and `file` drivers only; for a SQL
+database, run `setup.Command` from a small program of the app's, which
+links its driver and gives the connection:
+
+```go
+func main() { // myapp-shieldon migrate; myapp-shieldon admin create alice
+	conn, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	// The configuration the app's server builds, the same variables
+	// included (SHIELDON_DB_PREFIX names the same tables).
+	cfg, err := setup.Config{Database: setup.DatabaseConfig{Driver: "pgsql", Connection: conn}}.WithEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
+	command := &setup.Command{Config: &cfg, Name: "myapp-shieldon", Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	os.Exit(command.Run(context.Background(), os.Args[1:]))
+}
+```
+
+With `Config`, the command reads no environment variable itself: give it
+what the server builds from. On a terminal (`os.Stdin`), the password is
+asked for twice with the echo off, as with `shieldon admin`; piped in, it
+is the first line.
+
 ## Admin panel (preview)
 
 Package `panel` serves the admin panel of the PHP package: the same React
@@ -224,12 +403,16 @@ never from the web:
 # The command ships from the next release on; until then, from a checkout:
 #   go run ./cmd/shieldon admin create alice --accounts ...
 go install github.com/terrylinooo/shieldon.go/cmd/shieldon@latest
+shieldon admin create alice --config /etc/myapp/shieldon.json # where the configuration keeps them
 shieldon admin create alice --accounts /var/lib/myapp/panel-accounts.json
 ```
 
 (`shieldon admin password alice` sets a new password, `reset-2fa` turns
-two-factor authentication off, `list` shows the accounts; `--accounts`
-defaults to `$SHIELDON_PANEL_ACCOUNTS`.) Then mount the panel:
+two-factor authentication off, `list` shows the accounts; the accounts
+are where the configuration keeps them ("Choosing the storage"), or in
+the file of `--accounts`, which defaults to `$SHIELDON_PANEL_ACCOUNTS`.)
+The `Panel` method of what `setup.Build` returns builds the panel over
+the configured stores; by hand:
 
 ```go
 package main
@@ -266,17 +449,18 @@ database, and share the counters (`Options.Counters`):
 
 ```go
 d, err := sqlstore.NewDatabase(db, enums.DialectMySQL, sqlstore.DefaultPrefix) // db: your *sql.DB and driver
-err = panel.SQLSchema(d).Create(ctx) // shieldon_panel_users, shieldon_panel_sessions
+err = panel.SQLSchema(d).Create(ctx) // shieldon_panel_users, _sessions, _files
 p, err := panel.New(panel.Options{
-	SecretKey: key, // the same on every server
-	Accounts:  panel.NewSQLAccountStore(d),
-	Sessions:  panel.NewSQLSessionStore(d, nil), // or panel.NewCacheSessionStore over a shared cache
+	SecretKey:       key, // the same on every server
+	Accounts:        panel.NewSQLAccountStore(d),
+	Sessions:        panel.NewSQLSessionStore(d, nil), // or panel.NewCacheSessionStore over a shared cache
+	TwoFactorPolicy: panel.NewSQLTwoFactorPolicy(d),
 })
 ```
 
-`shieldon admin` manages the account file; for accounts in SQL, run
-`panel.AdminCommand` over `SQLAccountStore` from a program that links
-your driver (PANEL.md shows one). [PANEL.md](PANEL.md) says how the frontend
+`shieldon admin` opens the `file` and `memory` drivers and account files;
+for accounts in SQL, run `setup.Command` (above) or `panel.AdminCommand`
+over `SQLAccountStore` from a program that links your driver. [PANEL.md](PANEL.md) says how the frontend
 is copied from the PHP repository, built and checked, what differs from
 PHP, and how the contract's cases and screenshots are replayed.
 

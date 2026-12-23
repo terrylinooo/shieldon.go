@@ -81,6 +81,58 @@ uses [Semantic Versioning](https://semver.org/).
   on the seed and held to `openapi.json`, and `scripts/panel-screenshots.sh`,
   which takes the Login and Account screenshots of the panel on the seed
   and compares them with the contract's baselines.
+- Choosing the storage from configuration (package `setup`, README
+  "Choosing the storage"), as the PHP package's `config/shieldon.php`:
+  `database` (`driver` `memory`, `sqlite`, `mysql`, `pgsql` or the
+  Go-only `file`, a directory needing no SQL driver; `path`, `prefix`,
+  and the app's `*sql.DB` as `connection`, required for every SQL
+  driver) holds the rules, logs, settings, edge state and the panel's
+  accounts, two-factor policy and by default its sessions and the
+  counters; `counters` and `panel.sessions` (`database`, `cache` with the
+  app's `contracts.Cache`, or `memory`) and the panel's options.
+  `setup.LoadConfig` (JSON, snake_case keys), `setup.ConfigFromEnv` and
+  `Config.WithEnv` (`SHIELDON_DB_DRIVER`, `SHIELDON_DB_PATH`,
+  `SHIELDON_DB_PREFIX`, `SHIELDON_COUNTERS_DRIVER`,
+  `SHIELDON_PANEL_SESSIONS_DRIVER`, `SHIELDON_PANEL_PATH`,
+  `SHIELDON_PANEL_SECRET_KEY`, `SHIELDON_PANEL_SESSION_MINUTES`; a key the
+  configuration sets wins over its variable, the variable over the
+  default); `setup.Build` checks it, refusing with a `*setup.ConfigError`
+  that names the key, and returns the stores, `Migrate` (every table,
+  idempotent), the Firewall with temporary bans, the challenge action and
+  the panel's options and panel over them. Building the stores by hand
+  stays the advanced path. The `file` driver keeps the panel's accounts
+  and policy in JSON files and the counters and sessions in a file
+  cache; the firewall's rules, logs, settings and edge state stay in
+  memory with it (`shieldon migrate` says so). `memory` suits tests,
+  `file` and `sqlite` one server, `mysql` and `pgsql` several.
+- `shieldon migrate`, and `shieldon admin` over the configured accounts:
+  both read `--config <file.json>` with the `SHIELDON_*` variables
+  (`--accounts` and `SHIELDON_PANEL_ACCOUNTS` still name an account file).
+  `setup.Command` is the same command line as a library, for an app's own
+  program that links its SQL driver and gives the connection.
+- The panel's two-factor policy kept where the accounts are:
+  `panel.SQLTwoFactorPolicy` in the new `panel_files` table (shieldon.js's
+  `PanelSqlSchema` statement for statement; the row
+  `panel.two-factor-policy`, as the PHP package's `shieldon_files`), and
+  `panel.FileTwoFactorPolicy`, a JSON file. `panel.SQLTables` lists the
+  panel's tables.
+- `enums.DatabaseDriver` and `enums.StoreDriver`.
+
+### Changed
+
+- `panel.SQLSchema` now has a third table, `panel_files` (the two-factor
+  policy's row): an app that already calls `SQLSchema(d).Create` gets it
+  on its next `Create`, `Statements()` lists its statement, and `Drop`
+  now removes it too.
+- `panel.AdminCommand` (and so `setup.Command` and `shieldon admin`)
+  finds a terminal on `Stdin` by itself: an `*os.File` that is one, with
+  neither `Interactive` nor `Echo` set, asks for the password twice with
+  the echo off, so an app's own command never shows it. Ctrl-C while the
+  echo is off turns it back on and then goes on to the process as it
+  would have (the stock command no longer exits with 130 itself).
+- `shieldon admin` refuses `SHIELDON_PANEL_ACCOUNTS` beside
+  `SHIELDON_DB_DRIVER` (the two name different accounts) instead of
+  choosing the account file; `--accounts` or `--config` says which.
 
 ## [1.0.0]
 

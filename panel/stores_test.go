@@ -427,3 +427,79 @@ func TestMemoryTwoFactorPolicy(t *testing.T) {
 		t.Fatal("noLogo has a logo")
 	}
 }
+
+// twoFactorPolicySuite is what every TwoFactorPolicy does.
+func twoFactorPolicySuite(t *testing.T, open func(t *testing.T) TwoFactorPolicy) {
+	ctx := context.Background()
+	t.Run("requires no role until it is set", func(t *testing.T) {
+		roles, err := open(t).Roles(ctx)
+		if err != nil || roles == nil || len(roles) != 0 {
+			t.Fatalf("got %#v, %v", roles, err)
+		}
+	})
+	t.Run("keeps the roles once each, in the roles' order, and replaces them", func(t *testing.T) {
+		p := open(t)
+		if err := p.SetRoles(ctx, []enums.Role{enums.RoleViewer, enums.RoleAdmin, enums.RoleAdmin, "nobody"}, seedNow); err != nil {
+			t.Fatal(err)
+		}
+		if roles, err := p.Roles(ctx); err != nil || !reflect.DeepEqual(roles, []enums.Role{enums.RoleAdmin, enums.RoleViewer}) {
+			t.Fatalf("got %v, %v", roles, err)
+		}
+		if err := p.SetRoles(ctx, nil, seedNow.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if roles, err := p.Roles(ctx); err != nil || roles == nil || len(roles) != 0 {
+			t.Fatalf("got %#v, %v", roles, err)
+		}
+	})
+}
+
+func TestTwoFactorPolicies(t *testing.T) {
+	t.Run("memory", func(t *testing.T) {
+		twoFactorPolicySuite(t, func(*testing.T) TwoFactorPolicy { return NewMemoryTwoFactorPolicy() })
+	})
+	t.Run("file", func(t *testing.T) {
+		twoFactorPolicySuite(t, func(t *testing.T) TwoFactorPolicy {
+			return NewFileTwoFactorPolicy(filepath.Join(t.TempDir(), "panel", "policy.json"))
+		})
+	})
+}
+
+// The policy file: what it holds, mode 0600; a damaged file is an error,
+// a role this version does not know is left out, and a directory that
+// cannot be made fails the change.
+func TestTheTwoFactorPolicyFile(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "policy.json")
+	p := NewFileTwoFactorPolicy(path)
+	if err := p.SetRoles(ctx, []enums.Role{enums.RoleOperator, enums.RoleOwner}, seedNow); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	if want := fmt.Sprintf("{\n  \"roles\": [\"owner\",\"operator\"],\n  \"updated_at\": %d\n}\n", seedNow.Unix()); string(data) != want {
+		t.Fatalf("the file holds %q", data)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v", info.Mode())
+	}
+	_ = os.WriteFile(path, []byte(`{"roles": ["admin", "superuser"]}`), 0o600)
+	if roles, err := p.Roles(ctx); err != nil || !reflect.DeepEqual(roles, []enums.Role{enums.RoleAdmin}) {
+		t.Fatalf("got %v, %v", roles, err)
+	}
+	for _, damaged := range []string{`{"roles": "admin"}`, `{"roles": [], "more": 1}`, `[`} {
+		_ = os.WriteFile(path, []byte(damaged), 0o600)
+		if _, err := p.Roles(ctx); !errors.Is(err, ErrPolicyFile) || !strings.Contains(err.Error(), path) {
+			t.Fatalf("%s: got %v", damaged, err)
+		}
+	}
+	// A directory where the file should be cannot be read.
+	if _, err := NewFileTwoFactorPolicy(t.TempDir()).Roles(ctx); err == nil || errors.Is(err, ErrPolicyFile) {
+		t.Fatalf("got %v", err)
+	}
+	// A file where the directory should be.
+	blocker := filepath.Join(t.TempDir(), "file")
+	_ = os.WriteFile(blocker, nil, 0o600)
+	if err := NewFileTwoFactorPolicy(filepath.Join(blocker, "policy.json")).SetRoles(ctx, nil, seedNow); err == nil {
+		t.Fatal("no error")
+	}
+}

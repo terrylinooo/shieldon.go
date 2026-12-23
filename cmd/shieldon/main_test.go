@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,10 +50,12 @@ func TestCreatesTheFirstOwnerInTheAccountFile(t *testing.T) {
 	}
 }
 
-func TestNeedsTheAccountFile(t *testing.T) {
+func TestNeedsToKnowWhereTheAccountsAre(t *testing.T) {
 	t.Setenv("SHIELDON_PANEL_ACCOUNTS", "")
+	t.Setenv("SHIELDON_DB_DRIVER", "")
+	t.Setenv("SHIELDON_DB_PATH", "")
 	status, _, stderr := runWith(t, input(t, ""), "admin", "list")
-	if status != 1 || !strings.Contains(stderr, "give the panel's account file: --accounts <file> or SHIELDON_PANEL_ACCOUNTS") {
+	if status != 1 || !strings.Contains(stderr, "Say where the accounts are: --config <file.json>, the SHIELDON_DB_* variables, or --accounts <file> (SHIELDON_PANEL_ACCOUNTS).") {
 		t.Fatalf("got %d %q", status, stderr)
 	}
 }
@@ -67,6 +67,7 @@ func TestUsage(t *testing.T) {
 		want   string
 	}{
 		{nil, 2, "shieldon admin <task>"},
+		{nil, 2, "shieldon migrate [--config <file.json>]"},
 		{[]string{"help"}, 0, "shieldon admin <task>"},
 		{[]string{"-h"}, 0, "Usage:"},
 		{[]string{"--help"}, 0, "Usage:"},
@@ -88,21 +89,10 @@ func TestTurnsTheTerminalsEchoOff(t *testing.T) {
 		t.Skip("no", os.DevNull)
 	}
 	defer null.Close()
-	if !isTerminal(null) || isTerminal(input(t, "")) {
-		t.Fatal("isTerminal")
-	}
 	accounts := filepath.Join(t.TempDir(), "accounts.json")
 	status, _, stderr := runWith(t, null, "admin", "create", "alice", "--accounts", accounts)
 	if status != 1 || !strings.Contains(stderr, "The terminal's echo cannot be turned off") {
 		t.Fatalf("got %d %q", status, stderr)
-	}
-	if err := stty(null, io.Discard)(true); err == nil {
-		t.Fatal("stty turned the echo of /dev/null on")
-	}
-	closed := input(t, "")
-	_ = closed.Close()
-	if isTerminal(closed) {
-		t.Fatal("a closed file is a terminal")
 	}
 }
 
@@ -118,43 +108,30 @@ func TestMainExitsWithTheStatus(t *testing.T) {
 	}
 }
 
-// Ctrl-C while the echo is off turns it on again before the command
-// exits; once the echo is on, a signal is no longer the command's.
-func TestASignalTurnsTheEchoBackOn(t *testing.T) {
-	savedExit, savedNotify := exit, notify
-	t.Cleanup(func() { exit, notify = savedExit, savedNotify })
-	var signals chan<- os.Signal
-	notify = func(c chan<- os.Signal, _ ...os.Signal) { signals = c }
-	exited := make(chan int, 1)
-	exit = func(status int) { exited <- status }
-	modes := make(chan string, 8)
-	var stderr bytes.Buffer
-	echo := guardEcho(func(mode string) error { modes <- mode; return nil }, &stderr)
-
-	if err := echo(true); err != nil || <-modes != "echo" {
-		t.Fatal("echo on")
+// The configuration comes from --config and the environment: the file
+// driver's directory, its accounts made by admin and read by the panel's
+// store.
+func TestMigratesAndManagesTheConfiguredStores(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "shieldon")
+	t.Setenv("SHIELDON_PANEL_ACCOUNTS", "")
+	t.Setenv("SHIELDON_DB_DRIVER", "file")
+	t.Setenv("SHIELDON_DB_PATH", dir)
+	status, stdout, stderr := runWith(t, input(t, ""), "migrate")
+	if status != 0 || !strings.HasPrefix(stdout, "The directory is ready (file): "+dir+".\nNote: driver file keeps") || stderr != "" {
+		t.Fatalf("got %d %q %q", status, stdout, stderr)
 	}
-	if err := echo(false); err != nil || <-modes != "-echo" {
-		t.Fatal("echo off")
+	status, stdout, stderr = runWith(t, input(t, "a long sample password\n"), "admin", "create", "alice")
+	if status != 0 || !strings.Contains(stdout, `The Owner "alice" is created.`) {
+		t.Fatalf("got %d %q %q", status, stdout, stderr)
 	}
-	signals <- os.Interrupt
-	if status := <-exited; status != 130 || <-modes != "echo" || stderr.String() != "\n" {
-		t.Fatalf("exited %d, stderr %q", status, stderr.String())
+	if _, err := os.Stat(filepath.Join(dir, "panel-accounts.json")); err != nil {
+		t.Fatal(err)
 	}
-	// Off and on again: no exit.
-	if err := echo(false); err != nil || <-modes != "-echo" {
-		t.Fatal("echo off")
-	}
-	if err := echo(true); err != nil || <-modes != "echo" {
-		t.Fatal("echo on")
-	}
-	select {
-	case status := <-exited:
-		t.Fatalf("exited %d", status)
-	default:
-	}
-	failing := guardEcho(func(string) error { return errors.New("not a tty") }, &stderr)
-	if err := failing(false); err == nil {
-		t.Fatal("no error")
+	config := filepath.Join(t.TempDir(), "shieldon.json")
+	_ = os.WriteFile(config, []byte(`{"database": {"driver": "mysql"}}`), 0o600)
+	status, _, stderr = runWith(t, input(t, ""), "migrate", "--config", config)
+	if status != 1 || !strings.Contains(stderr, "database.connection is required for driver mysql") ||
+		!strings.Contains(stderr, "The shieldon command links no SQL driver: run setup.Command") {
+		t.Fatalf("got %d %q", status, stderr)
 	}
 }

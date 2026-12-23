@@ -16,8 +16,9 @@ import (
 )
 
 // The panel's tables in a SQL database, with the sqlstore.Database's
-// prefix: shieldon_panel_users and shieldon_panel_sessions by default.
-// Both are shieldon.js's (PanelSqlSchema), statement for statement.
+// prefix: shieldon_panel_users, shieldon_panel_sessions and
+// shieldon_panel_files by default. All three are shieldon.js's
+// (PanelSqlSchema), statement for statement.
 // panel_users has the columns of the Python port's too, and of the PHP
 // package's shieldon_users (Python adds an index on role, which changes
 // nothing here); "panel_users", not the PHP package's "users", so an
@@ -32,7 +33,12 @@ import (
 const (
 	usersTable    = "panel_users"
 	sessionsTable = "panel_sessions"
+	filesTable    = "panel_files"
 )
+
+// SQLTables returns the tables of SQLSchema, without the prefix, in the
+// order it creates them.
+func SQLTables() []string { return []string{usersTable, sessionsTable, filesTable} }
 
 // SQLSchema returns the schema of the panel's tables in db (Create,
 // Drop, Statements), beside the firewall's (sqlstore.NewSchema) and with
@@ -47,9 +53,16 @@ const (
 //     keyed hash of its id (never the id), the session as JSON in data,
 //     the account signed in (NULL for a guest), when it was saved last
 //     and when it expires.
+//   - panel_files (SQLTwoFactorPolicy): small named documents, as the PHP
+//     package's shieldon_files: the name, a media type, the content and
+//     when it changed.
 func SQLSchema(db *sqlstore.Database) sqlstore.Schema {
 	types := sqlstore.NewSchema(db).Types()
 	bigint := types.BigInt
+	content := "TEXT"
+	if db.Dialect() == enums.DialectMySQL {
+		content = "MEDIUMTEXT"
+	}
 	// Errors only for names that are not constants of this file.
 	schema, _ := sqlstore.NewSchemaOf(db, []sqlstore.TableDef{
 		{Name: usersTable, Columns: []string{
@@ -80,6 +93,12 @@ func SQLSchema(db *sqlstore.Database) sqlstore.Schema {
 		}, Indexes: []sqlstore.IndexDef{
 			{Suffix: "_account_id_index", Columns: []string{"account_id"}},
 			{Suffix: "_expires_at_index", Columns: []string{"expires_at"}},
+		}},
+		{Name: filesTable, Columns: []string{
+			"name VARCHAR(191)" + types.Binary + types.ASCII + " NOT NULL PRIMARY KEY",
+			"type VARCHAR(100) NOT NULL",
+			"content " + content + " NOT NULL",
+			"updated_at " + bigint + " NOT NULL",
 		}},
 	})
 	return schema
@@ -520,5 +539,74 @@ func (s *SQLSessionStore) sweepFailed() {
 // Delete implements SessionStore.
 func (s *SQLSessionStore) Delete(ctx context.Context, key string) error {
 	_, err := s.db.Exec(ctx, "DELETE FROM "+s.table+" WHERE id = ?", key)
+	return err
+}
+
+// twoFactorPolicyName is the policy's row in panel_files, as in the PHP
+// package's shieldon_files.
+const twoFactorPolicyName = "panel.two-factor-policy"
+
+// SQLTwoFactorPolicy keeps the two-factor policy in one row of the
+// panel_files table of SQLSchema (named "panel.two-factor-policy", the
+// roles as a JSON list, as PHP's TwoFactorPolicy keeps it in
+// shieldon_files and shieldon.js in panel_files), so every server reads
+// the policy an Owner set. A row whose content is not a list reads as no
+// role, and a role this version does not know is left out. Safe for
+// concurrent use.
+type SQLTwoFactorPolicy struct {
+	db *sqlstore.Database
+}
+
+// NewSQLTwoFactorPolicy returns a policy in db, whose tables SQLSchema
+// creates.
+func NewSQLTwoFactorPolicy(db *sqlstore.Database) *SQLTwoFactorPolicy {
+	return &SQLTwoFactorPolicy{db: db}
+}
+
+var _ TwoFactorPolicy = (*SQLTwoFactorPolicy)(nil)
+
+// Roles implements TwoFactorPolicy.
+func (p *SQLTwoFactorPolicy) Roles(ctx context.Context) ([]enums.Role, error) {
+	rows, err := p.db.Query(ctx, "SELECT content FROM "+quoted(p.db, filesTable)+" WHERE name = ?", twoFactorPolicyName)
+	if err != nil {
+		return nil, err
+	}
+	contents, err := scanAll(rows, func(rows *sql.Rows) (string, error) {
+		var content string
+		err := rows.Scan(&content)
+		return content, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	if len(contents) > 0 {
+		names = policyNames(contents[0])
+	}
+	return roleList(names), nil
+}
+
+// policyNames are the strings of the policy row's JSON list, as
+// shieldon.js's SqlTwoFactorPolicyStore reads it: an element that is not
+// a string is left out, not the row; anything but a list is no role.
+func policyNames(content string) []string {
+	var items []any
+	if json.Unmarshal([]byte(content), &items) != nil {
+		return nil
+	}
+	var names []string
+	for _, item := range items {
+		if name, ok := item.(string); ok {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// SetRoles implements TwoFactorPolicy.
+func (p *SQLTwoFactorPolicy) SetRoles(ctx context.Context, roles []enums.Role, at time.Time) error {
+	upsert := p.db.Dialect().Upsert(quoted(p.db, filesTable), []string{"name", "type", "content", "updated_at"},
+		[]string{"name"}, []string{"type", "content", "updated_at"})
+	_, err := p.db.Exec(ctx, upsert, twoFactorPolicyName, "application/json", roleJSON(roles), at.Unix())
 	return err
 }

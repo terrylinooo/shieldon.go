@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Runs the SQL stores' tests of the admin panel (panel.SQLAccountStore,
-# panel.SQLSessionStore, and the contract's cases over them) on real MySQL
-# and PostgreSQL databases.
+# panel.SQLSessionStore, panel.SQLTwoFactorPolicy, and the contract's
+# cases over them) and of the configuration (setup.Build and Migrate over
+# the app's connection) on real MySQL and PostgreSQL databases.
 #
 # The module takes no dependencies, so its own test binary has no SQL
 # driver: this script copies the module to a temporary directory, adds
 # github.com/go-sql-driver/mysql and github.com/jackc/pgx/v5 to the copy's
-# go.mod, links them into the panel's tests and runs them there. The
+# go.mod, links them into the tests of panel and setup and runs them there. The
 # checkout itself is not changed. Name the databases (either or both):
 #
 #   SHIELDON_TEST_MYSQL_DSN='shieldon:shieldon@tcp(127.0.0.1:3306)/shieldon' \
@@ -49,16 +50,18 @@ git ls-files -z --cached --others --exclude-standard --deduplicate |
   done |
   tar --null -T - -cf - | tar -xf - -C "$copy"
 
-cat >"$copy/panel/zz_sql_drivers_test.go" <<'EOF'
-package panel
+for pkg in panel setup; do
+  cat >"$copy/$pkg/zz_sql_drivers_test.go" <<EOF
+package $pkg
 
 import (
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 EOF
+done
 
 cd "$copy"
 GOFLAGS=-mod=mod "${GO[@]}" get "$MYSQL_DRIVER" "$PGSQL_DRIVER" >/dev/null
 GOFLAGS=-mod=mod "${GO[@]}" mod tidy >/dev/null
-"${GO[@]}" test -count=1 -race -run 'SQL|RealDatabases|UniqueIndex' "$@" ./panel
+"${GO[@]}" test -count=1 -race -run 'SQL|RealDatabases|UniqueIndex' "$@" ./panel ./setup

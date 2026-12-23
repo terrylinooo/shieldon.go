@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/contracts"
 	"github.com/terrylinooo/shieldon.go/enums"
 	"github.com/terrylinooo/shieldon.go/internal/phpstr"
+	"github.com/terrylinooo/shieldon.go/internal/terminal"
 )
 
 // AdminCommand manages the panel's accounts from the command line (PHP
@@ -28,10 +30,12 @@ import (
 //	reset-2fa <username>
 //	list
 //
-// A password is asked for twice without echo when Echo is set (standard
-// input is a terminal); otherwise, or with --password-stdin (for
-// scripts), it is read as one line of standard input, without a prompt.
-// It is never shown or logged.
+// A password is asked for twice without echo when Echo is set, or when
+// neither Echo nor Interactive is and Stdin is an *os.File that is a
+// terminal (os.Stdin at a prompt: the echo is turned off with "stty
+// -echo"); otherwise, or with --password-stdin (for scripts), it is read
+// as one line of standard input, without a prompt. It is never shown or
+// logged.
 type AdminCommand struct {
 	// Accounts is the store, unless Open gives one.
 	Accounts AccountStore
@@ -52,7 +56,8 @@ type AdminCommand struct {
 	// Stdin, prompts go to Stderr.
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
-	// Interactive asks for a missing username.
+	// Interactive asks for a missing username. With Echo, set by Run when
+	// neither is and Stdin is a terminal.
 	Interactive bool
 	// Echo turns the terminal's echo off (false) and on again (true)
 	// while a password is typed. nil: Stdin is not a terminal, and the
@@ -72,6 +77,11 @@ var errRefused = errors.New("refused")
 // "admin") and returns the exit status: 0, 1 when the command fails, 2
 // for a usage error.
 func (c *AdminCommand) Run(ctx context.Context, args []string) int {
+	if tty, ok := c.Stdin.(*os.File); ok && !c.Interactive && c.Echo == nil && terminal.IsTerminal(tty) {
+		on := *c
+		on.Interactive, on.Echo = true, terminal.Echo(tty, c.Stderr)
+		return on.Run(ctx, args)
+	}
 	name := or(c.Name, "shieldon admin")
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)

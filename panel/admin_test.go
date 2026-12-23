@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -238,6 +240,36 @@ func TestAdminAsksForTheUsernameAndHidesThePassword(t *testing.T) {
 		}
 	}
 	if got := admin(store, pw+"\n"+pw+"\n", flaky, "password", "ada"); got.status != 1 || !strings.Contains(got.stderr, "(gone)") {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// A terminal on Stdin (an *os.File that is a character device) turns the
+// prompts and the echo guard on by itself: an app's own command never
+// shows the password. /dev/null is a character device stty refuses, so
+// the command asks for --password-stdin; a piped file reads one line.
+func TestAdminFindsTheTerminalOnStdin(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Skip("no", os.DevNull)
+	}
+	defer null.Close()
+	store := NewMemoryAccountStore()
+	onNull := func(c *AdminCommand) { c.Stdin = null }
+	if got := admin(store, "", onNull, "create", "ada"); got.status != 1 ||
+		!strings.Contains(got.stderr, "Password (at least 12 characters): \nError: The terminal's echo cannot be turned off") {
+		t.Fatalf("got %+v", got)
+	}
+	// An Echo of the app's own is kept.
+	given := func(c *AdminCommand) { c.Stdin, c.Echo = null, func(bool) error { return errors.New("mine") } }
+	if got := admin(store, "", given, "create", "ada"); got.status != 1 || !strings.Contains(got.stderr, "(mine)") {
+		t.Fatalf("got %+v", got)
+	}
+	path := filepath.Join(t.TempDir(), "stdin")
+	_ = os.WriteFile(path, []byte(pw+"\n"), 0o600)
+	piped, _ := os.Open(path)
+	defer piped.Close()
+	if got := admin(store, "", func(c *AdminCommand) { c.Stdin = piped }, "create", "ada"); got.status != 0 || got.stderr != "" {
 		t.Fatalf("got %+v", got)
 	}
 }
