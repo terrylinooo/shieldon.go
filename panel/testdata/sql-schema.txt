@@ -36,6 +36,23 @@ CREATE TABLE IF NOT EXISTS `shieldon_panel_files` (
     updated_at BIGINT NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
 
+mysql:
+CREATE TABLE IF NOT EXISTS `shieldon_panel_audit` (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    actor_type VARCHAR(16) NOT NULL,
+    actor_id VARCHAR(64) NULL,
+    actor_name VARCHAR(191) NOT NULL,
+    event VARCHAR(64) NOT NULL,
+    resource VARCHAR(32) NOT NULL,
+    target VARCHAR(255) NULL,
+    before_json TEXT NULL,
+    after_json TEXT NULL,
+    ip VARCHAR(45) NULL,
+    user_agent VARCHAR(512) NULL,
+    created_at BIGINT NOT NULL,
+    KEY `shieldon_panel_audit_created_at_index` (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin
+
 pgsql:
 CREATE TABLE IF NOT EXISTS "shieldon_panel_users" (
     id BIGSERIAL PRIMARY KEY,
@@ -80,6 +97,25 @@ CREATE TABLE IF NOT EXISTS "shieldon_panel_files" (
     updated_at BIGINT NOT NULL
 )
 
+pgsql:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_audit" (
+    id BIGSERIAL PRIMARY KEY,
+    actor_type VARCHAR(16) NOT NULL,
+    actor_id VARCHAR(64) NULL,
+    actor_name VARCHAR(191) NOT NULL,
+    event VARCHAR(64) COLLATE "C" NOT NULL,
+    resource VARCHAR(32) COLLATE "C" NOT NULL,
+    target VARCHAR(255) NULL,
+    before_json TEXT NULL,
+    after_json TEXT NULL,
+    ip VARCHAR(45) NULL,
+    user_agent VARCHAR(512) NULL,
+    created_at BIGINT NOT NULL
+)
+
+pgsql:
+CREATE INDEX IF NOT EXISTS "shieldon_panel_audit_created_at_index" ON "shieldon_panel_audit" (created_at)
+
 sqlite:
 CREATE TABLE IF NOT EXISTS "shieldon_panel_users" (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -123,4 +159,23 @@ CREATE TABLE IF NOT EXISTS "shieldon_panel_files" (
     content TEXT NOT NULL,
     updated_at INTEGER NOT NULL
 )
+
+sqlite:
+CREATE TABLE IF NOT EXISTS "shieldon_panel_audit" (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_type VARCHAR(16) NOT NULL,
+    actor_id VARCHAR(64) NULL,
+    actor_name VARCHAR(191) NOT NULL,
+    event VARCHAR(64) NOT NULL,
+    resource VARCHAR(32) NOT NULL,
+    target VARCHAR(255) NULL,
+    before_json TEXT NULL,
+    after_json TEXT NULL,
+    ip VARCHAR(45) NULL,
+    user_agent VARCHAR(512) NULL,
+    created_at INTEGER NOT NULL
+)
+
+sqlite:
+CREATE INDEX IF NOT EXISTS "shieldon_panel_audit_created_at_index" ON "shieldon_panel_audit" (created_at)
 

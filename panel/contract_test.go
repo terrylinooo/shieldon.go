@@ -69,24 +69,27 @@ type contractCase struct {
 // is skipped. Any other case of a served operation that cannot be
 // replayed fails the test.
 var laterCases = map[string]string{
-	"confirmPassword.json":                "createUser",
-	"disableTwoFactor--required.json":     "updateTwoFactorPolicy",
-	"logout.json":                         "getDashboard",
-	"verifyTwoFactor--recovery-code.json": "listAudit",
+	"confirmPassword.json":            "createUser",
+	"disableTwoFactor--required.json": "updateTwoFactorPolicy",
 }
 
 // inScopeCases is how many cases this stage replays whole.
-const inScopeCases = 76
+const inScopeCases = 134
 
 // prefixCases is how many of laterCases have steps before their first
 // later-stage call, replayed up to it (disableTwoFactor--required starts
 // with one).
-const prefixCases = 3
+const prefixCases = 1
 
 // screens are the page cases (getShellPage--screen-{page}) of this stage's
 // pages, which must be among them; another page's waits for that page's
 // API, and is skipped with it.
-var screens = []string{"getLoginPage--screen-login.json", "getShellPage--screen-account.json"}
+var screens = []string{
+	"getLoginPage--screen-login.json", "getShellPage--screen-account.json",
+	"getShellHome--screen-dashboard.json", "getShellPage--screen-rules.json",
+	"getShellPage--screen-logs.json", "getShellPage--screen-audit.json", "getShellPage--screen-users.json",
+	"getShellPage--screen-settings.json", "getShellPage--screen-system.json",
+}
 
 // openAPI is contracts/panel/openapi.json, decoded with json.Number.
 type openAPI struct {
@@ -451,8 +454,8 @@ func TestTheOperationsAreTheContracts(t *testing.T) {
 			t.Errorf("%s: throttle %v, the document says %v", op.ID, op.Throttle, limit)
 		}
 	}
-	if later := len(doc.operations) - len(operations); later != 52 {
-		t.Errorf("%d operations of the document are not served, not 52: update the count as the stages land", later)
+	if later := len(doc.operations) - len(operations); later != 42 {
+		t.Errorf("%d operations of the document are not served, not 42: update the count as the stages land", later)
 	}
 }
 

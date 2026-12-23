@@ -176,7 +176,7 @@ func sqliteConfig(t *testing.T) Config {
 var inSQL = []string{"*sqlstore.RuleRepository", "*sqlstore.LogRepository", "*sqlstore.SettingsRepository", "*sqlstore.EdgeStateRepository",
 	"*sqlstore.CounterStore", "*panel.SQLAccountStore", "*panel.SQLTwoFactorPolicy", "*panel.SQLSessionStore"}
 
-var allTables = []string{"rules", "logs", "settings", "counters", "pool_members", "edge_syncs", "edge_entries", "panel_users", "panel_sessions", "panel_files"}
+var allTables = []string{"rules", "logs", "settings", "counters", "pool_members", "edge_syncs", "edge_entries", "panel_users", "panel_sessions", "panel_files", "panel_audit"}
 
 func prefixed(prefix string) []string {
 	out := make([]string, len(allTables))

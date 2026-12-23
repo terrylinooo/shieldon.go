@@ -125,7 +125,7 @@ describe('the edge firewalls on the dashboard', () => {
       body: overview({ drivers: ['cloudflare'], syncs: null, problems: { edge: 'InvalidArgumentException' } }),
     });
 
-    expect(await within(card).findByText('The sync state cannot be read. Run "php artisan migrate".')).toBeInTheDocument();
+    expect(await within(card).findByText('The sync state cannot be read. Run "shieldon migrate".')).toBeInTheDocument();
     expect(within(card).getByText('InvalidArgumentException')).toBeInTheDocument();
     expect(within(card).getAllByRole('row')[1]).toHaveTextContent('Not synced yet');
   });

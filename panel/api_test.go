@@ -164,7 +164,7 @@ type faults struct {
 	accounts *faultyAccounts
 	counters *faultyCounters
 	policy   *faultyPolicy
-	audit    *auditRecorder
+	audit    *MemoryAuditStore
 }
 
 // client returns a client of a panel on the seed whose stores can be
@@ -172,7 +172,7 @@ type faults struct {
 func client(t *testing.T, changes ...func(*Options)) (*replay, *faults) {
 	t.Helper()
 	seed := readSeed(t)
-	fs := &faults{accounts: &faultyAccounts{}, counters: &faultyCounters{}, policy: &faultyPolicy{}, audit: &auditRecorder{}}
+	fs := &faults{accounts: &faultyAccounts{}, counters: &faultyCounters{}, policy: &faultyPolicy{}, audit: NewMemoryAuditStore()}
 	wrap := func(o *Options) {
 		fs.accounts.AccountStore, o.Accounts = o.Accounts, fs.accounts
 		fs.counters.CounterStore, o.Counters = storage.NewInMemoryCounterStore(o.Clock), fs.counters
@@ -381,7 +381,8 @@ func TestARecoveryCodeSignsInOnce(t *testing.T) {
 	rp.guest()
 	rp.call("POST", "/api/auth/login", adaPassword)
 	rp.expect(rp.call("POST", "/api/auth/two-factor", map[string]string{"code": "AAAAA-BBBB2"}), http.StatusOK)
-	last := fs.audit.entries[len(fs.audit.entries)-1]
+	newest, _ := fs.audit.Query(context.Background(), AuditQuery{Limit: 1})
+	last := newest[0]
 	if last.Event != EventLogin || last.After["with"] != "recovery_code" || last.After["codes_left"] != 9 || last.After["two_factor"] != true || last.ActorID != "1" || last.IP != "127.0.0.1" {
 		t.Fatalf("%+v", last)
 	}
@@ -471,7 +472,8 @@ func TestTheClientBehindATrustedProxy(t *testing.T) {
 }
 
 func TestAnAuditLogThatFailsIsLogged(t *testing.T) {
-	rp, _ := client(t, func(o *Options) { o.Audit = failingAudit{} })
+	rp, _ := client(t)
+	rp.f.panel.audit = failingAudit{rp.f.panel.audit}
 	rp.guest()
 	rp.expect(rp.call("POST", "/api/auth/login", veraPassword), http.StatusOK)
 	if !strings.Contains(rp.f.logs.String(), "the audit log failed") || !strings.Contains(rp.f.logs.String(), "session.login") {
@@ -479,7 +481,7 @@ func TestAnAuditLogThatFailsIsLogged(t *testing.T) {
 	}
 }
 
-type failingAudit struct{}
+type failingAudit struct{ AuditStore }
 
 func (failingAudit) Record(context.Context, AuditEntry) error { return errBroken }
 

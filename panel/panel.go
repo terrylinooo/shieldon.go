@@ -87,9 +87,12 @@ type Options struct {
 	// it, and the account's last sign-in records it. nil: the remote
 	// address, no proxy trusted.
 	Visitors *httpx.VisitorFactory
-	// Audit gets the sign-ins, sign-outs and account changes, for the
-	// audit log. nil: none are kept.
-	Audit AuditLog
+	// Audit keeps the audit log: the sign-ins, sign-outs and account
+	// changes the panel records, which the Audit log page reads. nil: a
+	// MemoryAuditStore (its newest DefaultMemoryAuditEntries, lost at a
+	// restart); SQLAuditStore keeps it in the app's database, until its
+	// Prune.
+	Audit AuditStore
 	// TwoFactorPolicy is the roles two-factor authentication is required
 	// of. nil: none.
 	TwoFactorPolicy TwoFactorPolicy
@@ -101,6 +104,10 @@ type Options struct {
 	// Nonce returns the request's Content-Security-Policy nonce, which
 	// the shell puts on its scripts and styles. nil: none.
 	Nonce func(r *http.Request) string
+	// Firewall is what the pages after the sign-in show of the firewall:
+	// its stores and how it is set up. Its zero value is an empty
+	// firewall in memory.
+	Firewall Firewall
 	// Clock is the time. nil: clock.System.
 	Clock contracts.Clock
 	// Logger gets what goes wrong (a store that fails). nil:
@@ -122,7 +129,8 @@ type Panel struct {
 	limiter  *limiter
 	box      sealer
 	visitors *httpx.VisitorFactory
-	audit    AuditLog
+	audit    AuditStore
+	firewall firewall
 	assets   *assets
 	nonce    func(*http.Request) string
 	clock    contracts.Clock
@@ -182,8 +190,9 @@ func New(opts Options) (*Panel, error) {
 		p.logger = slog.Default()
 	}
 	if p.audit == nil {
-		p.audit = noAudit{}
+		p.audit = NewMemoryAuditStore()
 	}
+	p.firewall = newFirewall(opts.Firewall, opts.SecretKey, p.clock)
 	counters := opts.Counters
 	if counters == nil {
 		counters = storage.NewInMemoryCounterStore(p.clock)

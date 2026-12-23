@@ -31,6 +31,20 @@ func checkCases[T ~string](t *testing.T, name string, cases []T, want []string, 
 func TestCasesKeepThePHPValuesAndOrder(t *testing.T) {
 	checkCases(t, "AccessAction", AccessActions(), []string{"view", "create", "update", "delete", "export", "sync", "test"}, ParseAccessAction)
 	checkCases(t, "AccessResource", AccessResources(), []string{"dashboard", "rules", "logs", "edge", "edge_credentials", "settings", "components", "users", "api_keys", "audit", "approvals", "system"}, ParseAccessResource)
+	checkCases(t, "AuditActorType", AuditActorTypes(), []string{"account", "app_user", "api_key", "console", "guest"}, ParseAuditActorType)
+	checkCases(t, "AuditEvent", AuditEvents(), []string{
+		"session.login", "session.login_failed", "session.two_factor_failed", "session.confirm", "session.confirm_failed", "session.logout",
+		"account.password", "account.two_factor_enabled", "account.two_factor_setup_failed", "account.two_factor_disabled", "account.recovery_codes",
+		"users.create", "users.update", "users.password", "users.two_factor_reset", "users.delete", "users.two_factor_policy",
+		"api_keys.create", "api_keys.delete", "api_keys.refused",
+		"approvals.request", "approvals.approve", "approvals.reject", "approvals.approve_failed",
+		"rules.create", "rules.update", "rules.delete", "rules.ban_refused",
+		"components.create", "components.update", "components.delete", "components.arrange", "components.reset",
+		"settings.update", "settings.logo_update", "settings.logo_delete", "edge_credentials.update",
+		"edge.sync", "edge.blocklist_add", "edge.blocklist_remove", "edge.ranges_add", "edge.ranges_remove", "edge.ranges_reset", "edge.ranges_refresh",
+	}, ParseAuditEvent)
+	checkCases(t, "HealthStatus", HealthStatuses(), []string{"ok", "warn", "fail", "skip"}, ParseHealthStatus)
+	checkCases(t, "StorageStatus", StorageStatuses(), []string{"shared", "single_server", "per_request", "uncached", "database", "custom", "unknown", "undefined"}, ParseStorageStatus)
 	checkCases(t, "Action", Actions(), []string{"allow", "deny", "challenge", "queue"}, ParseAction)
 	checkCases(t, "AlertKind", AlertKinds(), []string{"ban_escalated", "temporary_ban", "manual_ban", "honeypot_ban", "probe_ban", "stage_ban"}, ParseAlertKind)
 	checkCases(t, "AWSWAFScope", AWSWAFScopes(), []string{"REGIONAL", "CLOUDFRONT"}, ParseAWSWAFScope)
@@ -271,5 +285,15 @@ func TestDatabaseDriverDialect(t *testing.T) {
 		if got, ok := d.Dialect(); ok || got != "" {
 			t.Errorf("%s.Dialect() = %q, %v", d, got, ok)
 		}
+	}
+}
+
+func TestAuditEventsHaveTheirResources(t *testing.T) {
+	if r := AuditEventEdgeCredentialsUpdate.Resource(); r != "edge_credentials" {
+		t.Errorf("resource %q", r)
+	}
+	want := []string{"session", "account", "users", "api_keys", "approvals", "rules", "components", "settings", "edge_credentials", "edge"}
+	if got := AuditResources(); !slices.Equal(got, want) {
+		t.Errorf("resources %v", got)
 	}
 }

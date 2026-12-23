@@ -34,12 +34,20 @@ type fixture struct {
 	logs     *bytes.Buffer
 }
 
-// storesFunc returns the account and session stores of a fixture whose
-// clock is c.
-type storesFunc func(t testing.TB, c *clock.Frozen) (AccountStore, SessionStore)
+// stores are a fixture's stores: the accounts, the sessions, the audit
+// log and the firewall's (nil for the panel's defaults, in memory).
+type stores struct {
+	accounts AccountStore
+	sessions SessionStore
+	audit    AuditStore
+	firewall Firewall
+}
 
-func memoryStores(_ testing.TB, c *clock.Frozen) (AccountStore, SessionStore) {
-	return NewMemoryAccountStore(), NewMemorySessionStore(c.Now)
+// storesFunc returns the stores of a fixture whose clock is c.
+type storesFunc func(t testing.TB, c *clock.Frozen) stores
+
+func memoryStores(_ testing.TB, c *clock.Frozen) stores {
+	return stores{accounts: NewMemoryAccountStore(), sessions: NewMemorySessionStore(c.Now)}
 }
 
 // newFixture returns a panel over memory stores at seedNow, with opts
@@ -53,11 +61,14 @@ func newFixture(t testing.TB, changes ...func(*Options)) *fixture {
 func newFixtureOn(t testing.TB, stores storesFunc, changes ...func(*Options)) *fixture {
 	t.Helper()
 	f := &fixture{clock: clock.NewFrozen(seedNow), logs: &bytes.Buffer{}}
-	f.accounts, f.sessions = stores(t, f.clock)
+	given := stores(t, f.clock)
+	f.accounts, f.sessions = given.accounts, given.sessions
 	opts := Options{
 		SecretKey: testSecret,
 		Accounts:  f.accounts,
 		Sessions:  f.sessions,
+		Audit:     given.audit,
+		Firewall:  given.firewall,
 		Hasher:    testHasher,
 		Clock:     f.clock,
 		Logger:    slog.New(slog.NewTextHandler(f.logs, nil)),

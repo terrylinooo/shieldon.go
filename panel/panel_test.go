@@ -198,7 +198,7 @@ func TestOutsideThePanelIsNotFound(t *testing.T) {
 			t.Errorf("%s: %d", target, w.Code)
 		}
 	}
-	w := f.do("GET", "/shieldon/api/rules", asJSON)
+	w := f.do("GET", "/shieldon/api/components", asJSON)
 	if w.Code != 404 || strings.TrimSpace(w.Body.String()) != `{"message":""}` {
 		t.Fatalf("api: %d %s", w.Code, w.Body)
 	}

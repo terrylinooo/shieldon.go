@@ -106,8 +106,8 @@ func (c *Command) migrate(ctx context.Context, name string, args []string) int {
 	path := fs.String("config", "", "the configuration, a JSON file (with the SHIELDON_* variables)")
 	fs.Usage = func() {
 		fmt.Fprintf(c.Stderr, "Create every table the configured stores need: the firewall's rules, logs,\n"+
-			"settings, counters and edge state, and the admin panel's accounts, sessions\n"+
-			"and files. Idempotent: run it on each deploy.\n\nUsage:\n  %s migrate [--config <file.json>]\n\nFlags:\n", name)
+			"settings, counters and edge state, and the admin panel's accounts, sessions,\n"+
+			"files and audit log. Idempotent: run it on each deploy.\n\nUsage:\n  %s migrate [--config <file.json>]\n\nFlags:\n", name)
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -133,7 +133,7 @@ func (c *Command) migrate(ctx context.Context, name string, args []string) int {
 		fmt.Fprintln(c.Stdout, "Nothing to create: driver memory keeps everything in this process.")
 	case enums.DatabaseDriverFile:
 		fmt.Fprintf(c.Stdout, "The directory is ready (file): %s.\n", s.Dir)
-		fmt.Fprintln(c.Stdout, "Note: driver file keeps the panel's accounts, the counters and the sessions there; the rules, logs, settings and edge state stay in memory, so the bans are lost at a restart (give them a SQL database where that matters).")
+		fmt.Fprintln(c.Stdout, "Note: driver file keeps the panel's accounts, the counters and the sessions there; the rules, logs, settings, edge state and the panel's audit log stay in memory, so the bans are lost at a restart (give them a SQL database where that matters).")
 	default:
 		fmt.Fprintf(c.Stdout, "The tables are ready (%s): %s.\n", s.Driver, strings.Join(s.Tables(), ", "))
 	}

@@ -92,7 +92,7 @@ describe('SystemPage', () => {
 
     const install = within(await table('Install'));
     expect(install.getByRole('row', { name: /Shieldon 3\.0\.0/ })).toBeInTheDocument();
-    expect(install.getByRole('row', { name: /Environment/ })).toHaveTextContent('production.env: APP_ENVConfig: app.env');
+    expect(install.getByRole('row', { name: /^Environment/ })).toHaveTextContent('productionEnvironment variable: APP_ENVConfig: app.env');
     expect(install.getByRole('row', { name: /Debug mode/ })).toHaveTextContent('No');
     expect(install.getByRole('row', { name: /Application key/ })).toHaveTextContent('Set');
     expect(install.getByRole('row', { name: /Sign-in/ })).toHaveTextContent("Shieldon's own accounts");
@@ -125,7 +125,7 @@ describe('SystemPage', () => {
     const token = variables.getByRole('row', { name: /SHIELDON_EDGE_CLOUDFLARE_API_TOKEN/ });
     expect(token).toHaveTextContent('Set');
     expect(token).toHaveTextContent('Config: shieldon.edge.providers.cloudflare.api_token');
-    expect(token).not.toHaveTextContent('.env:');
+    expect(token).not.toHaveTextContent('Environment variable:');
     expect(within(token).getByRole('link', { name: 'On the Edge firewalls page' })).toHaveAttribute('href', '/shieldon/edge');
 
     // Nothing is cached, so nothing to warn about.
@@ -137,7 +137,7 @@ describe('SystemPage', () => {
     await renderPanel('/system', fetcher);
 
     const storage = within(await table('Where data is kept'));
-    expect(screen.getByText(/only starts the counters over: no ban is lifted/)).toBeInTheDocument();
+    expect(screen.getByText(/Starting the counters over lifts no ban/)).toBeInTheDocument();
     expect(storage.getByRole('row', { name: /^Counters/ })).toHaveTextContent('Cache store redisDriver: redisConfig: shieldon.counters.cache_storeSharedEvery server and worker sees the same data.');
     expect(storage.getByRole('row', { name: /^Allows and bans/ })).toHaveTextContent('Database connection mysqlDriver: mysql · Table: shieldon_rules');
     expect(storage.getByRole('row', { name: /^Allows and bans/ })).toHaveTextContent('Kept until removed');
@@ -207,9 +207,9 @@ describe('SystemPage', () => {
     await renderPanel('/system', fetcher);
 
     const storage = within(await table('Where data is kept'));
-    expect(storage.getByRole('row', { name: /^Counters/ })).toHaveTextContent('The database cache is on an sqlite file');
+    expect(storage.getByRole('row', { name: /^Counters/ })).toHaveTextContent('The counters are in an sqlite file');
     expect(storage.getByRole('row', { name: /^Allows and bans/ })).toHaveTextContent('One server only');
-    expect(storage.getByRole('row', { name: /^Allows and bans/ })).toHaveTextContent('An sqlite database is a file on this server');
+    expect(storage.getByRole('row', { name: /^Allows and bans/ })).toHaveTextContent('Kept on this server only: an sqlite file');
     expect(storage.getByRole('row', { name: /^Copy of the settings/ })).toHaveTextContent('reaches the others only when their copy expires');
   });
 

@@ -59,7 +59,7 @@ fi
 
 # Files of the copies that UPSTREAM does not have (git's view, so
 # node_modules/ and coverage/ do not count). PANEL.md documents these.
-added=(contracts/panel/UPSTREAM panel/frontend/UPSTREAM panel/frontend/go.mod "$fixture")
+added=(contracts/panel/UPSTREAM panel/frontend/UPSTREAM panel/frontend/go.mod "$fixture" panel/frontend/src/i18n/port.ts)
 git -C "$port" ls-files --cached --others --exclude-standard -- contracts/panel panel/frontend scripts/panel-screenshots.mjs |
   while read -r copy; do
     file="$copy"

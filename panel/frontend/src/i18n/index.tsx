@@ -8,6 +8,7 @@ import id from './id';
 import it from './it';
 import ja from './ja';
 import ko from './ko';
+import { withPort } from './port';
 import ptBR from './pt_BR';
 import ru from './ru';
 import tr from './tr';
@@ -15,8 +16,11 @@ import vi from './vi';
 import zhCN from './zh_CN';
 import zhTW from './zh_TW';
 
-/** By Laravel locale: the names of resources/lang/{locale} on the server. */
-export const DICTIONARIES = {
+/**
+ * By Laravel locale: the names of resources/lang/{locale} on the server.
+ * This port's words (./port) go over the copied ones.
+ */
+export const DICTIONARIES = withPort({
   en,
   zh_TW: zhTW,
   zh_CN: zhCN,
@@ -32,7 +36,7 @@ export const DICTIONARIES = {
   vi,
   id,
   ar,
-} satisfies Record<string, Messages>;
+} satisfies Record<string, Messages>);
 
 export type Locale = keyof typeof DICTIONARIES;
 

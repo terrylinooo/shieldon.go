@@ -74,6 +74,40 @@ uses [Semantic Versioning](https://semver.org/).
   PostgreSQL. `shieldon admin` stays on the account file (a DSN needs a
   driver the module does not take): an app runs `panel.AdminCommand`
   over `SQLAccountStore` from a program that links its driver.
+- Panel pages that read the firewall, as the contract describes them:
+  `getDashboard`, `listRules`, `getRule`, `listLogs`, `listAudit`,
+  `listUsers`, `getSettings`, `getEdge`, `getSystem` and
+  `runNetworkChecks`, over the stores of the new `panel.Options.Firewall`
+  (`panel.Firewall`: the rules, log, settings and edge state, the settings
+  schema and defaults, the box sealing stored credentials, the app's
+  inspection pipeline and the System page's `panel.Environment`), with
+  Laravel's query validation messages, each ban's place at the edge per
+  driver, and credentials never shown or quoted.
+- The audit log: `panel.AuditStore` (`Record`, `Query`, `Count`,
+  `Prune`) with `panel.MemoryAuditStore` (its newest
+  `panel.DefaultMemoryAuditEntries`, 10000, or
+  `panel.NewLimitedMemoryAuditStore(n)`'s) and `panel.SQLAuditStore` (the
+  `shieldon_panel_audit` table, created by `panel.SQLSchema` and
+  `shieldon migrate`); `panel.Options.Audit` now takes an `AuditStore`, in
+  memory when nil, and `setup` keeps it in the SQL database for the SQL
+  drivers.
+- `pipeline.LayoutOf`: the layout of a pipeline built in code, for
+  `panel.Firewall.Pipeline`. `setup`'s `PanelOptions` fills each empty
+  field of the app's `panel.Environment` and runs the app's own health
+  checks after the configuration's.
+- `scripts/panel-screenshots.sh` takes every page served by default.
+- The System page in Go's terms: the Go version and platform, the
+  `SHIELDON_*` environment variables (`setup.ConfigFromEnv`), where the
+  counters, rules, logs and settings are kept, and the health checks of
+  PHP's `shieldon:doctor` that apply here (the database, each store, the
+  settings, stored credentials, the pipeline order, the CAPTCHA driver,
+  each edge firewall with optional network checks, the last syncs, an
+  Owner able to sign in). The frontend's words naming PHP or Laravel on
+  these pages are reworded for Go in all 15 languages
+  (`panel/frontend/src/i18n/port.ts`, listed in `PANEL.md`).
+- The contract's cases replayed: 134 of 397 (memory and SQL stores), and
+  the Dashboard, Rules, Logs, Audit, Users and Settings screenshots match
+  the baselines with 0 differing pixels.
 - `sqlstore.NewSchemaOf`, `sqlstore.TableDef`, `sqlstore.IndexDef` and
   `Schema.Types` (`sqlstore.ColumnTypes`): a package's own tables beside
   the SQL stores', created, listed and dropped as theirs are.

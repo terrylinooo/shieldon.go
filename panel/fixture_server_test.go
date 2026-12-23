@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"slices"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/terrylinooo/shieldon.go/enums"
 )
 
 // TestFixtureServer serves the panel on the seed, as the contract's
@@ -26,21 +26,16 @@ import (
 // Development only: it is a test, so nothing of it is in the package.
 //
 // The harness checks the sign-in it makes from the newest entry of GET
-// /api/audit, which the audit log's stage (P3) serves. Until then this
-// server answers that request itself, from the entries the panel gave its
-// Options.Audit hook (the sign-in, as the panel recorded it: address and
-// User-Agent), numbered after the seed's 27; every other request is the
-// panel's.
+// /api/audit, which the panel answers from the seed's audit log and what
+// it recorded since.
 func TestFixtureServer(t *testing.T) {
 	address := os.Getenv("SHIELDON_PANEL_FIXTURE")
 	if address == "" {
 		t.Skip("set SHIELDON_PANEL_FIXTURE=127.0.0.1:<port> to serve the panel on the seed")
 	}
-	log := &auditRecorder{}
-	f := seeded(t, readSeed(t), func(o *Options) { o.Audit = log })
+	f := seeded(t, readSeed(t), func(o *Options) { o.Firewall.Environment = fixtureEnvironment() })
 	mux := http.NewServeMux()
 	mux.Handle("/", f.panel)
-	mux.HandleFunc("GET /shieldon/api/audit", log.serve)
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Fatal(err)
@@ -58,36 +53,41 @@ func TestFixtureServer(t *testing.T) {
 	}
 }
 
-// auditRecorder keeps the panel's audit entries, for the fixture server.
-type auditRecorder struct {
-	mu      sync.Mutex
-	entries []AuditEntry
-}
-
-func (a *auditRecorder) Record(_ context.Context, entry AuditEntry) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.entries = append(a.entries, entry)
-	return nil
-}
-
-// serve answers GET /api/audit with the recorded entries, newest first,
-// in the contract's AuditEntry form.
-func (a *auditRecorder) serve(w http.ResponseWriter, _ *http.Request) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	data := []map[string]any{}
-	for i, e := range a.entries {
-		var id any
-		if e.ActorID != "" {
-			id = e.ActorID
-		}
-		data = append(data, map[string]any{
-			"id": 28 + i, "actor": map[string]any{"type": e.ActorType, "id": id, "name": e.ActorName},
-			"event": e.Event, "resource": e.Resource, "target": e.Target, "before": nil, "after": e.After,
-			"ip": e.IP, "user_agent": e.UserAgent, "created_at": timeText(e.At),
-		})
+// fixtureEnvironment is the System page's environment as setup describes
+// driver memory (setup.Shieldon's, which this package's tests cannot
+// import): the SHIELDON_* variables, the stores in this process.
+func fixtureEnvironment() Environment {
+	variable := func(name, key string, value any, kind string) SystemRow {
+		return SystemRow{ID: name, Value: value, Kind: kind, Config: &key, Env: &name}
 	}
-	slices.Reverse(data)
-	writeJSON(w, http.StatusOK, map[string]any{"data": data, "meta": map[string]any{"total": len(data), "page": 1, "per_page": 25, "last_page": 1}})
+	memory := func(id, kind, config string) StorageEntry {
+		return StorageEntry{ID: id, Type: kind, Store: text("memory"), Driver: text("memory"), Status: enums.StorageStatusSingleServer, Config: config}
+	}
+	return Environment{
+		Sources: map[string]Source{
+			"panel_path":      {Config: "panel.path", Env: "SHIELDON_PANEL_PATH"},
+			"session_minutes": {Config: "panel.session_minutes", Env: "SHIELDON_PANEL_SESSION_MINUTES"},
+			"secret_key":      {Config: "panel.secret_key", Env: "SHIELDON_PANEL_SECRET_KEY"},
+			"secure_cookie":   {Config: "panel.secure_cookie"},
+			"database":        {Config: "database.driver", Env: "SHIELDON_DB_DRIVER"},
+		},
+		Variables: []SystemRow{
+			variable("SHIELDON_DB_DRIVER", "database.driver", "memory", "text"),
+			variable("SHIELDON_DB_PATH", "database.path", nil, "text"),
+			variable("SHIELDON_DB_PREFIX", "database.prefix", "shieldon_", "text"),
+			variable("SHIELDON_COUNTERS_DRIVER", "counters.driver", "memory", "text"),
+			variable("SHIELDON_PANEL_SESSIONS_DRIVER", "panel.sessions.driver", "memory", "text"),
+			variable("SHIELDON_PANEL_PATH", "panel.path", nil, "text"),
+			variable("SHIELDON_PANEL_SECRET_KEY", "panel.secret_key", true, "secret"),
+			variable("SHIELDON_PANEL_SESSION_MINUTES", "panel.session_minutes", nil, "text"),
+		},
+		Storage: []StorageEntry{
+			memory("counters", "cache", "counters.driver"),
+			memory("rules", "database", "database.driver"),
+			memory("logs", "database", "database.driver"),
+			memory("settings", "database", "database.driver"),
+		},
+		ConfigFile: "setup.ConfigFromEnv",
+		Database:   "memory",
+	}
 }

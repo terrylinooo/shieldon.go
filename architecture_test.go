@@ -457,9 +457,12 @@ var moduleImportsAllowed = map[string][]string{
 	// and the second factor, the logo and the stores' helpers, the client
 	// address as the middleware reads it (httpx), the in-memory counter
 	// store (storage) and the SQL database its SQL stores share with the
-	// firewall's (storage/sqlstore); it imports neither the Firewall nor
-	// the middleware.
-	"panel": {"access", "auth", "branding", "clock", "contracts", "enums", "httpx", "internal/atomicfile", "internal/phpstr", "internal/terminal", "storage", "storage/sqlstore"},
+	// firewall's (storage/sqlstore); it imports not the middleware. Its
+	// pages (P2) read the firewall's stores and settings as they are
+	// (edge, logs, rules, settings, pipeline, probes, queries), and the
+	// module's version (""), but it builds no Firewall.
+	"panel": {"", "access", "auth", "branding", "clock", "contracts", "edge", "enums", "httpx", "inspection", "internal/atomicfile", "internal/phpstr",
+		"internal/terminal", "ipnet", "logs", "pipeline", "probes", "queries", "rules", "settings", "storage", "storage/sqlstore"},
 	// setup builds every store from a configuration (PHP's
 	// config/shieldon.php), and the Firewall, the challenge action and the
 	// panel's options over them; the middleware stays the app's to build

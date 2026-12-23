@@ -389,9 +389,11 @@ and, stage by stage, the same API, as
 [contracts/panel](contracts/panel/README.md) describes it. This preview
 serves the pages, signing in (a password, then a TOTP code or a
 recovery code when two-factor authentication is on, with the contract's
-sign-in throttle), sudo mode, and the Account page: the password,
-two-factor setup and recovery codes. The firewall's own pages (rules,
-logs, settings...) come in the next stages.
+sign-in throttle), sudo mode, the Account page (the password,
+two-factor setup and recovery codes), and, to read, the Dashboard, Rules,
+Logs, Audit log, Users, Settings and System pages. Changing rules,
+settings and accounts from the panel, and the other pages, come in the
+next stages.
 
 The panel has accounts of its own, kept in a file
 (`panel.FileAccountStore`), in the app's SQL database
@@ -441,6 +443,36 @@ func main() {
 }
 ```
 
+The pages read the firewall from `panel.Options.Firewall`: give it the
+same `Rules`, `Logs`, `Settings` and `EdgeState` the middleware uses,
+and the layout of the app's inspection pipeline, so the panel shows what
+the firewall does. `setup.Build`'s `PanelOptions` fills the four stores
+and the `Environment` (each field the app leaves empty; the app's own
+`Environment.Checks` run after the configuration's) from the
+configuration. The rest is the app's to set, as only it knows them: the
+`Pipeline` (else the dashboard lists no stage and the System page skips
+the pipeline's checks), `Disabled`, `LogsDisabled`, `TrustedEdge`,
+`TrustedBots`, `CaptchaDrivers`, `EdgeHTTP`:
+
+```go
+p := inspection.NewInspectionPipeline(ipRule, frequency /* ... */)
+opts, err := s.PanelOptions() // s: setup.Build's
+opts.Firewall.Pipeline = func(context.Context) (*pipeline.Layout, error) {
+	return pipeline.LayoutOf(p) // its stages, then the other built-ins, switched off
+}
+opts.Firewall.TrustedEdge = enums.TrustedEdgeCloudflare // as httpx.ForEdge is given
+admin, err := panel.New(opts)
+```
+ The System page describes the install in Go's terms: the
+Go version and platform, the `SHIELDON_*` environment variables, where
+each kind of data is kept, and health checks (the database answers, each
+store reads, the stored credentials open, the pipeline's order, the edge
+firewalls, an Owner can sign in). The audit log records every sign-in
+and account change, in memory (the newest 10000 entries) or in the
+`shieldon_panel_audit` table (`panel.SQLAuditStore`, for a panel
+reachable from the internet); `Prune(ctx, before)` deletes the older
+entries.
+
 Behind a proxy or a load balancer, give the panel the middleware's
 visitor factory (`Options.Visitors`), so the sign-in throttle and the
 last sign-in see the client's address. With several servers, keep the
@@ -449,12 +481,13 @@ database, and share the counters (`Options.Counters`):
 
 ```go
 d, err := sqlstore.NewDatabase(db, enums.DialectMySQL, sqlstore.DefaultPrefix) // db: your *sql.DB and driver
-err = panel.SQLSchema(d).Create(ctx) // shieldon_panel_users, _sessions, _files
+err = panel.SQLSchema(d).Create(ctx) // shieldon_panel_users, _sessions, _files, _audit
 p, err := panel.New(panel.Options{
 	SecretKey:       key, // the same on every server
 	Accounts:        panel.NewSQLAccountStore(d),
 	Sessions:        panel.NewSQLSessionStore(d, nil), // or panel.NewCacheSessionStore over a shared cache
 	TwoFactorPolicy: panel.NewSQLTwoFactorPolicy(d),
+	Audit:           panel.NewSQLAuditStore(d),
 })
 ```
 

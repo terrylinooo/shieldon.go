@@ -51,8 +51,8 @@ func onSQLite(t testing.TB, dialect enums.Dialect) *sqlstore.Database {
 	return withTables(t, db, enums.DialectSQLite, dialect, sqlTestPrefix)
 }
 
-// withTables creates the panel's tables in db as schemaDialect writes
-// them, and returns a Database of dialect over them.
+// withTables creates the panel's tables and the firewall's in db as
+// schemaDialect writes them, and returns a Database of dialect over them.
 func withTables(t testing.TB, db *sql.DB, schemaDialect, dialect enums.Dialect, prefix string) *sqlstore.Database {
 	t.Helper()
 	schemaDB, err := sqlstore.NewDatabase(db, schemaDialect, prefix)
@@ -60,6 +60,9 @@ func withTables(t testing.TB, db *sql.DB, schemaDialect, dialect enums.Dialect, 
 		t.Fatal(err)
 	}
 	if err := SQLSchema(schemaDB).Create(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlstore.NewSchema(schemaDB).Create(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	d, err := sqlstore.NewDatabase(db, dialect, prefix)
@@ -114,6 +117,9 @@ func sqlBackends() []sqlBackend {
 				if err := SQLSchema(d).Drop(context.Background()); err != nil {
 					t.Errorf("drop: %v", err)
 				}
+				if err := sqlstore.NewSchema(d).Drop(context.Background()); err != nil {
+					t.Errorf("drop: %v", err)
+				}
 			})
 			return d
 		}})
@@ -122,9 +128,23 @@ func sqlBackends() []sqlBackend {
 }
 
 // sqlStores are the SQL stores over SQLite, for a fixture.
-func sqlStores(t testing.TB, c *clock.Frozen) (AccountStore, SessionStore) {
-	d := onSQLite(t, enums.DialectSQLite)
-	return NewSQLAccountStore(d), NewSQLSessionStore(d, c.Now)
+func sqlStores(t testing.TB, c *clock.Frozen) stores {
+	return sqlStoresOn(onSQLite(t, enums.DialectSQLite), c)
+}
+
+// sqlStoresOn are the SQL stores on d: the panel's and the firewall's.
+func sqlStoresOn(d *sqlstore.Database, c *clock.Frozen) stores {
+	return stores{
+		accounts: NewSQLAccountStore(d),
+		sessions: NewSQLSessionStore(d, c.Now),
+		audit:    NewSQLAuditStore(d),
+		firewall: Firewall{
+			Rules:     sqlstore.NewRuleRepository(d, c),
+			Logs:      sqlstore.NewLogRepository(d),
+			Settings:  sqlstore.NewSettingsRepository(d),
+			EdgeState: sqlstore.NewEdgeStateRepository(d),
+		},
+	}
 }
 
 func TestSQLAccountStore(t *testing.T) {
@@ -205,10 +225,7 @@ func TestReplaysTheCasesOnRealDatabases(t *testing.T) {
 	}
 	for _, b := range backends {
 		t.Run(b.name, func(t *testing.T) {
-			replayCases(t, func(t testing.TB, c *clock.Frozen) (AccountStore, SessionStore) {
-				d := b.open(t)
-				return NewSQLAccountStore(d), NewSQLSessionStore(d, c.Now)
-			})
+			replayCases(t, func(t testing.TB, c *clock.Frozen) stores { return sqlStoresOn(b.open(t), c) })
 		})
 	}
 }
@@ -286,7 +303,7 @@ func TestTheUniqueIndexRefusesAUsernameCreatedMeanwhile(t *testing.T) {
 }
 
 // The panel's tables are the TypeScript port's (shieldon.js
-// PanelSqlSchema: panel_users, panel_sessions and panel_files, statement for
+// PanelSqlSchema: panel_users, panel_sessions, panel_files and panel_audit, statement for
 // statement), with the PHP package's shieldon_users columns.
 func TestTheSQLSchemaIsThePorts(t *testing.T) {
 	var got strings.Builder

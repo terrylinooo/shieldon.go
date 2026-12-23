@@ -93,7 +93,7 @@ describe('the logo card on the Settings screen', () => {
   it('says which logo is in use', async () => {
     const cases: [LogoState, string][] = [
       [none, 'Shieldon’s own logo'],
-      [{ ...none, url: 'https://cdn.example.com/logo.png' }, 'Set in config/shieldon.php'],
+      [{ ...none, url: 'https://cdn.example.com/logo.png' }, 'Set in the app\'s configuration'],
       [custom, 'Uploaded here'],
     ];
 

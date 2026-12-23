@@ -59,9 +59,15 @@ type Shieldon struct {
 	Accounts        panel.AccountStore
 	TwoFactorPolicy panel.TwoFactorPolicy
 	Sessions        panel.SessionStore
-	Clock           contracts.Clock
+	// Audit keeps the panel's audit log: in the database for sqlite,
+	// mysql and pgsql, in memory otherwise.
+	Audit panel.AuditStore
+	Clock contracts.Clock
 
 	panel *PanelConfig
+	cfg   Config
+	// counters and sessions are the drivers chosen for them.
+	counters, sessions enums.StoreDriver
 }
 
 // Build checks cfg and builds its stores. It reads no environment
@@ -107,7 +113,7 @@ func Build(cfg Config) (*Shieldon, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Shieldon{Driver: driver, Clock: cfg.Clock, panel: panelConfig}
+	s := &Shieldon{Driver: driver, Clock: cfg.Clock, panel: panelConfig, cfg: cfg, counters: counters, sessions: sessions}
 	if s.Clock == nil {
 		s.Clock = clock.System{}
 	}
@@ -127,6 +133,10 @@ func Build(cfg Config) (*Shieldon, error) {
 		s.EdgeState = sqlstore.NewEdgeStateRepository(s.Database)
 		s.Accounts = panel.NewSQLAccountStore(s.Database)
 		s.TwoFactorPolicy = panel.NewSQLTwoFactorPolicy(s.Database)
+		s.Audit = panel.NewSQLAuditStore(s.Database)
+	}
+	if s.Audit == nil {
+		s.Audit = panel.NewMemoryAuditStore()
 	}
 	var files contracts.Cache
 	switch driver {
@@ -354,6 +364,24 @@ func (s *Shieldon) PanelOptions() (panel.Options, error) {
 		return panel.Options{}, refuse(keyPanelSecretKey,
 			"panel.secret_key is required for the panel: at least %d random bytes (or %s).", panel.MinSecretKey, EnvPanelSecretKey)
 	}
+	audit := p.Audit
+	if audit == nil {
+		audit = s.Audit
+	}
+	firewall := p.Firewall
+	if firewall.Rules == nil {
+		firewall.Rules = s.Rules
+	}
+	if firewall.Logs == nil {
+		firewall.Logs = s.Logs
+	}
+	if firewall.Settings == nil {
+		firewall.Settings = s.Settings
+	}
+	if firewall.EdgeState == nil {
+		firewall.EdgeState = s.EdgeState
+	}
+	firewall.Environment = s.under(firewall.Environment)
 	return panel.Options{
 		Path:            p.Path,
 		SecretKey:       []byte(p.SecretKey),
@@ -366,11 +394,12 @@ func (s *Shieldon) PanelOptions() (panel.Options, error) {
 		Sessions:        s.Sessions,
 		Counters:        s.Counters,
 		Visitors:        p.Visitors,
-		Audit:           p.Audit,
+		Audit:           audit,
 		TwoFactorPolicy: s.TwoFactorPolicy,
 		Logo:            p.Logo,
 		Hasher:          p.Hasher,
 		Nonce:           p.Nonce,
+		Firewall:        firewall,
 		Clock:           s.Clock,
 		Logger:          p.Logger,
 	}, nil

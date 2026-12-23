@@ -34,11 +34,12 @@ const (
 	usersTable    = "panel_users"
 	sessionsTable = "panel_sessions"
 	filesTable    = "panel_files"
+	auditTable    = "panel_audit"
 )
 
 // SQLTables returns the tables of SQLSchema, without the prefix, in the
 // order it creates them.
-func SQLTables() []string { return []string{usersTable, sessionsTable, filesTable} }
+func SQLTables() []string { return []string{usersTable, sessionsTable, filesTable, auditTable} }
 
 // SQLSchema returns the schema of the panel's tables in db (Create,
 // Drop, Statements), beside the firewall's (sqlstore.NewSchema) and with
@@ -56,6 +57,11 @@ func SQLTables() []string { return []string{usersTable, sessionsTable, filesTabl
 //   - panel_files (SQLTwoFactorPolicy): small named documents, as the PHP
 //     package's shieldon_files: the name, a media type, the content and
 //     when it changed.
+//   - panel_audit (SQLAuditStore): the audit log, an entry a row, as the
+//     PHP package's shieldon_audit and shieldon.js's panel_audit: the
+//     actor's type, id and name, the event and its resource, the target,
+//     the details before and after as JSON (before_json, after_json), the
+//     address, the User-Agent and when.
 func SQLSchema(db *sqlstore.Database) sqlstore.Schema {
 	types := sqlstore.NewSchema(db).Types()
 	bigint := types.BigInt
@@ -100,6 +106,20 @@ func SQLSchema(db *sqlstore.Database) sqlstore.Schema {
 			"content " + content + " NOT NULL",
 			"updated_at " + bigint + " NOT NULL",
 		}},
+		{Name: auditTable, Columns: []string{
+			types.ID,
+			"actor_type VARCHAR(16) NOT NULL",
+			"actor_id VARCHAR(64) NULL",
+			"actor_name VARCHAR(191) NOT NULL",
+			"event VARCHAR(64)" + types.Binary + " NOT NULL",
+			"resource VARCHAR(32)" + types.Binary + " NOT NULL",
+			"target VARCHAR(255) NULL",
+			"before_json TEXT NULL",
+			"after_json TEXT NULL",
+			"ip VARCHAR(45) NULL",
+			"user_agent VARCHAR(512) NULL",
+			"created_at " + bigint + " NOT NULL",
+		}, Indexes: []sqlstore.IndexDef{{Suffix: "_created_at_index", Columns: []string{"created_at"}}}},
 	})
 	return schema
 }

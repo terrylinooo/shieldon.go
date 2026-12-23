@@ -155,8 +155,18 @@ type PanelConfig struct {
 	Sessions StoreConfig `json:"sessions"`
 
 	// The options of panel.Options a JSON file cannot hold.
-	Visitors *httpx.VisitorFactory      `json:"-"`
-	Audit    panel.AuditLog             `json:"-"`
+	Visitors *httpx.VisitorFactory `json:"-"`
+	// Audit keeps the audit log. nil: the configured database's
+	// (panel.SQLAuditStore), or one in memory for driver memory or file.
+	Audit panel.AuditStore `json:"-"`
+	// Firewall is what the panel's pages show of the firewall: the
+	// pipeline, the trusted edge, the CAPTCHA drivers... Its stores, when
+	// nil, are the configured ones; each field of its Environment left
+	// empty is the configuration's, and its Environment.Checks run after
+	// the configuration's. The rest (Pipeline, Disabled, LogsDisabled,
+	// TrustedEdge, TrustedBots, CaptchaDrivers...) is the app's to give:
+	// see pipeline.LayoutOf.
+	Firewall panel.Firewall             `json:"-"`
 	Logo     panel.LogoStore            `json:"-"`
 	Hasher   panel.PasswordHasher       `json:"-"`
 	Nonce    func(*http.Request) string `json:"-"`
@@ -335,6 +345,7 @@ var (
 		keySessionsCache:      "Panel.Sessions.Cache",
 		"panel.visitors":      "Panel.Visitors",
 		"panel.audit":         "Panel.Audit",
+		"panel.firewall":      "Panel.Firewall",
 		"panel.logo":          "Panel.Logo",
 		"panel.hasher":        "Panel.Hasher",
 		"panel.nonce":         "Panel.Nonce",

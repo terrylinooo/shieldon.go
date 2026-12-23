@@ -3,7 +3,7 @@
 # "A port's screenshots"), for the pages this port serves so far, compared
 # with the committed baselines:
 #
-#   scripts/panel-screenshots.sh                 # Login and Account
+#   scripts/panel-screenshots.sh                 # every page served (SERVED below)
 #   scripts/panel-screenshots.sh Login,Account,Users
 #   FUZZY=1 scripts/panel-screenshots.sh         # another Chromium than browser.json's
 #   PORT=8765 OUT=shots scripts/panel-screenshots.sh
@@ -20,7 +20,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-PAGES="${1:-Login,Account}"
+# The pages this port serves, by pages.json's names (a page's phone shot,
+# Login--mobile, comes with it). panel/screenshots_test.go checks that they
+# are the screen cases the replay test takes in.
+SERVED="Login,Account,Dashboard,Rules,Logs,Audit,Users,Settings,System"
+PAGES="${1:-$SERVED}"
 PORT="${PORT:-8765}"
 OUT="${OUT:-shots/port}"
 

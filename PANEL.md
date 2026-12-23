@@ -69,10 +69,42 @@ these (`scripts/panel-diff.sh` lists them):
 | `test/challenge-form.test.ts`, `test/proof-of-work.test.ts`, `test/slider.test.ts`, `test/honeypot-plugin.test.ts` and `test/fixtures/{honeypot,proof-of-work-form.html,slider-form.html}` | left out | they test code the PHP package ships outside the panel (the CAPTCHA drivers' scripts in `src/Core/Captcha/scripts` and the honeypot's Vite plugin in `resources/vite`), at paths this repository does not have; the port's CAPTCHA scripts are `captcha/assets` |
 | `test/fixtures/rest-openapi.json` | added | above |
 | `go.mod`, `UPSTREAM` | added | above |
+| `src/i18n/port.ts` | added | this port's own words (below), every key in all 15 languages |
+| `src/i18n/index.tsx` | `DICTIONARIES` is `withPort({...})` | merges `port.ts` over the copied dictionaries, which stay unchanged |
+| `test/edge.test.tsx`, `test/edgepage.test.tsx`, `test/logo.test.tsx`, `test/system.test.tsx` | the English words they look for are `port.ts`'s | they find the reworded messages |
+
+### The frontend's own words
 
 The frontend's own words that name PHP or Laravel (contract README, "The
-frontend's own words") are unchanged; none is on the login or account
-pages, and a later stage settles them.
+frontend's own words") are reworded for Go on the pages this port serves,
+in `src/i18n/port.ts`, kept apart from the copied dictionaries so that an
+update copies those over unchanged. The keys, in every language:
+
+| Key | PHP says | This port says |
+| --- | --- | --- |
+| `edge.unreadable` | run `php artisan migrate` | run `shieldon migrate` |
+| `secret.hintConfig` | comes from `.env` or `config/shieldon.php` | comes from the app's configuration |
+| `logo.configured` | set in `config/shieldon.php` | set in the app's configuration |
+| `system.intro` | without opening `.env` or running artisan | without opening the configuration or running a command |
+| `system.healthIntro`, `system.healthNetworkIntro` | the checks of `php artisan shieldon:doctor` (`--edge`) | the panel's health checks (with the network checks) |
+| `system.envVar` | `.env:` | `Environment variable:` |
+| `system.storageIntro` | the counters in a cache store, `php artisan cache:clear` | where the app's configuration keeps them; starting the counters over lifts no ban |
+| `system.storage.settings.what` | over `config/shieldon.php` | over the app's configuration |
+| `system.storage.hint.sqlite` | an sqlite file on this server | an sqlite file, or this process's memory (the `memory` and `file` drivers) |
+| `system.storage.hint.single_server`, `system.storage.hint.cacheSqlite` | use the cache stores `redis`, `memcached` or `database` (Laravel's) | `counters.driver` `database` on MySQL or PostgreSQL, or `cache` over a Redis every server shares |
+| `system.row.go`, `system.row.platform`, `system.row.secret_key`, `system.row.secure_cookie`, `system.row.database` | (none: PHP's rows are PHP, Laravel) | the labels of the System page's Go rows |
+
+Two words of served pages stay PHP's: `settings.intro` (the Settings
+page's "replaces the one in config/shieldon.php"), because the Settings
+screenshot must match the contract's baseline pixel for pixel and the
+System page is the only one the contract lets differ (the contract's
+list of these words leaves `settings.intro` out, and its allow-list has
+no region for it: both are the PHP repository's to change, after which
+`port.ts` takes the key); and
+`help.edge.providers.google.credentials`, shown only on the Edge
+firewalls page, whose screen case is a later stage's. The words of the
+pages still to come (Rule components, probes, honeypot, MCP, the edge
+ranges) are settled with their pages.
 
 ## Serving
 
@@ -87,6 +119,7 @@ default; mount it at `Path()` and `Path() + "/"`):
 | `GET /logo` | `getLogo` | the uploaded logo, signed in only; 404 while there is none |
 | `GET /static/{file}` | (none: PHP serves them from `public/vendor/shieldon`) | the built files; those under `assets/` (hashed names) are cached for a year, `immutable`, the favicons for an hour, each with an `ETag` |
 | `/api/auth/...`, `/api/account...` | the sign-in and account operations | below ("Signing in and the account") |
+| `GET /api/dashboard`, `/api/rules`, `/api/rules/{ip}`, `/api/logs`, `/api/audit`, `/api/users`, `/api/settings`, `/api/edge`, `/api/system`, `POST /api/system/network-checks` | `getDashboard`, `listRules`, `getRule`, `listLogs`, `listAudit`, `listUsers`, `getSettings`, `getEdge`, `getSystem`, `runNetworkChecks` | below ("The firewall's pages") |
 | `/api/...` (the others) | | 404 until their stage lands |
 
 Every route is an entry of the operations table (`panel/operations.go`):
@@ -154,7 +187,7 @@ the process; the sign-in throttle and route limits count in the
 configured counters (`counters.driver`). The panel's options are the
 `panel` section (`path`, `secret_key`, `session_minutes`,
 `secure_cookie`, `cookie_name`, `app_name`, `locale`, and in code the
-visitor factory, the audit hook, the logo, the hasher, the nonce and the
+visitor factory, the audit log's store, the firewall's pages (`panel.Firewall`), the logo, the hasher, the nonce and the
 logger); `PanelOptions()` of what `setup.Build` returns gives
 `panel.Options` over the configured stores, `Panel()` the panel itself,
 and `Migrate` creates the panel's tables with the firewall's. Without
@@ -365,20 +398,19 @@ counts on its own. A sliding count would need the previous window's
 count weighted by time, which changes `Retry-After` and the counts the
 cases record, so it is left for a later, contract-wide change.
 
-The client's address (the throttle, the last sign-in, the audit hook) is
+The client's address (the throttle, the last sign-in, the audit log) is
 the remote address, or with `Options.Visitors` the client behind the
 trusted proxies, read as the middleware reads it (give both the same
 `httpx.VisitorFactory`).
 
-`Options.Audit` (`panel.AuditLog`) gets the events PHP's audit log
+`Options.Audit` (`panel.AuditStore`, in memory when nil) keeps the events PHP's audit log
 records here: `session.login` (with the second factor used, and the
 recovery codes left after one), `session.login_failed`,
 `session.two_factor_failed`, `session.confirm`, `session.confirm_failed`,
 `session.logout`, `account.password`, `account.two_factor_enabled`,
 `account.two_factor_setup_failed`, `account.two_factor_disabled` and
 `account.recovery_codes`, with the actor, the address and the
-`User-Agent`. The audit log's store and page (`listAudit`) are a later
-stage; until then an app may keep the entries itself.
+`User-Agent`; `listAudit` reads them ("The audit log" below).
 
 ## The admin command
 
@@ -472,15 +504,113 @@ or read through any other `io.Reader`, it is one line of standard input.)
 
 Against PHP's `shieldon:admin`: `delete` waits for the API keys (an
 account's keys go with it), and the changes are not written to the audit
-log yet (the audit store comes with the audit API).
+log yet (they come with the user operations' stage).
+
+## The firewall's pages
+
+The pages that read the firewall (`panel/firewall_api.go`,
+`panel/system.go`) read the stores of `Options.Firewall`
+(`panel.Firewall`): `Rules`, `Logs`, `Settings`, `EdgeState` (each in
+memory when nil), the settings `Schema` and `Defaults` (the PHP package's
+`config/shieldon.php` defaults, `panel.DefaultSettings`), the
+`SettingsSecrets` box (AES-256-GCM under a key derived from the panel's
+`SecretKey` when nil), the app's inspection `Pipeline`, `TrustedEdge`,
+`TrustedBots`, `EdgeHTTP` (the System page's network checks) and the
+`Environment` the System page describes. `setup.Build` fills the stores
+and each empty field of the `Environment` from the configuration
+("Choosing the storage" in the README; an app's own `Environment.Checks`
+run after the configuration's). The app gives the rest, which only it
+knows: the `Pipeline` (`pipeline.LayoutOf(p)` for a pipeline built in
+code, its stages switched on and the other built-ins off; without it the
+dashboard lists no stage and the System page skips the pipeline's
+checks), `Disabled`, `LogsDisabled`, `TrustedEdge`, `TrustedBots`,
+`CaptchaDrivers` and `EdgeHTTP`. Each answer is
+PHP's controller's:
+
+| Operation | What it reads |
+| --- | --- |
+| `getDashboard` | `queries.Dashboard`: the counts, the last day's chart, the newest log entries, the stages in force (the Core's names for the built-in ones: `IpRule`..., an app's own by its type's name, `component:<id>`); the page's edge card is `getEdge`'s |
+| `listRules`, `getRule` | the rules, filtered, paged and with each ban's place at the edge (synced, partial, pending, excluded, and why, per driver), as PHP's `EdgeStatus` |
+| `listLogs` | the firewall log, filtered by address, action, reason and time, as Laravel validates the query (422 with its messages) |
+| `listAudit` | the audit log (below) |
+| `listUsers` | the accounts, the role presets, the permission matrix and the two-factor policy |
+| `getSettings` | every setting of the panel's schema with its value, default and choices; the edge credentials only with `edge_credentials:view`, never their values |
+| `getEdge` | the edge drivers, their problems (no credentials, a driver unknown, a credential that no longer opens), the sync records |
+| `getSystem`, `runNetworkChecks` | the install (Go, the platform, the panel), the features, the environment variables, where each kind of data is kept, and the health checks (below) |
+
+A store that fails is a 500 and a line in the panel's log, but for the
+edge state of the rules list, which leaves the edge column out. A
+credential is never shown, logged or quoted in a problem: errors from an
+edge provider go through `edge.Describe`.
+
+### The audit log
+
+`panel.AuditStore` (`Record`, `Query`, `Count`) keeps what the panel
+records (the sign-in and account events now, every change later):
+`panel.MemoryAuditStore` (the default) or `panel.SQLAuditStore`, the
+`shieldon_panel_audit` table `panel.SQLSchema` creates beside the
+accounts' (shieldon.js's columns, newest first by `created_at` then
+`id`, the actor found by `LIKE` with its own `%`, `_` and `!` escaped).
+`setup` keeps it in the SQL database for the SQL drivers, in memory for
+`memory` and `file`. Each text is cut to its column's length before it
+is recorded.
+
+`MemoryAuditStore` keeps only the newest `panel.DefaultMemoryAuditEntries`
+(10000) entries (`panel.NewLimitedMemoryAuditStore(n)` for another
+limit): every failed sign-in is recorded, with up to 512 characters of
+`User-Agent`, and the throttle limits them per address only, so without
+the limit a flood from many addresses would grow the process's memory;
+with it, the oldest entries go instead, and a flood can push the real
+ones out. A panel reachable from the internet is better given
+`SQLAuditStore` (a SQL `database.driver` in `setup`), which keeps every
+entry until it is pruned. `Prune(ctx, before)` (PHP's
+`AuditStore::prune`) deletes the entries recorded before a time, in
+both stores (`SQLAuditStore`: one `DELETE ... WHERE created_at < ?`
+through the index on `created_at`). PHP's `shieldon:prune` command and
+its `shieldon.audit.retention_days` (365 days) are not in this port yet:
+an app prunes on its own schedule, say
+`store.Prune(ctx, time.Now().AddDate(0, 0, -365))` once a day on one
+server. An actor type the SQL store does not know reads as a guest, as
+in PHP. The actor filter folds case as each store can: the memory store
+every letter (`strings.ToLower`), SQLite's `LOWER()` only ASCII ones (as
+PHP's on SQLite), so a filter with other letters in another case can
+match differently there.
+
+The lists' time filters take what Laravel's `date` rule does after the
+contract's pattern, the hour 24 and the second 60 rolled over as PHP's
+`strtotime` has them (`2026-12-01T24:00` is the next day's midnight). A
+filter given as an array (`page[]=1`) is refused on the same field, with
+"must be a string" where Laravel says "must be an integer"; the cases
+compare only the fields.
+
+### The System page
+
+The page is PHP's `SystemReport` with Go's rows: the Go version and the
+platform instead of PHP and Laravel, `panel.Environment.Variables` (the
+eight `SHIELDON_*` variables `setup.ConfigFromEnv` reads, the secret key
+only "set") instead of `.env`, `ConfigFile` (`setup.ConfigFromEnv`), and
+the storage of the counters, rules, logs and settings as the
+configuration chooses them (single server for `memory`, `file` and
+SQLite; shared for MySQL and PostgreSQL). The health checks are PHP's
+`shieldon:doctor` checks that mean something here: the database answers
+(`Environment.Checks`), each store reads, the settings are valid, the
+stored credentials open, the pipeline's order and switches (stages gone,
+`pipeline.Judge`'s findings), the CAPTCHA driver, each edge firewall
+(asked for its list by the network checks, at most 3 a minute), the
+exclusions and the cap, dry run, the last syncs, and whether an Owner
+can sign in.
 
 ## The contract's cases
 
 `panel/contract_test.go` replays every case of `contracts/panel/cases`
-whose every step is an operation of the table: 76 of 397, the Login and
-Account page cases among them. Each runs on a freshly loaded seed (the
+whose every step is an operation of the table: 134 of 397, the Login,
+Account, Dashboard, Rules, Logs, Audit log, Users, Settings and System
+page cases among them. Each runs on a freshly loaded seed (the
 accounts with their passwords hashed, their TOTP secrets sealed and
-their recovery codes hashed; the two-factor policy) with the clock
+their recovery codes hashed; the two-factor policy; the rules, the log,
+the audit log, the settings with their credentials sealed, the
+components, the pipeline's stored order and the edge's sync records and
+Cloudflare list) with the clock
 frozen at the seed's `now` and moved only by a step's `advance`; the
 actor signs in through the API (`GET /api/auth/session`, the password,
 the TOTP code at the clock's time; 20 minutes before `now` without sudo
@@ -493,16 +623,16 @@ checked against `openapi.json`: a documented status, and a body that
 fits its schema (a checker of the contract's JSON Schema subset,
 `panel/schema_test.go`).
 
-The 321 others need operations of later stages. The test fails when a
-case of an operation served here is skipped, but for these four, each of
+The 263 others need operations of later stages. The test fails when a
+case of an operation served here is skipped, but for these two, each of
 which also calls a later stage's operation: `confirmPassword.json`
-(`createUser`), `disableTwoFactor--required.json`
-(`updateTwoFactorPolicy`), `logout.json` (`getDashboard`) and
-`verifyTwoFactor--recovery-code.json` (`listAudit`); the page cases of
-the other pages wait for their pages' API.
+(`createUser`) and `disableTwoFactor--required.json`
+(`updateTwoFactorPolicy`); the page cases of the other pages wait for
+their pages' API.
 
-The same cases run again over the SQL stores (`SQLAccountStore` and
-`SQLSessionStore` on SQLite), and the stores themselves (with
+The same cases run again over the SQL stores (`SQLAccountStore`,
+`SQLSessionStore`, `SQLAuditStore` and the firewall's `sqlstore`
+repositories on SQLite), and the stores themselves (with
 `SQLTwoFactorPolicy`) run the contract suites the memory, file and cache stores run (`panel/stores_test.go`),
 on SQLite as the `sqlite` and the `pgsql` dialect (PostgreSQL's
 placeholders and upserts are SQLite's too) through the test-only driver
@@ -523,7 +653,7 @@ SHIELDON_TEST_PGSQL_DSN='postgres://shieldon:shieldon@127.0.0.1:5432/shieldon' \
 ## Screenshots
 
 ```sh
-scripts/panel-screenshots.sh                  # Login (desktop and phone) and Account
+scripts/panel-screenshots.sh                  # every page served: Login, Account, Dashboard, Rules, Logs, Audit, Users, Settings, System (and the phone shots)
 scripts/panel-screenshots.sh Login,Account    # the pages, by pages.json's names
 FUZZY=1 scripts/panel-screenshots.sh          # with a Chromium other than browser.json's
 ```
@@ -532,18 +662,17 @@ starts the panel on the seed (`TestFixtureServer` in
 `panel/fixture_server_test.go`, a test that serves only when
 `SHIELDON_PANEL_FIXTURE` names an address, on `127.0.0.1`, until it is
 stopped: the seed loaded as in the replay, the clock frozen at `now`,
-CSRF checks on), takes the screenshots with the contract's harness
+CSRF checks on, and the System page given a fixed environment of the
+`memory` driver), takes the screenshots with the contract's harness
 (`--base-url`), and compares them with `contracts/panel/screenshots`. The
 screenshots, and a diff image of each that differs, are in `shots/port`
 (ignored by git). In Chromium 159.0.8154.112 (`browser.json`'s), Login,
-Login--mobile and Account match the baselines with 0 differing pixels.
-
-The harness checks the sign-in it makes from the newest entry of `GET
-/api/audit`, which the audit log's stage serves. Until then the fixture
-server answers that one request itself, from the entries the panel gave
-its `Options.Audit` hook (so the check still reads the address and
-`User-Agent` the panel recorded); it is a test, nothing of it is in the
-package.
+Login--mobile, Account, Dashboard, Dashboard--mobile, Rules,
+Rules--mobile, Logs, Audit, Users and Settings match the baselines with
+0 differing pixels; System is on the contract's allow-list (it shows
+Go's rows, not PHP's) and is looked at instead. The harness checks the
+sign-in it makes from the newest entry of `GET /api/audit`, which the
+panel now serves.
 
 ## Updating from the PHP repository
 

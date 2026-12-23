@@ -50,7 +50,7 @@ func TestTheCommandsUsage(t *testing.T) {
 }
 
 // fileNote is what migrate says of driver file's volatile stores.
-const fileNote = "Note: driver file keeps the panel's accounts, the counters and the sessions there; the rules, logs, settings and edge state stay in memory, so the bans are lost at a restart (give them a SQL database where that matters).\n"
+const fileNote = "Note: driver file keeps the panel's accounts, the counters and the sessions there; the rules, logs, settings, edge state and the panel's audit log stay in memory, so the bans are lost at a restart (give them a SQL database where that matters).\n"
 
 func TestMigratesTheConfiguredDatabase(t *testing.T) {
 	// The memory driver: nothing to do.

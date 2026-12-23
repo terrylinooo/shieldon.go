@@ -3,29 +3,124 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/terrylinooo/shieldon.go/access"
+	"github.com/terrylinooo/shieldon.go/actions"
 	"github.com/terrylinooo/shieldon.go/auth"
+	"github.com/terrylinooo/shieldon.go/components"
+	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/inspection"
+	"github.com/terrylinooo/shieldon.go/logs"
+	"github.com/terrylinooo/shieldon.go/pipeline"
+	"github.com/terrylinooo/shieldon.go/rules"
 )
 
 // contractDir is the port's copy of the PHP repository's contracts/panel.
 const contractDir = "../contracts/panel"
 
 // contractSeed is what this stage loads of contracts/panel/seed.json: the
-// frozen instant, the client, the accounts and the two-factor policy.
+// frozen instant, the client, the accounts, the two-factor policy, the
+// rules, the firewall log, the audit log, the stored settings, the
+// pipeline (over the seed's components) and the edge's state.
 type contractSeed struct {
 	Now    time.Time `json:"now"`
 	Client struct {
 		IP        string `json:"ip"`
 		UserAgent string `json:"user_agent"`
 	} `json:"client"`
-	Users           []seedUser   `json:"users"`
-	TwoFactorPolicy []enums.Role `json:"two_factor_policy"`
+	Users           []seedUser       `json:"users"`
+	TwoFactorPolicy []enums.Role     `json:"two_factor_policy"`
+	Rules           []seedRule       `json:"rules"`
+	Logs            []seedLog        `json:"logs"`
+	Audit           []seedAudit      `json:"audit"`
+	Settings        map[string]any   `json:"settings"`
+	Components      []map[string]any `json:"components"`
+	Pipeline        pipeline.Stored  `json:"pipeline"`
+	Edge            struct {
+		Syncs      []seedSync `json:"syncs"`
+		Cloudflare struct {
+			Items []string `json:"items"`
+		} `json:"cloudflare"`
+	} `json:"edge"`
+}
+
+// seedRule is one of the seed's rules.
+type seedRule struct {
+	IP            string         `json:"ip"`
+	Type          enums.RuleType `json:"type"`
+	Reason        enums.Reason   `json:"reason"`
+	CreatedAt     time.Time      `json:"created_at"`
+	ExpiresAt     *time.Time     `json:"expires_at"`
+	Attempts      int            `json:"attempts"`
+	LastAttemptAt *time.Time     `json:"last_attempt_at"`
+}
+
+// seedLog is one of the seed's firewall log entries.
+type seedLog struct {
+	ID         int64        `json:"id"`
+	IP         string       `json:"ip"`
+	Action     enums.Action `json:"action"`
+	Reason     enums.Reason `json:"reason"`
+	Detail     *string      `json:"detail"`
+	Method     string       `json:"method"`
+	Path       string       `json:"path"`
+	UserAgent  string       `json:"user_agent"`
+	OccurredAt time.Time    `json:"occurred_at"`
+}
+
+// seedAudit is one of the seed's audit entries.
+type seedAudit struct {
+	ID    int64 `json:"id"`
+	Actor struct {
+		Type enums.AuditActorType `json:"type"`
+		ID   *string              `json:"id"`
+		Name string               `json:"name"`
+	} `json:"actor"`
+	Event     string         `json:"event"`
+	Resource  string         `json:"resource"`
+	Target    *string        `json:"target"`
+	Before    map[string]any `json:"before"`
+	After     map[string]any `json:"after"`
+	IP        *string        `json:"ip"`
+	UserAgent *string        `json:"user_agent"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
+// seedSync is one of the seed's edge syncs.
+type seedSync struct {
+	Name       string         `json:"name"`
+	Provider   string         `json:"provider"`
+	SyncedAt   time.Time      `json:"synced_at"`
+	Added      int            `json:"added"`
+	Removed    int            `json:"removed"`
+	Unchanged  int            `json:"unchanged"`
+	Duplicates int            `json:"duplicates"`
+	OverCap    int            `json:"over_cap"`
+	Excluded   map[string]int `json:"excluded"`
+	Error      *string        `json:"error"`
+	Held       []string       `json:"held"`
+}
+
+// orZero is a nullable time.
+func orZero(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
+}
+
+func orEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // seedUser is one of the seed's accounts.
@@ -69,6 +164,14 @@ func readSeed(t testing.TB) contractSeed {
 // the seed's now (README "Replaying the cases": each section into the
 // port's own stores, as it stores such a record: the passwords hashed,
 // the TOTP secrets sealed, the recovery codes hashed).
+//
+// The firewall's sections go into the firewall's stores the panel reads:
+// the rules, the log entries in their order (so they get the seed's ids),
+// the audit entries likewise, the settings through actions.UpdateSettings
+// (the credential sealed), the edge syncs as the sync records them; the
+// pipeline is the built-in stages and the seed's components with the
+// seed's order and switches stored over them, and the edge's Cloudflare
+// list answers the network checks with the seed's items.
 func seeded(t testing.TB, seed contractSeed, changes ...func(*Options)) *fixture {
 	t.Helper()
 	return seededOn(t, seed, memoryStores, changes...)
@@ -77,7 +180,11 @@ func seeded(t testing.TB, seed contractSeed, changes ...func(*Options)) *fixture
 // seededOn is seeded over the stores stores gives.
 func seededOn(t testing.TB, seed contractSeed, stores storesFunc, changes ...func(*Options)) *fixture {
 	t.Helper()
-	changes = append([]func(*Options){func(o *Options) { o.TwoFactorPolicy = NewMemoryTwoFactorPolicy(seed.TwoFactorPolicy...) }}, changes...)
+	changes = append([]func(*Options){func(o *Options) {
+		o.TwoFactorPolicy = NewMemoryTwoFactorPolicy(seed.TwoFactorPolicy...)
+		o.Firewall.Pipeline = seedPipeline(t, seed)
+		o.Firewall.EdgeHTTP = &fakeEdge{items: seed.Edge.Cloudflare.Items}
+	}}, changes...)
 	f := newFixtureOn(t, stores, changes...)
 	f.clock.Set(seed.Now)
 	ctx := context.Background()
@@ -108,5 +215,100 @@ func seededOn(t testing.TB, seed contractSeed, stores storesFunc, changes ...fun
 			t.Fatalf("seed %s: %d, %v", u.Username, id, err)
 		}
 	}
+	loadFirewall(t, f, seed)
 	return f
+}
+
+// loadFirewall loads the firewall's sections of the seed.
+func loadFirewall(t testing.TB, f *fixture, seed contractSeed) {
+	t.Helper()
+	ctx := context.Background()
+	fw := &f.panel.firewall
+	for _, r := range seed.Rules {
+		rule, err := rules.NewRule(r.IP, r.Type, r.Reason, r.CreatedAt, orZero(r.ExpiresAt), r.Attempts, orZero(r.LastAttemptAt))
+		if err == nil {
+			err = fw.Rules.Save(ctx, rule)
+		}
+		if err != nil {
+			t.Fatalf("seed rule %s: %v", r.IP, err)
+		}
+	}
+	for _, l := range seed.Logs {
+		entry, err := logs.NewEntry(l.IP, l.Action, l.Reason, l.OccurredAt,
+			logs.WithDetail(orEmpty(l.Detail)), logs.WithMethod(l.Method), logs.WithPath(l.Path), logs.WithUserAgent(l.UserAgent))
+		if err == nil {
+			err = fw.Logs.Append(ctx, entry)
+		}
+		if err != nil {
+			t.Fatalf("seed log %d: %v", l.ID, err)
+		}
+	}
+	for _, a := range seed.Audit {
+		err := f.panel.audit.Record(ctx, AuditEntry{
+			ActorType: a.Actor.Type, ActorID: orEmpty(a.Actor.ID), ActorName: a.Actor.Name, Event: a.Event, Resource: a.Resource,
+			Target: orEmpty(a.Target), Before: a.Before, After: a.After, IP: orEmpty(a.IP), UserAgent: orEmpty(a.UserAgent), At: a.CreatedAt,
+		})
+		if err != nil {
+			t.Fatalf("seed audit %d: %v", a.ID, err)
+		}
+	}
+	update := actions.NewUpdateSettings(fw.Settings, fw.Schema, actions.UpdateSettingsConfig{Static: fw.defaults, Secrets: fw.SettingsSecrets})
+	values := map[string]any{}
+	for key, value := range seed.Settings {
+		// JSON's numbers are whole here: the settings' integers.
+		if n, ok := value.(float64); ok {
+			value = int(n)
+		}
+		values[key] = value
+	}
+	if _, err := update.Update(ctx, values, nil); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+	for _, s := range seed.Edge.Syncs {
+		result := edge.SyncResult{
+			Name: s.Name, Provider: s.Provider, Added: s.Added, Removed: s.Removed, Unchanged: s.Unchanged,
+			Duplicates: s.Duplicates, OverCap: s.OverCap, Error: orEmpty(s.Error), Held: s.Held,
+		}
+		for _, why := range slices.Sorted(maps.Keys(s.Excluded)) {
+			result.Excluded = append(result.Excluded, edge.ExclusionCount{Why: why, Count: s.Excluded[why]})
+		}
+		if err := fw.EdgeState.Record(ctx, result, s.SyncedAt); err != nil {
+			t.Fatalf("seed edge sync %s: %v", s.Name, err)
+		}
+	}
+}
+
+// seedStages are the stages the PHP package's config/shieldon.php
+// switches on, in its order.
+var seedStages = []string{"ip", "rule_list", "trusted_bots", "honeypot", "probes", "user_agent", "header", "frequency"}
+
+// seedPipeline is the seed's pipeline: the stages of seedStages, the
+// other built-in stages and the seed's components, with its order and
+// switches stored over them.
+func seedPipeline(t testing.TB, seed contractSeed) func(context.Context) (*pipeline.Layout, error) {
+	t.Helper()
+	var configured, builtins, built []pipeline.Entry
+	for _, stage := range pipeline.BuiltinStages() {
+		entry := pipeline.Entry{Stage: stage.Describe(), Source: enums.StageSourceBuiltin, TypeName: inspection.TypeName(stage)}
+		builtins = append(builtins, entry)
+	}
+	for _, id := range seedStages {
+		configured = append(configured, builtins[slices.IndexFunc(builtins, func(e pipeline.Entry) bool { return e.ID() == id })])
+	}
+	for _, values := range seed.Components {
+		c, err := components.FromValues(values)
+		if err == nil {
+			c, err = c.WithID(int64(values["id"].(float64)))
+		}
+		if err != nil {
+			t.Fatalf("seed component: %v", err)
+		}
+		described, _ := c.Describe()
+		built = append(built, pipeline.Entry{Stage: described, Source: enums.StageSourcePanel, Component: c})
+	}
+	layout, err := pipeline.Arrange(configured, builtins, built, seed.Pipeline)
+	if err != nil {
+		t.Fatalf("seed pipeline: %v", err)
+	}
+	return func(context.Context) (*pipeline.Layout, error) { return layout, nil }
 }
