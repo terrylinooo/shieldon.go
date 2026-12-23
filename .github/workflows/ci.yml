@@ -71,6 +71,9 @@ jobs:
       - run: npm run typecheck
       # Runs the tests and fails below 100% coverage (see vite.config.ts).
       - run: npm run coverage
+      # Tailwind's source detection would scan the coverage report's HTML
+      # if no .gitignore kept it out; the build must not depend on that.
+      - run: rm -rf coverage
       - run: npm run build
 
       # A source change without a rebuild would leave panel/dist stale.

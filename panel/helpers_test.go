@@ -36,7 +36,7 @@ type fixture struct {
 
 // newFixture returns a panel over memory stores at seedNow, with opts
 // changed by each change.
-func newFixture(t *testing.T, changes ...func(*Options)) *fixture {
+func newFixture(t testing.TB, changes ...func(*Options)) *fixture {
 	t.Helper()
 	f := &fixture{accounts: NewMemoryAccountStore(), clock: clock.NewFrozen(seedNow), logs: &bytes.Buffer{}}
 	f.sessions = NewMemorySessionStore(f.clock.Now)

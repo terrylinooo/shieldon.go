@@ -450,10 +450,11 @@ var moduleImportsAllowed = map[string][]string{
 	// (checkMiddlewareIsTop).
 	"middleware": {"", "actions", "alerts", "captcha", "enums", "httpx", "inspection"},
 	// The admin panel (P1) sits beside the middleware: the accounts' rules
-	// and the second factor, the logo and the stores' helpers; it imports
-	// neither the Firewall nor the middleware. cmd/shieldon, the command
+	// and the second factor, the logo and the stores' helpers, the client
+	// address as the middleware reads it (httpx) and the in-memory counter
+	// store (storage); it imports neither the Firewall nor the middleware. cmd/shieldon, the command
 	// line, runs its admin command.
-	"panel":        {"access", "auth", "branding", "clock", "contracts", "enums", "internal/atomicfile", "internal/phpstr"},
+	"panel":        {"access", "auth", "branding", "clock", "contracts", "enums", "httpx", "internal/atomicfile", "internal/phpstr", "storage"},
 	"cmd/shieldon": {"panel"},
 	// The Firewall (stage 3): the pipeline runs through inspection, the
 	// rules are its bans and allows, and it dispatches its events. It

@@ -94,6 +94,27 @@ func recordLogin(at time.Time, ip string) func(*Account) {
 	return func(a *Account) { a.LastLoginAt, a.LastLoginIP = at, ip }
 }
 
+// useStep records step unless one at or after it is; used reports
+// whether it was.
+func useStep(step int64, used *bool) func(*Account) {
+	return func(a *Account) {
+		if *used = a.TwoFactor.LastStep == nil || *a.TwoFactor.LastStep < step; *used {
+			a.TwoFactor.LastStep = &step
+		}
+	}
+}
+
+// swapCodes replaces the recovery codes when they are current; swapped
+// reports whether they were.
+func swapCodes(current, next []string, swapped *bool) func(*Account) {
+	next = slices.Clone(next)
+	return func(a *Account) {
+		if *swapped = slices.Equal(a.TwoFactor.RecoveryCodes, current); *swapped {
+			a.TwoFactor.RecoveryCodes = next
+		}
+	}
+}
+
 // MemoryAccountStore keeps the accounts in memory, for tests and for a
 // panel whose accounts need not outlive the process. Safe for concurrent
 // use.
@@ -151,6 +172,22 @@ func (m *MemoryAccountStore) SetTwoFactor(_ context.Context, id int64, twoFactor
 	return m.set.update(id, setTwoFactor(twoFactor, at))
 }
 
+// UseTOTPStep implements AccountStore.
+func (m *MemoryAccountStore) UseTOTPStep(_ context.Context, id int64, step int64) (used bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	err = m.set.update(id, useStep(step, &used))
+	return used, err
+}
+
+// SwapRecoveryCodes implements AccountStore.
+func (m *MemoryAccountStore) SwapRecoveryCodes(_ context.Context, id int64, current, next []string) (swapped bool, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	err = m.set.update(id, swapCodes(current, next, &swapped))
+	return swapped, err
+}
+
 // RecordLogin implements AccountStore.
 func (m *MemoryAccountStore) RecordLogin(_ context.Context, id int64, at time.Time, ip string) error {
 	m.mu.Lock()
@@ -169,9 +206,8 @@ var ErrAccountFile = errors.New("panel: unreadable account file")
 // processes changing the file at the same instant may lose one change
 // (the last write wins), which the admin command, run by hand, does not
 // risk in practice. The file holds password hashes, never a password,
-// and the two-factor fields as given (sealed once the two-factor API,
-// stage P1b, writes them); keep it out of the web root and readable by
-// the server only.
+// the TOTP secrets sealed and the recovery codes hashed; keep it out of
+// the web root and readable by the server only.
 type FileAccountStore struct {
 	mu   sync.Mutex
 	path string
@@ -379,6 +415,19 @@ func (f *FileAccountStore) SetPassword(_ context.Context, id int64, hash string,
 // SetTwoFactor implements AccountStore.
 func (f *FileAccountStore) SetTwoFactor(_ context.Context, id int64, twoFactor TwoFactor, at time.Time) error {
 	return f.change(func(s *accountSet) error { return s.update(id, setTwoFactor(twoFactor, at)) })
+}
+
+// UseTOTPStep implements AccountStore: the file is read, checked and
+// written under the store's lock.
+func (f *FileAccountStore) UseTOTPStep(_ context.Context, id int64, step int64) (used bool, err error) {
+	err = f.change(func(s *accountSet) error { return s.update(id, useStep(step, &used)) })
+	return used, err
+}
+
+// SwapRecoveryCodes implements AccountStore.
+func (f *FileAccountStore) SwapRecoveryCodes(_ context.Context, id int64, current, next []string) (swapped bool, err error) {
+	err = f.change(func(s *accountSet) error { return s.update(id, swapCodes(current, next, &swapped)) })
+	return swapped, err
 }
 
 // RecordLogin implements AccountStore.

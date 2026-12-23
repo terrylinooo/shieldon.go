@@ -64,6 +64,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	// always encode.
 	data, _ := json.Marshal(body)
 	w.Header().Set("Content-Type", "application/json")
+	// The API's answers hold CSRF tokens, TOTP secrets and recovery
+	// codes: no cache keeps them (Laravel adds "no-cache, private" to
+	// every answer, PHP's API middleware "no-store").
+	w.Header().Set("Cache-Control", "no-store, private")
 	w.WriteHeader(status)
 	_, _ = w.Write(append(data, '\n'))
 }
@@ -72,6 +76,9 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 // answers a request that does not ask for JSON.
 func writeHTMLError(w http.ResponseWriter, status int) {
 	text := http.StatusText(status)
+	if status == statusPageExpired {
+		text = "Page Expired"
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("X-Content-Type-Options", "nosniff")

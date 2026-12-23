@@ -125,9 +125,9 @@ type shellPage struct {
 	Config                      template.JS
 }
 
-// writeShell answers a page of the panel: the HTML shell with config, kept
-// out of caches and search engines.
-func (p *Panel) writeShell(w http.ResponseWriter, r *http.Request, config bootstrap) {
+// shell answers a page of the panel: the HTML shell with config, kept out
+// of caches and search engines.
+func (p *Panel) shell(r *http.Request, config bootstrap) reply {
 	texts, found := shellTexts[p.locale]
 	if !found {
 		texts = shellTexts["en"]
@@ -159,10 +159,12 @@ func (p *Panel) writeShell(w http.ResponseWriter, r *http.Request, config bootst
 	var body bytes.Buffer
 	// The template's values are all strings it escapes: it cannot fail.
 	_ = shellTemplate.Execute(&body, page)
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-store, private")
-	h.Set("X-Robots-Tag", "noindex, nofollow")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(body.Bytes())
+	return func(w http.ResponseWriter) {
+		h := w.Header()
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "no-store, private")
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(body.Bytes())
+	}
 }

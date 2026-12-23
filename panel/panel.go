@@ -14,7 +14,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -22,7 +21,9 @@ import (
 	"github.com/terrylinooo/shieldon.go/branding"
 	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/contracts"
+	"github.com/terrylinooo/shieldon.go/httpx"
 	"github.com/terrylinooo/shieldon.go/internal/phpstr"
+	"github.com/terrylinooo/shieldon.go/storage"
 )
 
 // Defaults of Options.
@@ -45,9 +46,12 @@ type Options struct {
 	// (Path + "/static/") are under it. It must not be "/".
 	Path string
 	// SecretKey keys what the panel derives from secrets: the session
-	// ids, as the session store sees them (and, with sign-in, the sealing
-	// of the TOTP secrets). At least MinSecretKey random bytes; keep it
-	// as you keep a password, and the same across restarts and servers.
+	// ids, as the session store sees them, and the sealing of the TOTP
+	// secrets in the account store (AES-256-GCM). At least MinSecretKey
+	// random bytes; keep it as you keep a password, and the same across
+	// restarts and servers: another key signs every account out and
+	// leaves the stored TOTP secrets unreadable (an account with one then
+	// needs "shieldon admin reset-2fa").
 	SecretKey []byte
 	// SessionLifetime is how long a session lasts without a request
 	// (the contract's session_minutes). 0: DefaultSessionLifetime.
@@ -57,8 +61,9 @@ type Options struct {
 	// CookieSecure sends the session cookie over HTTPS only: set it
 	// whenever the panel is served over HTTPS (it should be).
 	CookieSecure bool
-	// AppName is your site's name, the alt text of a custom logo.
-	// "": "Shieldon".
+	// AppName is your site's name, the alt text of a custom logo; an
+	// authenticator app shows "Shieldon (AppName)" for the panel's
+	// accounts. "": "Shieldon".
 	AppName string
 	// Locale is the panel's language until the frontend sets its own:
 	// en, zh_TW, ja... "": DefaultLocale.
@@ -67,8 +72,24 @@ type Options struct {
 	// with the admin command, or a store of your own.
 	Accounts AccountStore
 	// Sessions keeps the sessions. nil: a MemorySessionStore (a restart
-	// signs everyone out).
+	// signs everyone out); NewCacheSessionStore keeps them in any
+	// contracts.Cache (storage/filecache, or your Redis), shared by
+	// several servers.
 	Sessions SessionStore
+	// Counters keeps the sign-in throttle's and the route limits'
+	// counters. nil: a storage.InMemoryCounterStore (per process); give
+	// several servers a shared one (storage/cachestore,
+	// storage/sqlstore), such as the firewall's.
+	Counters contracts.CounterStore
+	// Visitors reads the client's address from a request: the trusted
+	// proxies, as the middleware's Options.Visitors (give the panel the
+	// same factory). The sign-in throttle and the route limits count by
+	// it, and the account's last sign-in records it. nil: the remote
+	// address, no proxy trusted.
+	Visitors *httpx.VisitorFactory
+	// Audit gets the sign-ins, sign-outs and account changes, for the
+	// audit log. nil: none are kept.
+	Audit AuditLog
 	// TwoFactorPolicy is the roles two-factor authentication is required
 	// of. nil: none.
 	TwoFactorPolicy TwoFactorPolicy
@@ -93,10 +114,15 @@ type Panel struct {
 	path     string
 	locale   string
 	appName  string
+	issuer   string
 	accounts *Accounts
 	policy   TwoFactorPolicy
 	logo     LogoStore
 	sessions *sessions
+	limiter  *limiter
+	box      sealer
+	visitors *httpx.VisitorFactory
+	audit    AuditLog
 	assets   *assets
 	nonce    func(*http.Request) string
 	clock    contracts.Clock
@@ -126,15 +152,22 @@ func New(opts Options) (*Panel, error) {
 		return nil, err
 	}
 	p := &Panel{
-		path:    path,
-		locale:  or(phpstr.Trim(opts.Locale), DefaultLocale),
-		appName: or(phpstr.Trim(opts.AppName), "Shieldon"),
-		policy:  opts.TwoFactorPolicy,
-		logo:    opts.Logo,
-		assets:  built,
-		nonce:   opts.Nonce,
-		clock:   opts.Clock,
-		logger:  opts.Logger,
+		path:     path,
+		locale:   or(phpstr.Trim(opts.Locale), DefaultLocale),
+		appName:  or(phpstr.Trim(opts.AppName), "Shieldon"),
+		policy:   opts.TwoFactorPolicy,
+		logo:     opts.Logo,
+		assets:   built,
+		issuer:   "Shieldon",
+		visitors: opts.Visitors,
+		audit:    opts.Audit,
+		box:      newSealer(derive(opts.SecretKey, "two-factor secrets")),
+		nonce:    opts.Nonce,
+		clock:    opts.Clock,
+		logger:   opts.Logger,
+	}
+	if name := phpstr.Trim(opts.AppName); name != "" {
+		p.issuer = "Shieldon (" + name + ")"
 	}
 	if p.policy == nil {
 		p.policy = NewMemoryTwoFactorPolicy()
@@ -148,6 +181,14 @@ func New(opts Options) (*Panel, error) {
 	if p.logger == nil {
 		p.logger = slog.Default()
 	}
+	if p.audit == nil {
+		p.audit = noAudit{}
+	}
+	counters := opts.Counters
+	if counters == nil {
+		counters = storage.NewInMemoryCounterStore(p.clock)
+	}
+	p.limiter = &limiter{counters: counters, clock: p.clock}
 	p.accounts = NewAccounts(opts.Accounts, opts.Hasher, p.clock)
 	store := opts.Sessions
 	if store == nil {
@@ -159,7 +200,7 @@ func New(opts Options) (*Panel, error) {
 	}
 	p.sessions = &sessions{
 		store:    store,
-		secret:   append([]byte(nil), opts.SecretKey...),
+		secret:   derive(opts.SecretKey, "sessions"),
 		lifetime: lifetime,
 		cookie:   or(opts.CookieName, DefaultCookieName),
 		path:     path,
@@ -177,10 +218,6 @@ func or(value, fallback string) string {
 
 // Path returns the panel's path, such as "/shieldon".
 func (p *Panel) Path() string { return p.path }
-
-// pagePattern is getShellPage's: the pages of the frontend but the
-// dashboard.
-var pagePattern = regexp.MustCompile(`^(rules|logs|components|components/about|edge|edge/[a-z]+|edge/blocklist/[a-z]+|edge/ranges/[a-z]+|settings|system|users|api-keys|api-docs|api-docs/mcp|approvals|audit|account)$`)
 
 // frameAncestors is added next to any policy the app sends: a browser
 // enforces every policy it receives.
@@ -202,80 +239,33 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if name, static := strings.CutPrefix(rest, staticPrefix); static {
-		if p.allow(w, r) {
-			p.assets.serve(w, r, name)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			methodNotAllowed(w, r, []string{http.MethodGet, http.MethodHead})
+			return
 		}
+		p.assets.serve(w, r, name)
 		return
 	}
 	// As Laravel matches routes: trailing slashes do not count.
-	route := strings.TrimRight(rest, "/")
+	op, params, methods := find(r.Method, strings.TrimRight(rest, "/"))
 	switch {
-	case route == "/api" || strings.HasPrefix(route, "/api/"):
-		// The JSON API comes with sign-in (contracts/panel, stage P1b).
-		notFound(w, r)
-	case route == "/login":
-		if p.allow(w, r) {
-			p.withSession(w, r, p.loginPage)
-		}
-	case route == "/logo":
-		if p.allow(w, r) {
-			p.withSession(w, r, p.signedIn(p.showLogo))
-		}
-	case route == "" || pagePattern.MatchString(route[1:]):
-		if p.allow(w, r) {
-			p.withSession(w, r, p.signedIn(p.shellPage))
-		}
+	case op != nil:
+		p.dispatch(w, r, op, params)
+	case methods != nil:
+		methodNotAllowed(w, r, methods)
 	default:
 		notFound(w, r)
 	}
 }
 
-// allow answers 405 to a method other than GET and HEAD.
-func (p *Panel) allow(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		return true
-	}
-	w.Header().Set("Allow", "GET, HEAD")
-	if expectsJSON(r) {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"message": "The " + r.Method + " method is not supported for this route. Supported methods: GET, HEAD."})
-		return false
-	}
-	writeHTMLError(w, http.StatusMethodNotAllowed)
-	return false
-}
-
-// handler is a route that reads the request's session; it saves it
-// (p.commit) before it writes its answer.
-type handler func(w http.ResponseWriter, r *http.Request, v *visit)
-
-func (p *Panel) withSession(w http.ResponseWriter, r *http.Request, next handler) {
-	v, err := p.sessions.start(r)
-	if err != nil {
-		p.fail(w, r, "the session store failed", err)
-		return
-	}
-	next(w, r, v)
-}
-
-// commit saves the session and sends its cookie; false, with a 500
-// answered, when the store fails.
-func (p *Panel) commit(w http.ResponseWriter, r *http.Request, v *visit) bool {
-	if err := p.sessions.save(w, r, v); err != nil {
-		p.fail(w, r, "the session store failed", err)
-		return false
-	}
-	return true
-}
-
-// fail logs err (never a secret: the stores' errors name no password or
-// token) and answers 500.
-func (p *Panel) fail(w http.ResponseWriter, r *http.Request, what string, err error) {
+// failure logs err (never a secret: the stores' errors name no password
+// or token) and answers 500.
+func (p *Panel) failure(r *http.Request, what string, err error) reply {
 	p.logger.ErrorContext(r.Context(), "shieldon panel: "+what, "error", err)
 	if expectsJSON(r) {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"message": "Server Error"})
-		return
+		return jsonReply(http.StatusInternalServerError, map[string]string{"message": "Server Error"})
 	}
-	writeHTMLError(w, http.StatusInternalServerError)
+	return func(w http.ResponseWriter) { writeHTMLError(w, http.StatusInternalServerError) }
 }
 
 // actor is who is signed in on a request.
@@ -322,55 +312,24 @@ func (p *Panel) actor(ctx context.Context, v *visit) (*actor, error) {
 	return &actor{account: account, permissions: account.Granted(), mustSetUpTwoFactor: must}, nil
 }
 
-// signedIn lets only someone signed in through (PHP AuthorizePanel): a
-// guest gets 401 JSON when it asks for JSON and the login page otherwise.
-// An account that must set up two-factor authentication first gets the
-// pages (the frontend shows the setup), and 403 from what answers JSON.
-func (p *Panel) signedIn(next func(http.ResponseWriter, *http.Request, *visit, *actor)) handler {
-	return func(w http.ResponseWriter, r *http.Request, v *visit) {
-		who, err := p.actor(r.Context(), v)
-		if err != nil {
-			p.fail(w, r, "the account store failed", err)
-			return
-		}
-		if !p.commit(w, r, v) {
-			return
-		}
-		switch {
-		case who == nil && expectsJSON(r):
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Unauthenticated.", "reason": "unauthenticated"})
-		case who == nil:
-			http.Redirect(w, r, p.path+"/login", http.StatusFound)
-		case who.mustSetUpTwoFactor && expectsJSON(r):
-			writeJSON(w, http.StatusForbidden, map[string]string{"message": "Set up two-factor authentication first.", "reason": "two_factor_setup"})
-		default:
-			next(w, r, v, who)
-		}
-	}
-}
-
 // loginPage answers GET /login (getLoginPage): the shell, open to all.
 // As PHP's ShellController, a guest gets Shieldon's own logo and someone
 // signed in the custom one.
-func (p *Panel) loginPage(w http.ResponseWriter, r *http.Request, v *visit) {
-	who, err := p.actor(r.Context(), v)
+func (p *Panel) loginPage(c *call) reply {
+	who, err := c.actor()
 	if err != nil {
-		p.fail(w, r, "the account store failed", err)
-		return
-	}
-	if !p.commit(w, r, v) {
-		return
+		return p.failure(c.r, "the account store failed", err)
 	}
 	logo := defaultLogo()
 	if who != nil {
-		logo = p.logoState(r.Context())
+		logo = p.logoState(c.ctx())
 	}
-	p.writeShell(w, r, p.bootstrap(v, logo))
+	return p.shell(c.r, p.bootstrap(c.v, logo))
 }
 
 // shellPage answers GET / and GET /{page} (getShellHome, getShellPage).
-func (p *Panel) shellPage(w http.ResponseWriter, r *http.Request, v *visit, _ *actor) {
-	p.writeShell(w, r, p.bootstrap(v, p.logoState(r.Context())))
+func (p *Panel) shellPage(c *call) reply {
+	return p.shell(c.r, p.bootstrap(c.v, p.logoState(c.ctx())))
 }
 
 func (p *Panel) bootstrap(v *visit, logo logoState) bootstrap {
@@ -406,16 +365,19 @@ const logoPolicy = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 // showLogo answers GET /logo (getLogo): the uploaded logo, cached for
 // good when v names its version, 404 when there is none.
-func (p *Panel) showLogo(w http.ResponseWriter, r *http.Request, _ *visit, _ *actor) {
+func (p *Panel) showLogo(c *call) reply {
+	r := c.r
 	logo, found, err := p.logo.Logo(r.Context())
 	if err != nil {
-		p.fail(w, r, "the logo store failed", err)
-		return
+		return p.failure(r, "the logo store failed", err)
 	}
 	if !found {
-		notFound(w, r)
-		return
+		return func(w http.ResponseWriter) { notFound(w, r) }
 	}
+	return func(w http.ResponseWriter) { writeLogo(w, r, logo) }
+}
+
+func writeLogo(w http.ResponseWriter, r *http.Request, logo branding.Logo) {
 	h := w.Header()
 	h.Set("Content-Type", logo.MIMEType())
 	h.Set("Content-Disposition", `inline; filename="logo.`+string(logo.Format())+`"`)

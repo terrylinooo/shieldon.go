@@ -2,198 +2,452 @@ package panel
 
 import (
 	"bytes"
-	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/auth"
 )
 
 // The golden cases of contracts/panel/cases, replayed against the port
-// (README "Replaying the cases"). This stage serves the shell and the
-// logo, so the cases replayed are those whose every step calls one of
-// them; the rest wait for the API. The actor's sign-in, which the
-// contract does through the API, is a session saved as the sign-in will
-// save it (and replaced by the real sign-in when the API lands).
-var shellOperations = []string{"getLoginPage", "getShellHome", "getShellPage", "getLogo"}
+// (README "Replaying the cases"): every case whose steps call only
+// operations the panel serves (the operations table), each on a freshly
+// loaded seed at its now, its actor signed in through the API, compared
+// as the README says and held to openapi.json.
 
-const contractDir = "../contracts/panel"
+type contractStep struct {
+	OperationID string            `json:"operationId"`
+	Advance     int64             `json:"advance"`
+	Repeat      int               `json:"repeat"`
+	Capture     map[string]string `json:"capture"`
+	Request     struct {
+		Method  string            `json:"method"`
+		Path    string            `json:"path"`
+		Query   map[string]string `json:"query"`
+		Headers map[string]string `json:"headers"`
+		Body    json.RawMessage   `json:"body"`
+		CSRF    *bool             `json:"csrf"`
+	} `json:"request"`
+	Expected struct {
+		Status  int               `json:"status"`
+		Headers map[string]string `json:"headers"`
+		Body    json.RawMessage   `json:"body"`
+		HTML    *struct {
+			Bootstrap json.RawMessage `json:"bootstrap"`
+		} `json:"html"`
+		Bytes *struct {
+			SHA256 string `json:"sha256"`
+			Length int    `json:"length"`
+		} `json:"bytes"`
+		Empty bool `json:"empty"`
+	} `json:"expected"`
+}
 
 type contractCase struct {
 	OperationID string `json:"operationId"`
 	Actor       struct {
 		User *string `json:"user"`
+		Sudo *bool   `json:"sudo"`
 	} `json:"actor"`
-	Steps []struct {
-		OperationID string `json:"operationId"`
-		Request     struct {
-			Method  string            `json:"method"`
-			Path    string            `json:"path"`
-			Query   map[string]string `json:"query"`
-			Headers map[string]string `json:"headers"`
-		} `json:"request"`
-		Expected struct {
-			Status  int               `json:"status"`
-			Headers map[string]string `json:"headers"`
-			Body    json.RawMessage   `json:"body"`
-			HTML    *struct {
-				Bootstrap json.RawMessage `json:"bootstrap"`
-			} `json:"html"`
-			Empty bool `json:"empty"`
-		} `json:"expected"`
-	} `json:"steps"`
+	Steps []contractStep `json:"steps"`
 }
 
-type contractSeed struct {
-	Now    time.Time `json:"now"`
-	Client struct {
-		UserAgent string `json:"user_agent"`
-	} `json:"client"`
-	Users []struct {
-		ID        int64  `json:"id"`
-		Username  string `json:"username"`
-		Name      string `json:"name"`
-		Role      string `json:"role"`
-		Password  string `json:"password"`
-		TwoFactor *struct {
-			Secret      string     `json:"secret"`
-			ConfirmedAt *time.Time `json:"confirmed_at"`
-		} `json:"two_factor"`
-	} `json:"users"`
-	TwoFactorPolicy []enums.Role `json:"two_factor_policy"`
+// laterCases are the cases of operations this stage serves that also
+// call one a later stage serves, with that one: until it lands, only the
+// steps before the first such call are replayed (and compared), the rest
+// is skipped. Any other case of a served operation that cannot be
+// replayed fails the test.
+var laterCases = map[string]string{
+	"confirmPassword.json":                "createUser",
+	"disableTwoFactor--required.json":     "updateTwoFactorPolicy",
+	"logout.json":                         "getDashboard",
+	"verifyTwoFactor--recovery-code.json": "listAudit",
 }
 
-func readJSON(t *testing.T, path string, into any) {
+// inScopeCases is how many cases this stage replays whole.
+const inScopeCases = 76
+
+// prefixCases is how many of laterCases have steps before their first
+// later-stage call, replayed up to it (disableTwoFactor--required starts
+// with one).
+const prefixCases = 3
+
+// screens are the page cases (getShellPage--screen-{page}) of this stage's
+// pages, which must be among them; another page's waits for that page's
+// API, and is skipped with it.
+var screens = []string{"getLoginPage--screen-login.json", "getShellPage--screen-account.json"}
+
+// openAPI is contracts/panel/openapi.json, decoded with json.Number.
+type openAPI struct {
+	schemaDoc
+	operations map[string]map[string]any // by operationId
+	methods    map[string][2]string      // operationId: method, path
+}
+
+func readOpenAPI(t testing.TB) openAPI {
 	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	var raw json.RawMessage
+	readJSON(t, filepath.Join(contractDir, "openapi.json"), &raw)
+	root := decodeNumbers(t, raw).(map[string]any)
+	doc := openAPI{schemaDoc: schemaDoc{root: root}, operations: map[string]map[string]any{}, methods: map[string][2]string{}}
+	for path, item := range root["paths"].(map[string]any) {
+		for method, op := range item.(map[string]any) {
+			o := op.(map[string]any)
+			id := o["operationId"].(string)
+			doc.operations[id] = o
+			doc.methods[id] = [2]string{strings.ToUpper(method), path}
+		}
 	}
-	if err := json.Unmarshal(data, into); err != nil {
-		t.Fatalf("%s: %v", path, err)
-	}
+	return doc
 }
 
-// seeded returns a panel over the seed's accounts and policy, at its now.
-func seeded(t *testing.T, seed contractSeed) *fixture {
+// check holds an answer to what openapi.json documents for id: a status
+// it documents, and a body that fits the schema given for it (an HTML
+// shell's bootstrap, ShellBootstrap).
+func (d openAPI) check(t *testing.T, where, id string, w *httptest.ResponseRecorder, bootstrap []byte) {
 	t.Helper()
-	f := newFixture(t, func(o *Options) { o.TwoFactorPolicy = NewMemoryTwoFactorPolicy(seed.TwoFactorPolicy...) })
-	f.clock.Set(seed.Now)
-	ctx := context.Background()
-	for _, u := range seed.Users {
-		hash, _ := testHasher.Hash(u.Password)
-		role, _ := enums.ParseRole(u.Role)
-		id, err := f.accounts.Insert(ctx, Account{Username: u.Username, Name: u.Name, Role: role, PasswordHash: hash})
-		if err != nil || id != u.ID {
-			t.Fatalf("seed %s: %d, %v", u.Username, id, err)
-		}
-		if u.TwoFactor != nil {
-			tf := TwoFactor{Secret: u.TwoFactor.Secret}
-			if u.TwoFactor.ConfirmedAt != nil {
-				tf.ConfirmedAt = *u.TwoFactor.ConfirmedAt
-			}
-			_ = f.accounts.SetTwoFactor(ctx, id, tf, seed.Now)
-		}
+	responses := d.operations[id]["responses"].(map[string]any)
+	r, ok := responses[strconv.Itoa(w.Code)].(map[string]any)
+	if !ok {
+		t.Errorf("%s: %d is not documented for %s", where, w.Code, id)
+		return
 	}
-	return f
+	content, _ := d.resolve(r)["content"].(map[string]any)
+	var schema map[string]any
+	body := w.Body.Bytes()
+	switch {
+	case bootstrap != nil:
+		schema, body = map[string]any{"$ref": "#/components/schemas/ShellBootstrap"}, bootstrap
+	case content["application/json"] != nil:
+		schema = asSchema(asSchema(content["application/json"])["schema"])
+	default:
+		return
+	}
+	if errs := d.errors(decodeNumbers(t, body), schema, "$"); len(errs) > 0 {
+		t.Errorf("%s: the answer does not fit openapi.json: %v\n%s", where, errs, body)
+	}
 }
 
-func TestReplaysTheShellCases(t *testing.T) {
-	var seed contractSeed
-	readJSON(t, filepath.Join(contractDir, "seed.json"), &seed)
-	var doc struct {
-		Paths map[string]map[string]struct {
-			OperationID string                     `json:"operationId"`
-			Responses   map[string]json.RawMessage `json:"responses"`
-		} `json:"paths"`
+// replay is one case's client: its cookies, the latest CSRF token and the
+// values captured.
+type replay struct {
+	t        *testing.T
+	f        *fixture
+	seed     contractSeed
+	cookies  map[string]*http.Cookie
+	token    string
+	captures map[string]any
+}
+
+func (rp *replay) send(method, path string, query, headers map[string]string, body []byte, csrf bool) *httptest.ResponseRecorder {
+	target := "http://localhost/shieldon" + path
+	if len(query) > 0 {
+		values := url.Values{}
+		for name, value := range query {
+			values.Set(name, value)
+		}
+		target += "?" + values.Encode()
 	}
-	readJSON(t, filepath.Join(contractDir, "openapi.json"), &doc)
-	documented := map[string][]string{}
-	for _, ops := range doc.Paths {
-		for _, op := range ops {
-			for status := range op.Responses {
-				documented[op.OperationID] = append(documented[op.OperationID], status)
-			}
+	r := httptest.NewRequest(method, target, bytes.NewReader(body))
+	r.RemoteAddr = rp.seed.Client.IP + ":40000"
+	r.Header.Set("User-Agent", rp.seed.Client.UserAgent)
+	if strings.HasPrefix(path, "/api/") {
+		r.Header.Set("Accept", "application/json")
+		r.Header.Set("X-Requested-With", "XMLHttpRequest")
+	} else {
+		r.Header.Set("Accept", "text/html,application/xhtml+xml")
+	}
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if method != http.MethodGet && csrf {
+		r.Header.Set("X-CSRF-TOKEN", rp.token)
+	}
+	for name, value := range headers {
+		r.Header.Set(name, value)
+	}
+	for _, cookie := range rp.cookies {
+		r.AddCookie(cookie)
+	}
+	w := httptest.NewRecorder()
+	rp.f.panel.ServeHTTP(w, r)
+	for _, cookie := range w.Result().Cookies() {
+		rp.cookies[cookie.Name] = cookie
+	}
+	// The latest CSRF token: the shell's, or a JSON answer's csrf_token.
+	var token struct {
+		Shell *string `json:"csrfToken"`
+		API   *string `json:"csrf_token"`
+	}
+	if m := configPattern.FindSubmatch(w.Body.Bytes()); m != nil {
+		_ = json.Unmarshal(m[1], &token)
+	} else {
+		_ = json.Unmarshal(w.Body.Bytes(), &token)
+	}
+	for _, t := range []*string{token.Shell, token.API} {
+		if t != nil {
+			rp.token = *t
 		}
 	}
+	return w
+}
 
+func (rp *replay) call(method, path string, body any) *httptest.ResponseRecorder {
+	var data []byte
+	if body != nil {
+		data, _ = json.Marshal(body)
+	}
+	return rp.send(method, path, nil, nil, data, true)
+}
+
+// signIn is the actor's sign-in (README "The actor"): the guest's session,
+// then the password and, when asked, the TOTP code at the clock's time;
+// 20 minutes before now without sudo mode.
+func (rp *replay) signIn(c contractCase) {
+	rp.t.Helper()
+	if c.Actor.Sudo != nil && !*c.Actor.Sudo {
+		rp.f.clock.Set(rp.seed.Now.Add(-20 * time.Minute))
+		defer rp.f.clock.Set(rp.seed.Now)
+	}
+	rp.call(http.MethodGet, "/api/auth/session", nil)
+	if c.Actor.User == nil {
+		return
+	}
+	i := slices.IndexFunc(rp.seed.Users, func(u seedUser) bool { return u.Username == *c.Actor.User })
+	user := rp.seed.Users[i]
+	w := rp.call(http.MethodPost, "/api/auth/login", map[string]string{"username": user.Username, "password": user.Password})
+	var state struct {
+		State string `json:"state"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &state)
+	if state.State == "two_factor" {
+		code, _ := auth.TOTPCode(user.TwoFactor.Secret, rp.f.clock.Now().Unix())
+		w = rp.call(http.MethodPost, "/api/auth/two-factor", map[string]string{"code": code})
+	}
+	if w.Code != http.StatusOK {
+		rp.t.Fatalf("signing in as %s: %d %s", user.Username, w.Code, w.Body)
+	}
+}
+
+// fill replaces the placeholders of a request's body: <capture:name> and
+// <totp:name> (README "Requests").
+func (rp *replay) fill(v any) any {
+	switch v := v.(type) {
+	case string:
+		if name, ok := strings.CutPrefix(v, "<capture:"); ok && strings.HasSuffix(name, ">") {
+			return rp.captures[strings.TrimSuffix(name, ">")]
+		}
+		if name, ok := strings.CutPrefix(v, "<totp:"); ok && strings.HasSuffix(name, ">") {
+			secret, _ := rp.captures[strings.TrimSuffix(name, ">")].(string)
+			code, _ := auth.TOTPCode(secret, rp.f.clock.Now().Unix())
+			return code
+		}
+	case map[string]any:
+		for key, item := range v {
+			v[key] = rp.fill(item)
+		}
+	case []any:
+		for i, item := range v {
+			v[i] = rp.fill(item)
+		}
+	}
+	return v
+}
+
+// capture keeps values of an answer for the later steps: a dot path into
+// the body.
+func (rp *replay) capture(body []byte, paths map[string]string) {
+	if len(paths) == 0 {
+		return
+	}
+	var v any
+	_ = json.Unmarshal(body, &v)
+	for name, path := range paths {
+		node := v
+		for _, part := range strings.Split(path, ".") {
+			switch n := node.(type) {
+			case map[string]any:
+				node = n[part]
+			case []any:
+				i, _ := strconv.Atoi(part)
+				node = n[i]
+			}
+		}
+		rp.captures[name] = node
+	}
+}
+
+func TestReplaysTheCasesOfThisStage(t *testing.T) {
+	seed := readSeed(t)
+	doc := readOpenAPI(t)
+	served := map[string]bool{}
+	for _, op := range operations {
+		served[op.ID] = true
+	}
 	files, _ := filepath.Glob(filepath.Join(contractDir, "cases", "*.json"))
-	replayed := 0
+	var later []string
+	replayed, prefixed := 0, 0
 	for _, file := range files {
+		name := filepath.Base(file)
 		var c contractCase
 		readJSON(t, file, &c)
-		inScope := len(c.Steps) > 0
+		var missing []string
 		for _, step := range c.Steps {
-			inScope = inScope && slices.Contains(shellOperations, step.OperationID)
+			if !served[step.OperationID] && !slices.Contains(missing, step.OperationID) {
+				missing = append(missing, step.OperationID)
+			}
 		}
-		if !inScope {
+		if len(missing) > 0 {
+			later = append(later, name)
+			if slices.Contains(screens, name) {
+				t.Errorf("%s, a page of this stage, is skipped: it needs %v", name, missing)
+			}
+			screen := strings.Contains(name, "--screen-")
+			if served[c.OperationID] && !screen && laterCases[name] != strings.Join(missing, ",") {
+				t.Errorf("%s: a case of %s, which this stage serves, is skipped: it needs %v", name, c.OperationID, missing)
+			}
+			if _, listed := laterCases[name]; listed {
+				first := slices.IndexFunc(c.Steps, func(step contractStep) bool { return !served[step.OperationID] })
+				if first > 0 {
+					prefixed++
+					prefix := c
+					prefix.Steps = c.Steps[:first]
+					t.Run(name+"/prefix", func(t *testing.T) { replayCase(t, seed, doc, prefix) })
+				}
+			}
 			continue
 		}
+		if _, listed := laterCases[name]; listed {
+			t.Errorf("%s is replayable now: take it out of laterCases", name)
+		}
 		replayed++
-		t.Run(filepath.Base(file), func(t *testing.T) {
-			f := seeded(t, seed)
-			var cookies []*http.Cookie
-			if c.Actor.User != nil {
-				a, found, _ := f.accounts.FindByUsername(context.Background(), *c.Actor.User)
-				if !found {
-					t.Fatalf("no seed user %s", *c.Actor.User)
-				}
-				cookies = append(cookies, f.signIn(t, a))
-			}
-			for i, step := range c.Steps {
-				target := "http://localhost/shieldon" + step.Request.Path
-				r := httptest.NewRequest(step.Request.Method, target, nil)
-				r.Header.Set("User-Agent", seed.Client.UserAgent)
-				if strings.HasPrefix(step.Request.Path, "/api/") {
-					r.Header.Set("Accept", "application/json")
-					r.Header.Set("X-Requested-With", "XMLHttpRequest")
-				} else {
-					r.Header.Set("Accept", "text/html,application/xhtml+xml")
-				}
-				for name, value := range step.Request.Headers {
-					r.Header.Set(name, value)
-				}
-				for _, cookie := range cookies {
-					r.AddCookie(cookie)
-				}
-				w := httptest.NewRecorder()
-				f.panel.ServeHTTP(w, r)
-				cookies = append(cookies, w.Result().Cookies()...)
-				where := fmt.Sprintf("step %d (%s %s)", i, step.Request.Method, step.Request.Path)
-
-				if w.Code != step.Expected.Status {
-					t.Fatalf("%s: status %d, want %d", where, w.Code, step.Expected.Status)
-				}
-				if !slices.Contains(documented[step.OperationID], fmt.Sprint(w.Code)) {
-					t.Errorf("%s: %d is not documented for %s", where, w.Code, step.OperationID)
-				}
-				compareHeaders(t, where, w, step.Expected.Headers, len(step.Expected.Body) > 0 || step.Expected.HTML != nil)
-				switch {
-				case len(step.Expected.Body) > 0:
-					matchJSON(t, where, w.Body.Bytes(), step.Expected.Body)
-				case step.Expected.HTML != nil:
-					m := configPattern.FindSubmatch(w.Body.Bytes())
-					if m == nil {
-						t.Fatalf("%s: no bootstrap", where)
-					}
-					matchJSON(t, where, m[1], step.Expected.HTML.Bootstrap)
-				case step.Expected.Empty && w.Body.Len() > 0:
-					t.Errorf("%s: a body", where)
-				}
-			}
-		})
+		t.Run(name, func(t *testing.T) { replayCase(t, seed, doc, c) })
 	}
-	if replayed != 11 {
-		t.Fatalf("replayed %d cases", replayed)
+	t.Logf("replayed %d of %d cases; skipped %d that need a later stage's operations, of them these of an operation served here (their leading steps replayed: %d): %v",
+		replayed, len(files), len(later), prefixed, laterList())
+	if testing.Verbose() {
+		t.Logf("skipped: %v", later)
+	}
+	if replayed != inScopeCases {
+		t.Errorf("replayed %d cases, not %d", replayed, inScopeCases)
+	}
+	if prefixed != prefixCases {
+		t.Errorf("replayed the leading steps of %d cases, not %d", prefixed, prefixCases)
+	}
+}
+
+func laterList() []string {
+	list := make([]string, 0, len(laterCases))
+	for name, needs := range laterCases {
+		list = append(list, name+" (needs "+needs+")")
+	}
+	sort.Strings(list)
+	return list
+}
+
+func replayCase(t *testing.T, seed contractSeed, doc openAPI, c contractCase) {
+	rp := &replay{t: t, f: seeded(t, seed), seed: seed, cookies: map[string]*http.Cookie{}, captures: map[string]any{}}
+	rp.signIn(c)
+	for i, step := range c.Steps {
+		if step.Advance > 0 {
+			rp.f.clock.Advance(time.Duration(step.Advance) * time.Second)
+		}
+		var body []byte
+		if len(step.Request.Body) > 0 {
+			var v any
+			_ = json.Unmarshal(step.Request.Body, &v)
+			body, _ = json.Marshal(rp.fill(v))
+		}
+		csrf := step.Request.CSRF == nil || *step.Request.CSRF
+		for n := range max(1, step.Repeat) {
+			where := fmt.Sprintf("step %d.%d (%s %s)", i, n, step.Request.Method, step.Request.Path)
+			w := rp.send(step.Request.Method, step.Request.Path, step.Request.Query, step.Request.Headers, body, csrf)
+			compareStep(t, where, doc, step, w)
+			rp.capture(w.Body.Bytes(), step.Capture)
+		}
+	}
+}
+
+func compareStep(t *testing.T, where string, doc openAPI, step contractStep, w *httptest.ResponseRecorder) {
+	t.Helper()
+	e := step.Expected
+	if w.Code != e.Status {
+		t.Fatalf("%s: status %d, want %d: %s", where, w.Code, e.Status, w.Body)
+	}
+	compareHeaders(t, where, w, e.Headers, len(e.Body) > 0 || e.HTML != nil || e.Bytes != nil)
+	var bootstrap []byte
+	switch {
+	case len(e.Body) > 0:
+		matchJSON(t, where, w.Body.Bytes(), e.Body)
+	case e.HTML != nil:
+		m := configPattern.FindSubmatch(w.Body.Bytes())
+		if m == nil {
+			t.Fatalf("%s: no bootstrap", where)
+		}
+		bootstrap = m[1]
+		matchJSON(t, where, bootstrap, e.HTML.Bootstrap)
+	case e.Bytes != nil:
+		sum := sha256.Sum256(w.Body.Bytes())
+		if hex.EncodeToString(sum[:]) != e.Bytes.SHA256 || w.Body.Len() != e.Bytes.Length {
+			t.Errorf("%s: other bytes", where)
+		}
+	case e.Empty && w.Body.Len() > 0:
+		t.Errorf("%s: a body", where)
+	}
+	doc.check(t, where, step.OperationID, w, bootstrap)
+}
+
+// The operations table holds what openapi.json says of each operation it
+// serves: method, path, auth, permission, sudo and route limit (PHP
+// PanelContractTest, the routes against the document). The document's
+// other operations are a later stage's.
+func TestTheOperationsAreTheContracts(t *testing.T) {
+	doc := readOpenAPI(t)
+	for _, op := range operations {
+		o, found := doc.operations[op.ID]
+		if !found {
+			t.Errorf("%s is not in openapi.json", op.ID)
+			continue
+		}
+		if mp := doc.methods[op.ID]; mp != [2]string{op.Method, op.Path} {
+			t.Errorf("%s: %s %s, the document says %v", op.ID, op.Method, op.Path, mp)
+		}
+		if o["x-shieldon-auth"] != string(op.Auth) || o["x-shieldon-sudo"] != op.Sudo {
+			t.Errorf("%s: auth %s sudo %v, the document says %v %v", op.ID, op.Auth, op.Sudo, o["x-shieldon-auth"], o["x-shieldon-sudo"])
+		}
+		var permission []string
+		switch p := o["x-shieldon-permission"].(type) {
+		case string:
+			permission = []string{p}
+		case []any:
+			permission = asList(p)
+		}
+		if !slices.Equal(permission, op.Permission) {
+			t.Errorf("%s: permission %v, the document says %v", op.ID, op.Permission, permission)
+		}
+		var limit *routeLimit
+		if l, ok := o["x-shieldon-throttle"].(map[string]any); ok {
+			n, _ := l["limit"].(json.Number).Int64()
+			m, _ := l["minutes"].(json.Number).Int64()
+			limit = &routeLimit{Limit: int(n), Minutes: int(m), Bucket: l["bucket"].(string)}
+		}
+		if (limit == nil) != (op.Throttle == nil) || (limit != nil && *limit != *op.Throttle) {
+			t.Errorf("%s: throttle %v, the document says %v", op.ID, op.Throttle, limit)
+		}
+	}
+	if later := len(doc.operations) - len(operations); later != 52 {
+		t.Errorf("%d operations of the document are not served, not 52: update the count as the stages land", later)
 	}
 }
 
@@ -254,16 +508,7 @@ func compareHeaders(t *testing.T, where string, w *httptest.ResponseRecorder, ex
 
 func matchJSON(t *testing.T, where string, got, want []byte) {
 	t.Helper()
-	var g, e any
-	dg := json.NewDecoder(bytes.NewReader(got))
-	dg.UseNumber()
-	de := json.NewDecoder(bytes.NewReader(want))
-	de.UseNumber()
-	if err := dg.Decode(&g); err != nil {
-		t.Fatalf("%s: %v in %s", where, err, got)
-	}
-	_ = de.Decode(&e)
-	if problem := match(g, e, "$"); problem != "" {
+	if problem := match(decodeNumbers(t, got), decodeNumbers(t, want), "$"); problem != "" {
 		t.Errorf("%s: %s\ngot  %s\nwant %s", where, problem, got, want)
 	}
 }
@@ -359,14 +604,7 @@ func TestTheReplayCatchesWhatDiffers(t *testing.T) {
 		{`"<x>"`, `"<x>"`, true},
 		{`1`, `{}`, false},
 	} {
-		var g, w any
-		dg := json.NewDecoder(strings.NewReader(c.got))
-		dg.UseNumber()
-		_ = dg.Decode(&g)
-		dw := json.NewDecoder(strings.NewReader(c.want))
-		dw.UseNumber()
-		_ = dw.Decode(&w)
-		if ok := match(g, w, "$") == ""; ok != c.ok {
+		if ok := match(decodeNumbers(t, []byte(c.got)), decodeNumbers(t, []byte(c.want)), "$") == ""; ok != c.ok {
 			t.Errorf("%s against %s: %v", c.got, c.want, ok)
 		}
 	}

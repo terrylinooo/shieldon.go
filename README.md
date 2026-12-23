@@ -208,8 +208,11 @@ Package `panel` serves the admin panel of the PHP package: the same React
 frontend (built and compiled into the package, so you never need Node)
 and, stage by stage, the same API, as
 [contracts/panel](contracts/panel/README.md) describes it. This preview
-serves the pages and the sign-in shell; signing in and the API come in
-the next stages.
+serves the pages, signing in (a password, then a TOTP code or a
+recovery code when two-factor authentication is on, with the contract's
+sign-in throttle), sudo mode, and the Account page: the password,
+two-factor setup and recovery codes. The firewall's own pages (rules,
+logs, settings...) come in the next stages.
 
 The panel has accounts of its own, kept in a file (or any
 `panel.AccountStore`). Create the first Owner with the command line,
@@ -253,8 +256,13 @@ func main() {
 }
 ```
 
-[PANEL.md](PANEL.md) says how the frontend is copied from the PHP
-repository, built and checked, and what differs from PHP.
+Behind a proxy or a load balancer, give the panel the middleware's
+visitor factory (`Options.Visitors`), so the sign-in throttle and the
+last sign-in see the client's address; with several servers, share the
+sessions (`panel.NewCacheSessionStore` over a shared cache) and the
+counters (`Options.Counters`). [PANEL.md](PANEL.md) says how the frontend
+is copied from the PHP repository, built and checked, what differs from
+PHP, and how the contract's cases and screenshots are replayed.
 
 ## Documentation
 

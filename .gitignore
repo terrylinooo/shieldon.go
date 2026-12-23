@@ -23,3 +23,6 @@ docs/.vitepress/cache/
 # The build, panel/dist, is committed: go:embed bundles it.
 panel/frontend/node_modules/
 panel/frontend/coverage/
+
+# scripts/panel-screenshots.sh writes its screenshots here.
+/shots/

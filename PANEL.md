@@ -44,7 +44,8 @@ The build is reproducible: at `UPSTREAM` it gives the same hashed file
 names as the PHP package's `public/`. Build inside the git checkout, or
 delete `coverage/` before `npm run build`: outside a checkout no
 `.gitignore` keeps Tailwind from scanning the coverage report's HTML,
-and the stylesheet's hash changes.
+and the stylesheet's hash changes (CI deletes it before its build, so the
+check does not lean on the root `.gitignore`).
 
 `panel/frontend/go.mod` makes the folder a module of its own, so `go vet
 ./...` and `go test ./...` do not descend into `node_modules/`, where npm
@@ -85,9 +86,31 @@ default; mount it at `Path()` and `Path() + "/"`):
 | `GET /`, `GET /{page...}` | `getShellHome`, `getShellPage` | the shell; a guest is redirected to `/login` (302), or gets 401 JSON when it asks for JSON. `{page}` is held to the contract's pattern; anything else is 404 |
 | `GET /logo` | `getLogo` | the uploaded logo, signed in only; 404 while there is none |
 | `GET /static/{file}` | (none: PHP serves them from `public/vendor/shieldon`) | the built files; those under `assets/` (hashed names) are cached for a year, `immutable`, the favicons for an hour, each with an `ETag` |
-| `/api/...` | | 404 until the API lands (stage P1b on) |
+| `/api/auth/...`, `/api/account...` | the sign-in and account operations | below ("Signing in and the account") |
+| `/api/...` (the others) | | 404 until their stage lands |
 
-`HEAD` is answered as `GET`; another method is 405. Every answer carries
+Every route is an entry of the operations table (`panel/operations.go`):
+the operation id, method and path, `x-shieldon-auth`, the permissions,
+sudo mode and the route limit, as `openapi.json` gives them (a test holds
+each entry to the document, and counts the document's operations not
+served yet). A request is checked in the order PHP's routes declare
+their middleware (`AuthorizePanel`, `RequirePermission` and
+`RequireConfirmation` come before `ThrottleRequests`): the route (404, or
+405 with `Allow`), the CSRF token of a request that is not `GET` or
+`HEAD` (419), the sign-in (401 JSON, or a 302 to the login page; 403
+`two_factor_setup` for a `signed_in` operation), each permission (403
+`forbidden` with the one missing), sudo mode (423), then the route limit
+(429). A request turned away before the route limit is not counted and
+carries no `X-RateLimit-*` headers, so guests cannot use up a signed-in
+user's bucket for the same address. Then comes the operation's
+handler, whose answer is written after the session is saved. A later stage adds an operation as one entry and its handler: a
+path's parameters are in braces (`/api/rules/{ip}`), each taking one
+segment or the expression the entry's `Where` gives it (as Laravel's
+`where()`; getShellPage's `{page}` is held to the frontend's pages), and
+reach the handler through `call.param`. Every JSON answer carries
+`Cache-Control: no-store, private` (they hold the CSRF token, TOTP
+secrets and recovery codes; the cases do not compare it on JSON).
+`HEAD` is answered as `GET`. Every answer carries
 `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors
 'none'` (added beside any policy of the app's). The shell is
 `resources/views/panel.blade.php` in `html/template`: the locale as a
@@ -122,36 +145,30 @@ string the three ports share,
 padding, a 16-byte salt from `crypto/rand`, a 32-byte key), 600000
 iterations by default, checked in constant time with the count read from
 the stored hash, so older hashes keep working; `NeedsRehash` tells the
-sign-in (next stage) to hash again below the current count. PHP uses
+sign-in to hash again below the current count. PHP uses
 Laravel's hasher instead. The shared test vector is in
 `auth/password_test.go`. TOTP (RFC 6238, SHA-1, 30 seconds, 6 digits,
 base32 secrets) and the recovery codes (ten, `abcde-fghjk`, single use,
 kept as SHA-256) are Core's `auth` package, with the RFC test vectors.
 
-Sessions are kept on the server (`panel.SessionStore`,
-`MemorySessionStore` by default: a restart signs everyone out, and
+Sessions are kept on the server (`panel.SessionStore`):
+`MemorySessionStore` by default (a restart signs everyone out, and
 several instances do not share them; it drops an expired session when it
 is loaded and sweeps all of them at most once a minute, so a flood of
 cookieless requests, each saving a guest's session, costs no scan of
-every session per request). The
-cookie (`shieldon_session`, HttpOnly, SameSite=Lax, `Secure` with
+every session per request; it has no size cap, so such a flood grows
+its memory until the sessions expire, after `SessionLifetime`: a panel
+reachable from the internet is better given a cache-backed store), or `NewCacheSessionStore` over any
+`contracts.Cache` (`storage/filecache`, or a shared Redis adapter of the
+app's), which outlives a restart and is shared. The cookie
+(`shieldon_session`, HttpOnly, SameSite=Lax, `Secure` with
 `Options.CookieSecure`, path the panel's) holds only a random 32-byte id;
-the store sees it only as an HMAC-SHA256 keyed with `Options.SecretKey`,
-so a copy of the store opens no session. Each session has its own CSRF
-token. A sign-in lasts `Options.SessionLifetime` (30 minutes) without a
-request, and ends when the account's password changes (the session keeps
-a fingerprint of the hash, as PHP's does) or the account is gone. Sign-in
-itself, the rotation of the id at sign-in and sudo mode, CSRF checks and
-the sign-in throttle come with the API (stage P1b), and with them what
-they need and this stage does not: trusted-proxy options that resolve the
-client's address as Core does (the throttle's key, `last_login_ip`), a
-`SessionStore` on the port's existing storage adapters (`cachestore`,
-`sqlstore`) so sessions outlive a restart and are shared, and the sealing
-of TOTP secrets with `Options.SecretKey` before any API writes one (until
-then `TwoFactor.Secret` is stored as given). The routes will move to a
-table of operations (operation id, auth state, permission, sudo,
-throttle) checked against `openapi.json` both ways, as PHP's
-`PanelContractTest` does.
+the store sees it only as an HMAC-SHA256 under a key derived from
+`Options.SecretKey`, so a copy of the store opens no session. Each
+session has its own CSRF token. A sign-in lasts `Options.SessionLifetime`
+(30 minutes) without a request, and ends when the account's password
+changes (the session keeps a fingerprint of the hash, as PHP's does) or
+the account is gone.
 
 `Options.TwoFactorPolicy` is the roles two-factor authentication is
 required of (none by default; the seed's is Admin): such an account
@@ -161,6 +178,74 @@ without it gets the pages, where the frontend shows the setup, and 403
 The logo store (`Options.Logo`, `panel.LogoStore`) is read-only in this
 stage: without one the panel shows Shieldon's own logo and `GET /logo`
 answers 404. Uploading and removing it come with the settings API.
+
+## Signing in and the account
+
+The operations of `x-shieldon-auth` `guest` and `setup`, and the
+account's own (PHP `AuthController`, `AccountController`, `PanelAuth`,
+`TwoFactor`, `LoginThrottle`):
+
+| Operation | What |
+| --- | --- |
+| `getSession` | who is signed in, the state (`guest`, `two_factor`, `two_factor_setup`, `signed_in`), the permissions, `setup_required` while no Owner exists, `session_minutes`, the CSRF token |
+| `login` | the password; a wrong username and a wrong password get the same 422 after the same work (an unknown username is checked against a dummy hash made once at the hasher's current count, never a stored account's). With two-factor authentication on, the state is `two_factor` for 5 minutes, on a new session id |
+| `verifyTwoFactor` | a TOTP code (each step once: the store's `UseTOTPStep` is atomic) or a recovery code (used up: `SwapRecoveryCodes`); 401 `expired` after 5 minutes or without the password first |
+| `logout` | a new session id and a new CSRF token; a guest may sign out too |
+| `confirmPassword` | sudo mode for 15 minutes, with the password or a code, on a new session id; signing in counts |
+| `getAccount` | the account and its second factor: on, required by the policy, recovery codes left |
+| `changePassword` | the current password, then the new one (12 to 256 characters, repeated); the session stays, on a new id, and the account's other sessions end |
+| `beginTwoFactor`, `confirmTwoFactor` | a new secret and its `otpauth://` URI (issuer `Shieldon`, or `Shieldon (AppName)`), in force once a code from the app matches; then ten recovery codes, shown once |
+| `regenerateRecoveryCodes`, `disableTwoFactor` | new codes; off (refused while the policy requires it of the role) |
+
+Signing in renews the session id, and so do sudo mode and a password
+change (the contract asks it of the sign-in and the password; this port
+does it at sudo mode too). An older password hash (fewer iterations than
+the hasher's) is replaced at a sign-in. Messages are Laravel's
+validation texts, in this port's words (the contract compares only the
+keys of `errors`).
+
+TOTP secrets are stored sealed (AES-256-GCM, a key derived from
+`Options.SecretKey`, a random nonce each), as PHP seals them with
+`APP_KEY`; a secret that cannot be opened (another key) passes neither a
+code nor a recovery code, as in PHP, and `shieldon admin reset-2fa` turns
+the account's second factor off. Recovery codes are stored as SHA-256
+hashes. No secret, code or password is logged or written to the audit
+hook.
+
+The sign-in throttle is the contract's ("Rate limits"): 5 wrong
+passwords a minute per username and address, 20 per address; 5 wrong
+codes (or passwords given again for sudo mode or a new password) a minute
+per account and address, 15 in 15 minutes per account; and the route
+limits of `x-shieldon-throttle` (`confirmPassword` 20 a minute,
+`changePassword` 10), with `X-RateLimit-Limit` and `X-RateLimit-Remaining`
+on their answers. The counters are in `Options.Counters`, any
+`contracts.CounterStore` (an in-memory one by default; give several
+servers the firewall's shared store). Unlike Laravel's `RateLimiter`,
+whose window starts at the first failure, a window here is fixed to the
+clock (its start is in the counter's key, as `CounterStore` asks):
+`Retry-After` is the time left in it. The limits are the same, but for a
+burst at a window's edge: at worst twice a limit gets through around an
+edge (10 wrong passwords for one username in about two seconds, 40 from
+one address, 10 wrong codes per account and address, 30 per account
+across the 15-minute window's edge), and never more, since each window
+counts on its own. A sliding count would need the previous window's
+count weighted by time, which changes `Retry-After` and the counts the
+cases record, so it is left for a later, contract-wide change.
+
+The client's address (the throttle, the last sign-in, the audit hook) is
+the remote address, or with `Options.Visitors` the client behind the
+trusted proxies, read as the middleware reads it (give both the same
+`httpx.VisitorFactory`).
+
+`Options.Audit` (`panel.AuditLog`) gets the events PHP's audit log
+records here: `session.login` (with the second factor used, and the
+recovery codes left after one), `session.login_failed`,
+`session.two_factor_failed`, `session.confirm`, `session.confirm_failed`,
+`session.logout`, `account.password`, `account.two_factor_enabled`,
+`account.two_factor_setup_failed`, `account.two_factor_disabled` and
+`account.recovery_codes`, with the actor, the address and the
+`User-Agent`. The audit log's store and page (`listAudit`) are a later
+stage; until then an app may keep the entries itself.
 
 ## The admin command
 
@@ -198,15 +283,55 @@ log yet (the audit store comes with the audit API).
 
 ## The contract's cases
 
-`panel/contract_test.go` replays the cases of `contracts/panel/cases`
-whose every step is one of this stage's operations (`getLoginPage`,
-`getShellHome`, `getShellPage`, `getLogo`): 11 of 397, each on the seed's
-accounts and two-factor policy at the seed's `now`, compared as the
-contract's README says (status, the listed headers with their
-exceptions, the bootstrap or the body with placeholders) and held to the
-statuses `openapi.json` documents. The actor's sign-in, which the
-contract does through the API, is a session saved as the sign-in will
-save it, until the API lands. The other 386 need the API.
+`panel/contract_test.go` replays every case of `contracts/panel/cases`
+whose every step is an operation of the table: 76 of 397, the Login and
+Account page cases among them. Each runs on a freshly loaded seed (the
+accounts with their passwords hashed, their TOTP secrets sealed and
+their recovery codes hashed; the two-factor policy) with the clock
+frozen at the seed's `now` and moved only by a step's `advance`; the
+actor signs in through the API (`GET /api/auth/session`, the password,
+the TOTP code at the clock's time; 20 minutes before `now` without sudo
+mode); requests come from the seed's client, carry the latest CSRF token
+and the session's cookie, and fill `<capture:...>` and `<totp:...>`. Each
+answer is compared as the README says (status; the listed headers with
+their exceptions, `content-security-policy` as a sorted set of
+policies; the body, the bootstrap or the bytes, with placeholders) and
+checked against `openapi.json`: a documented status, and a body that
+fits its schema (a checker of the contract's JSON Schema subset,
+`panel/schema_test.go`).
+
+The 321 others need operations of later stages. The test fails when a
+case of an operation served here is skipped, but for these four, each of
+which also calls a later stage's operation: `confirmPassword.json`
+(`createUser`), `disableTwoFactor--required.json`
+(`updateTwoFactorPolicy`), `logout.json` (`getDashboard`) and
+`verifyTwoFactor--recovery-code.json` (`listAudit`); the page cases of
+the other pages wait for their pages' API.
+
+## Screenshots
+
+```sh
+scripts/panel-screenshots.sh                  # Login (desktop and phone) and Account
+scripts/panel-screenshots.sh Login,Account    # the pages, by pages.json's names
+FUZZY=1 scripts/panel-screenshots.sh          # with a Chromium other than browser.json's
+```
+
+starts the panel on the seed (`TestFixtureServer` in
+`panel/fixture_server_test.go`, a test that serves only when
+`SHIELDON_PANEL_FIXTURE` names an address, on `127.0.0.1`, until it is
+stopped: the seed loaded as in the replay, the clock frozen at `now`,
+CSRF checks on), takes the screenshots with the contract's harness
+(`--base-url`), and compares them with `contracts/panel/screenshots`. The
+screenshots, and a diff image of each that differs, are in `shots/port`
+(ignored by git). In Chromium 159.0.8154.112 (`browser.json`'s), Login,
+Login--mobile and Account match the baselines with 0 differing pixels.
+
+The harness checks the sign-in it makes from the newest entry of `GET
+/api/audit`, which the audit log's stage serves. Until then the fixture
+server answers that one request itself, from the entries the panel gave
+its `Options.Audit` hook (so the check still reads the address and
+`User-Agent` the panel recorded); it is a test, nothing of it is in the
+package.
 
 ## Updating from the PHP repository
 

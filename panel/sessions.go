@@ -7,9 +7,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/terrylinooo/shieldon.go/contracts"
 )
 
 // Session is what the server keeps of one browser's visit to the panel.
@@ -204,4 +207,50 @@ func (s *sessions) save(w http.ResponseWriter, r *http.Request, v *visit) error 
 		v.setID = false
 	}
 	return nil
+}
+
+// CacheSessionStore keeps the sessions in a contracts.Cache, as JSON
+// under "shieldon-panel-session:" and the key: storage/filecache keeps
+// them in files that outlive a restart, and a cache several servers share
+// (your Redis adapter) lets any of them answer a signed-in request. The
+// cache sees the keyed hash of a session's id, never the id; the session
+// holds no password and no secret but its CSRF token. Safe for concurrent
+// use when the cache is.
+type CacheSessionStore struct {
+	cache contracts.Cache
+}
+
+// NewCacheSessionStore returns a store in cache.
+func NewCacheSessionStore(cache contracts.Cache) *CacheSessionStore {
+	return &CacheSessionStore{cache: cache}
+}
+
+var _ SessionStore = (*CacheSessionStore)(nil)
+
+const sessionCachePrefix = "shieldon-panel-session:"
+
+// Load implements SessionStore. A value that is not a session (another
+// program's, or damaged) is no session.
+func (s *CacheSessionStore) Load(ctx context.Context, key string) (Session, bool, error) {
+	data, found, err := s.cache.Get(ctx, sessionCachePrefix+key)
+	if err != nil || !found {
+		return Session{}, false, err
+	}
+	var session Session
+	if json.Unmarshal(data, &session) != nil {
+		return Session{}, false, nil
+	}
+	return session, true, nil
+}
+
+// Save implements SessionStore.
+func (s *CacheSessionStore) Save(ctx context.Context, key string, session Session, ttl time.Duration) error {
+	// A Session always encodes.
+	data, _ := json.Marshal(session)
+	return s.cache.Set(ctx, sessionCachePrefix+key, data, ttl)
+}
+
+// Delete implements SessionStore.
+func (s *CacheSessionStore) Delete(ctx context.Context, key string) error {
+	return s.cache.Delete(ctx, sessionCachePrefix+key)
 }

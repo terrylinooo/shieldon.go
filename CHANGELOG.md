@@ -37,6 +37,27 @@ uses [Semantic Versioning](https://semver.org/).
   files.
 - CI builds the frontend, runs its lint, type check and 100% coverage
   tests, and fails when the build differs from the committed `panel/dist`.
+- Panel sign-in and account API, as the contract describes it: the
+  session (`GET /api/auth/session`), signing in with a password and then
+  a TOTP code or a single-use recovery code, signing out, sudo mode
+  (`POST /api/auth/confirm`, 15 minutes, 423 elsewhere), and the Account
+  page's operations (the account, the password, two-factor setup,
+  turning it off, new recovery codes). The CSRF token per session (419),
+  the session id renewed at sign-in, sudo mode and a password change, a
+  changed password ending the account's other sessions, the contract's
+  sign-in throttle and route limits (429 with `Retry-After` and
+  `X-RateLimit-*`), and an older password hash replaced at sign-in. The
+  operations are a table checked both ways against `openapi.json`.
+- TOTP secrets sealed with AES-256-GCM under a key derived from the
+  panel's `SecretKey`; `panel.NewCacheSessionStore` (sessions in any
+  `contracts.Cache`), `Options.Counters` (the throttle in any
+  `contracts.CounterStore`), `Options.Visitors` (the client's address
+  behind trusted proxies, as the middleware reads it) and `Options.Audit`
+  (the sign-in and account events, for the audit log of a later stage).
+- The contract's 76 cases of these operations replayed against the panel
+  on the seed and held to `openapi.json`, and `scripts/panel-screenshots.sh`,
+  which takes the Login and Account screenshots of the panel on the seed
+  and compares them with the contract's baselines.
 
 ## [1.0.0]
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -59,9 +60,10 @@ type Account struct {
 
 // TwoFactor is an account's second factor as stored.
 type TwoFactor struct {
-	// Secret is the TOTP secret; "" for none. It is stored as given: the
-	// two-factor API (stage P1b) seals it with Options.SecretKey before
-	// it writes one.
+	// Secret is the TOTP secret, sealed with a key derived from the
+	// panel's Options.SecretKey (AES-256-GCM); "" for none. A secret the
+	// panel cannot open (sealed under another key) signs in with neither
+	// a code nor a recovery code until the admin command resets it.
 	Secret string
 	// ConfirmedAt is when the setup was confirmed with a code; the zero
 	// time for a setup begun and not confirmed, or none.
@@ -125,6 +127,15 @@ type AccountStore interface {
 	SetPassword(ctx context.Context, id int64, hash string, at time.Time) error
 	// SetTwoFactor replaces the account's second factor.
 	SetTwoFactor(ctx context.Context, id int64, twoFactor TwoFactor, at time.Time) error
+	// UseTOTPStep records step as the TOTP step the account used last,
+	// unless a step at or after it is recorded already: false then, the
+	// code was used before. The check and the write are one atomic
+	// change, so that two requests at once cannot both use one code.
+	UseTOTPStep(ctx context.Context, id int64, step int64) (bool, error)
+	// SwapRecoveryCodes replaces the account's recovery code hashes with
+	// next if they are still current, atomically; false when they changed
+	// in between (a code used up by another request).
+	SwapRecoveryCodes(ctx context.Context, id int64, current, next []string) (bool, error)
 	// RecordLogin keeps when and from where the account signed in last.
 	RecordLogin(ctx context.Context, id int64, at time.Time, ip string) error
 }
@@ -147,6 +158,10 @@ type Accounts struct {
 	store  AccountStore
 	hasher PasswordHasher
 	clock  contracts.Clock
+	// dummy is a hash made once by hasher at its current count, which an
+	// unknown username is checked against (see Attempt).
+	dummy     string
+	dummyOnce sync.Once
 }
 
 // PasswordHasher hashes and checks passwords: auth.PasswordHasher, whose
@@ -253,6 +268,54 @@ func (a *Accounts) SetPassword(ctx context.Context, account Account, password st
 		return err
 	}
 	return a.store.SetPassword(ctx, account.ID, hash, a.now())
+}
+
+// Attempt returns the account username names (trimmed, in any case) if
+// password is its password, and false otherwise. An unknown username
+// costs one hash check too, against a hash of the hasher's own made once
+// at its current count (never a stored account's, which may still be at
+// an older, faster count), so the time taken does not say whether it
+// exists. A hash below the hasher's
+// current count is replaced by a new one (which ends the account's other
+// sessions, as their fingerprint is of the old hash).
+func (a *Accounts) Attempt(ctx context.Context, username, password string) (Account, bool, error) {
+	account, found, err := a.FindByUsername(ctx, username)
+	if err != nil {
+		return Account{}, false, err
+	}
+	if !found {
+		a.hasher.Verify(password, a.dummyHash())
+		return Account{}, false, nil
+	}
+	if !a.PasswordMatches(account, password) {
+		return Account{}, false, nil
+	}
+	if !a.hasher.NeedsRehash(account.PasswordHash) {
+		return account, true, nil
+	}
+	hash, err := a.hasher.Hash(password)
+	if err == nil {
+		err = a.store.SetPassword(ctx, account.ID, hash, a.now())
+	}
+	if err != nil {
+		return Account{}, false, err
+	}
+	account.PasswordHash = hash
+	return account, true, nil
+}
+
+// dummyHash returns the hash an unknown username is checked against. A
+// hasher that fails to make one leaves it empty: the check then costs
+// nothing, which only a broken random source can cause.
+func (a *Accounts) dummyHash() string {
+	a.dummyOnce.Do(func() { a.dummy, _ = a.hasher.Hash("shieldon panel: no such account") })
+	return a.dummy
+}
+
+// PasswordMatches reports whether password is account's, in constant
+// time.
+func (a *Accounts) PasswordMatches(account Account, password string) bool {
+	return account.PasswordHash != "" && a.hasher.Verify(password, account.PasswordHash)
 }
 
 // ResetTwoFactor turns account's two-factor authentication off: it signs
