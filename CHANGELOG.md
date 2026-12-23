@@ -6,6 +6,38 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Admin panel, preview (package `panel`, see `PANEL.md`): the PHP
+  package's React frontend, copied into `panel/frontend` from the PHP
+  commit in `contracts/panel/UPSTREAM`, built into `panel/dist` and
+  compiled in with `go:embed`, so users never need Node; the panel
+  contract copied verbatim into `contracts/panel`. `panel.New` returns an
+  `http.Handler` for the panel's path (`/shieldon` by default) that serves
+  the login page, the dashboard and every other page as the HTML shell
+  with its bootstrap, the built files under `/static/` (hashed files
+  cached for good), and the uploaded logo (none until the settings API
+  lands), with the contract's headers and its guest redirects.
+- Panel accounts of the port's own: `panel.AccountStore` with memory and
+  JSON file stores, the PHP rules (usernames, 12 to 256 character
+  passwords, display names), and server-side sessions behind an opaque
+  cookie id that the store sees only as a keyed hash.
+- `auth.PasswordHasher`: PBKDF2-HMAC-SHA256 in the PHC string the three
+  ports share (`$pbkdf2-sha256$i=600000$...`), 16-byte salts, constant-time
+  checks, the count read from each hash and `NeedsRehash` below the
+  current one.
+- `cmd/shieldon`, the command line: `shieldon admin create`, `password`,
+  `reset-2fa` and `list` over the panel's account file, with passwords
+  read without echo (`stty`, turned back on at Ctrl-C) on a terminal, or
+  as one line of a piped standard input; `panel.AdminCommand` runs the
+  same over any store.
+- `scripts/panel-diff.sh`: what changed in the PHP repository's panel and
+  contract (and the REST API document the frontend test reads) since
+  `UPSTREAM`, and where this port's copies differ, are missing or add
+  files.
+- CI builds the frontend, runs its lint, type check and 100% coverage
+  tests, and fails when the build differs from the committed `panel/dist`.
+
 ## [1.0.0]
 
 The first release of the port: everything of Shieldon 3.x Core, with

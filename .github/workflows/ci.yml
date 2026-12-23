@@ -46,6 +46,40 @@ jobs:
       - name: Gates
         run: scripts/check.sh
 
+  # The admin panel's frontend (panel/frontend, the PHP package's copied):
+  # its own gates, as the PHP repository runs them, then a fresh build,
+  # which must be the one committed in panel/dist (go:embed bundles it, so
+  # users never need Node).
+  panel:
+    runs-on: ubuntu-latest
+    name: Admin panel frontend
+    defaults:
+      run:
+        working-directory: panel/frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: panel/frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # Runs the tests and fails below 100% coverage (see vite.config.ts).
+      - run: npm run coverage
+      - run: npm run build
+
+      # A source change without a rebuild would leave panel/dist stale.
+      - name: Built files are committed
+        working-directory: .
+        run: |
+          git status --porcelain -- panel/dist
+          test -z "$(git status --porcelain -- panel/dist)"
+
   # The SQL stores against real servers (integration/, a module of its own,
   # so the drivers stay out of the library's go.mod). The library's own
   # tests run the PostgreSQL statements over SQLite and check the

@@ -9,6 +9,10 @@ ordering, error conditions, data formats and stored schema) with idiomatic Go
 design, not a line-by-line transliteration. Every intentional difference from
 PHP is listed under [Deviations from PHP](#deviations-from-php).
 
+The admin panel (`src/Laravel` in PHP, the frontend and `contracts/panel`)
+is ported apart: [PANEL.md](PANEL.md) says what is copied, how it is
+built and served, and what differs.
+
 ## Gates
 
 `scripts/check.sh` is the only gate, run locally and in CI

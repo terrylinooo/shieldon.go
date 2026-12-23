@@ -1,0 +1,140 @@
+@import 'tailwindcss';
+
+/*
+ * Tailwind looks for class names across the whole repository. The panel's
+ * tests and the CAPTCHA drivers' browser scripts and styles are not panel markup:
+ * words in them would only add unused utilities.
+ */
+@source not '../test';
+@source not '../../../src/Core/Captcha/scripts';
+@source not '../../../src/Core/Captcha/styles';
+
+/*
+ * The panel's palette: light and airy, white cards on a cool grey canvas,
+ * with a teal-to-blue accent used sparingly. Components use these names
+ * (bg-surface, text-muted, border-line…) rather than raw colours. The
+ * panel is light only: color-scheme keeps native controls (selects,
+ * scrollbars, date pickers) light even when the system is dark.
+ */
+:root {
+  color-scheme: light;
+  --sh-canvas: #f4f7fa;
+  --sh-surface: #ffffff;
+  --sh-subtle: #f3f7fa;
+  --sh-hover: #edf4f8;
+  --sh-line: #e4ebf1;
+  --sh-field: #7d90a2;
+  --sh-ink: #172a3b;
+  --sh-muted: #526578;
+  --sh-accent: #006e6d;
+  --sh-accent-soft: #e1f4f2;
+  --sh-accent-ink: #075c5a;
+  --sh-from: #08796d;
+  --sh-to: #175eaa;
+  --sh-focus: #087c9d;
+  --sh-chart-line-from: #008477;
+  --sh-chart-line-to: #2977bd;
+  --sh-chart-fill: #1aa79b;
+  --sh-good-soft: #e7f6ec;
+  --sh-good: #176446;
+  --sh-bad-soft: #fcecf0;
+  --sh-bad: #a6334a;
+  --sh-warn-soft: #fff3dd;
+  --sh-warn: #845200;
+  --sh-info-soft: #eaf1ff;
+  --sh-info: #275ab1;
+  --sh-shadow: 0 3px 10px rgb(32 55 77 / 0.05);
+}
+
+
+@theme inline {
+  --color-canvas: var(--sh-canvas);
+  --color-surface: var(--sh-surface);
+  --color-subtle: var(--sh-subtle);
+  --color-hover: var(--sh-hover);
+  --color-line: var(--sh-line);
+  --color-field: var(--sh-field);
+  --color-ink: var(--sh-ink);
+  --color-muted: var(--sh-muted);
+  --color-accent: var(--sh-accent);
+  --color-accent-soft: var(--sh-accent-soft);
+  --color-accent-ink: var(--sh-accent-ink);
+  --color-brand-from: var(--sh-from);
+  --color-brand-to: var(--sh-to);
+  --color-chart-from: var(--sh-chart-line-from);
+  --color-chart-to: var(--sh-chart-line-to);
+  --color-chart-fill: var(--sh-chart-fill);
+  --color-good: var(--sh-good);
+  --color-good-soft: var(--sh-good-soft);
+  --color-bad: var(--sh-bad);
+  --color-bad-soft: var(--sh-bad-soft);
+  --color-warn: var(--sh-warn);
+  --color-warn-soft: var(--sh-warn-soft);
+  --color-info: var(--sh-info);
+  --color-info-soft: var(--sh-info-soft);
+  --shadow-card: var(--sh-shadow);
+}
+
+@utility bg-brand {
+  background-image: linear-gradient(112deg, var(--sh-from), var(--sh-to));
+}
+
+@layer base {
+  html {
+    font-family:
+      Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    background-color: var(--sh-canvas);
+    color: var(--sh-ink);
+  }
+
+  /*
+   * Selects get the same flat look in every browser, with a chevron
+   * drawn by two gradients: no image, so no CSP img-src to satisfy.
+   */
+  select {
+    appearance: none;
+    padding-inline-end: 2.25rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--sh-muted) 50%),
+      linear-gradient(135deg, var(--sh-muted) 50%, transparent 50%);
+    background-position:
+      calc(100% - 1.1rem) 50%,
+      calc(100% - 0.8rem) 50%;
+    background-size: 0.3rem 0.3rem;
+    background-repeat: no-repeat;
+  }
+
+  /* The chevron at the end of the line, which is the left right to left. */
+  [dir='rtl'] select {
+    background-position:
+      0.8rem 50%,
+      1.1rem 50%;
+  }
+
+  /*
+   * Code, addresses, paths, keys and user agents read left to right on a
+   * right-to-left page too. Inline, each is an isolated left-to-right run,
+   * so "::1" or "/wp-login.php" keep their order among Arabic words. A
+   * block of them takes its direction from its own text (plaintext) but
+   * keeps the page's, which its logical paddings follow, and lines up
+   * with the page's start; a code block (pre) is left to right whole.
+   */
+  :where(code, kbd, samp, pre, input.font-mono, span.font-mono, a.font-mono) {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  :where(p, li, dd, dt, td, th, div, ul).font-mono,
+  :where(.font-mono > li) {
+    unicode-bidi: plaintext;
+  }
+
+  [dir='rtl'] :where(.font-mono:not(pre)) {
+    text-align: right;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--sh-focus);
+    outline-offset: 2px;
+  }
+}

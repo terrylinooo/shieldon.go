@@ -32,7 +32,9 @@ fi
 step() { printf '\n==> %s\n' "$1"; }
 
 step "format (gofmt -l)"
-unformatted="$("$("${GO[@]}" env GOROOT)/bin/gofmt" -l .)"
+# node_modules (the panel's frontend, the docs site) is npm's, not ours:
+# some packages ship .go files.
+unformatted="$(find . -name node_modules -prune -o -name '*.go' -print0 | xargs -0 "$("${GO[@]}" env GOROOT)/bin/gofmt" -l)"
 if [[ -n "$unformatted" ]]; then
   echo "these files need gofmt:" >&2
   echo "$unformatted" >&2

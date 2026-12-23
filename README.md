@@ -202,6 +202,60 @@ the proxy itself gets banned; see
 Schedule the clean-up of expired bans and counters from a job; see
 [Storage](https://terrylinooo.github.io/shieldon.go/guide/storage.html#scheduled-clean-up).
 
+## Admin panel (preview)
+
+Package `panel` serves the admin panel of the PHP package: the same React
+frontend (built and compiled into the package, so you never need Node)
+and, stage by stage, the same API, as
+[contracts/panel](contracts/panel/README.md) describes it. This preview
+serves the pages and the sign-in shell; signing in and the API come in
+the next stages.
+
+The panel has accounts of its own, kept in a file (or any
+`panel.AccountStore`). Create the first Owner with the command line,
+never from the web:
+
+```sh
+# The command ships from the next release on; until then, from a checkout:
+#   go run ./cmd/shieldon admin create alice --accounts ...
+go install github.com/terrylinooo/shieldon.go/cmd/shieldon@latest
+shieldon admin create alice --accounts /var/lib/myapp/panel-accounts.json
+```
+
+(`shieldon admin password alice` sets a new password, `reset-2fa` turns
+two-factor authentication off, `list` shows the accounts; `--accounts`
+defaults to `$SHIELDON_PANEL_ACCOUNTS`.) Then mount the panel:
+
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+
+	"github.com/terrylinooo/shieldon.go/panel"
+)
+
+func main() {
+	p, err := panel.New(panel.Options{
+		SecretKey:    []byte(os.Getenv("SHIELDON_PANEL_KEY")), // 32 random bytes or more
+		Accounts:     panel.NewFileAccountStore("/var/lib/myapp/panel-accounts.json"),
+		CookieSecure: true, // served over HTTPS
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle(p.Path()+"/", p) // /shieldon/...
+	mux.Handle(p.Path(), p)     // /shieldon
+	log.Fatal(http.ListenAndServe(":8080", mux))
+}
+```
+
+[PANEL.md](PANEL.md) says how the frontend is copied from the PHP
+repository, built and checked, and what differs from PHP.
+
 ## Documentation
 
 The [documentation index](https://terrylinooo.github.io/shieldon.go/guide/) describes each guide. The
@@ -226,7 +280,8 @@ API reference is on [pkg.go.dev](https://pkg.go.dev/github.com/terrylinooo/shiel
 - **Beyond the middleware:** [Extending](https://terrylinooo.github.io/shieldon.go/guide/extending.html),
   [Without the middleware](https://terrylinooo.github.io/shieldon.go/guide/without-middleware.html).
 - **The port:** [PORTING.md](PORTING.md) maps every PHP file to its Go
-  counterpart and lists every intentional difference from PHP.
+  counterpart and lists every intentional difference from PHP;
+  [PANEL.md](PANEL.md) does the same for the admin panel.
 
 ## Also available for
 

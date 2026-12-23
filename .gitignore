@@ -18,3 +18,8 @@
 docs/node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+
+# The panel's frontend (panel/frontend): dependencies and test coverage.
+# The build, panel/dist, is committed: go:embed bundles it.
+panel/frontend/node_modules/
+panel/frontend/coverage/
