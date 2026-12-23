@@ -93,7 +93,7 @@ func (*HoneypotRule) Describe() inspection.StageDescription {
 	return inspection.StageDescription{
 		ID:          "honeypot",
 		Name:        "Honeypot",
-		Description: "Bans a client that requests one of the decoy URLs your front-end build hides in its scripts (made by shieldon:honeypot generate), whatever the method: no person follows them, so only scanners and bots that pull URLs out of scripts ask for them. The request is denied and the address banned for a day by default; a browser's request made for another site, such as an image on someone else's page, is denied but not banned unless you switch that on. Keep it below the allow list, the stored rules and the trusted crawlers, which let their visitors skip it; a client claiming to be a crawler it could not verify is banned for 10 minutes at most. Does nothing until the trap file exists. Checked in memory.",
+		Description: "Bans a client that requests one of the decoy URLs your front-end build hides in its scripts (made by honeypot.TrapGenerator and saved with honeypot.TrapFile), whatever the method: no person follows them, so only scanners and bots that pull URLs out of scripts ask for them. The request is denied and the address banned for a day by default; a browser's request made for another site, such as an image on someone else's page, is denied but not banned unless you switch that on. Keep it below the allow list, the stored rules and the trusted crawlers, which let their visitors skip it; a client claiming to be a crawler it could not verify is banned for 10 minutes at most. Does nothing until the trap file exists. Checked in memory.",
 		Kind:        enums.StageKindRule,
 		Verdicts:    []enums.Action{enums.ActionDeny},
 		Cost:        enums.StageCostMemory,

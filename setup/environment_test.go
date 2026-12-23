@@ -42,8 +42,8 @@ func variable(env panel.Environment, name string) any {
 func TestTheEnvironmentInMemory(t *testing.T) {
 	s := build(t, Config{Database: DatabaseConfig{Driver: enums.DatabaseDriverMemory}, Panel: PanelConfig{SecretKey: secret}})
 	env := environment(t, s)
-	if env.ConfigFile != ConfigSource || env.Database != "memory" || len(env.Variables) != 8 ||
-		variable(env, EnvPanelSecretKey) != true || variable(env, EnvPanelSessionMinutes) != nil || variable(env, EnvDatabasePath) != nil {
+	if env.ConfigFile != ConfigSource || env.Database != "memory" || len(env.Variables) != 9 ||
+		variable(env, EnvPanelSecretKey) != true || variable(env, EnvPanelSessionMinutes) != nil || variable(env, EnvTrustedProxyPreset) != nil || variable(env, EnvDatabasePath) != nil {
 		t.Fatalf("%+v", env)
 	}
 	for _, id := range []string{"counters", "rules", "logs", "settings"} {
@@ -130,7 +130,7 @@ func TestTheAppsEnvironmentIsKeptFieldByField(t *testing.T) {
 			Checks:     func(context.Context) []panel.HealthCheck { return []panel.HealthCheck{own} },
 		}}}})
 	env := environment(t, s)
-	if env.ConfigFile != "app.toml" || env.Database != "memory" || len(env.Variables) != 8 || len(env.Storage) != 4 || env.Sources["database"].Env != EnvDatabaseDriver {
+	if env.ConfigFile != "app.toml" || env.Database != "memory" || len(env.Variables) != 9 || len(env.Storage) != 4 || env.Sources["database"].Env != EnvDatabaseDriver {
 		t.Fatalf("%+v", env)
 	}
 	checks := env.Checks(t.Context())

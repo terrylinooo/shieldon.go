@@ -32,7 +32,8 @@ func TestLoadsAConfigurationFromJSON(t *testing.T) {
 			"path": "/admin", "secret_key": "k", "session_minutes": 45, "secure_cookie": true,
 			"cookie_name": "c", "app_name": "Shop", "locale": "fr",
 			"sessions": {"driver": "database"}
-		}
+		},
+		"trusted_proxies": {"preset": "cloudflare", "proxies": ["10.0.0.0/8"], "ranges_dir": "/var/lib/shieldon/ranges"}
 	}`))
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +41,8 @@ func TestLoadsAConfigurationFromJSON(t *testing.T) {
 	p := c.Panel
 	if c.Database.Driver != enums.DatabaseDriverFile || c.Database.Path != "/var/lib/shieldon" || c.Database.Prefix == nil || *c.Database.Prefix != "" ||
 		c.Counters.Driver != enums.StoreDriverMemory || p.Path != "/admin" || p.SecretKey != "k" || p.SessionMinutes != 45 || !p.SecureCookie ||
-		p.CookieName != "c" || p.AppName != "Shop" || p.Locale != "fr" || p.Sessions.Driver != enums.StoreDriverDatabase {
+		p.CookieName != "c" || p.AppName != "Shop" || p.Locale != "fr" || p.Sessions.Driver != enums.StoreDriverDatabase ||
+		c.TrustedProxies.Preset != enums.TrustedEdgeCloudflare || len(c.TrustedProxies.Proxies) != 1 || c.TrustedProxies.RangesDir != "/var/lib/shieldon/ranges" {
 		t.Fatalf("got %+v", c)
 	}
 	if c, err := LoadConfig([]byte(`{"database": null, "panel": {"sessions": null}}`)); err != nil || c.Database.Prefix != nil {
@@ -66,6 +68,8 @@ func TestRefusesAJSONConfigurationNamingTheKey(t *testing.T) {
 		{`{"panel": {"session_minutes": "30"}}`, "panel.session_minutes", "panel.session_minutes must be a whole number."},
 		{`{"panel": {"session_minutes": 1.5}}`, "panel.session_minutes", "panel.session_minutes must be a whole number."},
 		{`{"panel": {"secure_cookie": "yes"}}`, "panel.secure_cookie", "panel.secure_cookie must be true or false."},
+		{`{"trusted_proxies": {"proxies": "10.0.0.1"}}`, "trusted_proxies.proxies", "trusted_proxies.proxies must be a list of strings."},
+		{`{"trusted_proxies": {"edge": "aws"}}`, "trusted_proxies.edge", `Unknown configuration key "trusted_proxies.edge".`},
 	} {
 		_, err := LoadConfig([]byte(c.json))
 		refused(t, err, c.key, c.want)

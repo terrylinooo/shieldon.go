@@ -152,9 +152,46 @@ func (e *edgeSetup) safety() (*edge.Safety, error) {
 	allowed, _ := e.settings.Strings("rules.ip.allow")
 	var bots edge.TrustedBotFunc
 	if skip, _ := e.settings.Bool("edge.skip_trusted_bots", true); skip {
-		bots = e.f.TrustedBots
+		bots = e.f.trustedBots()
 	}
 	return edge.NewSafety(neverBlock, allowed, bots)
+}
+
+// verifier is the trusted crawlers stage (*checks.TrustedBotRule).
+type verifier interface {
+	IsVerified(ctx context.Context, ip string) (bool, error)
+}
+
+// trustedBots returns what tells a verified crawler: TrustedBots, or the
+// trusted crawlers stage among those the firewall runs (resolved once,
+// when the first address is asked of), none while it is switched off.
+func (f *firewall) trustedBots() edge.TrustedBotFunc {
+	if f.TrustedBots != nil {
+		return f.TrustedBots
+	}
+	var (
+		resolved bool
+		stage    verifier
+	)
+	return func(ctx context.Context, ip string) (bool, error) {
+		if !resolved {
+			stages, err := f.catalog.ResolveStages(ctx)
+			if err != nil {
+				return false, err
+			}
+			resolved = true
+			for _, s := range stages {
+				if v, ok := s.(verifier); ok {
+					stage = v
+					break
+				}
+			}
+		}
+		if stage == nil {
+			return false, nil
+		}
+		return stage.IsVerified(ctx, ip)
+	}
 }
 
 // ruleEdge is where one permanent ban stands with the edge firewalls.

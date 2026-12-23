@@ -66,6 +66,10 @@ type VisitorFactory struct {
 	appending    ipnet.IPSet
 	header       string // lower case
 	trailingHops int
+	// edge is the edge network ForEdge set the factory up for, with the
+	// ranges it trusts; "" for NewVisitorFactory's.
+	edge   enums.TrustedEdge
+	ranges ProxyRanges
 }
 
 type factoryOptions struct {
@@ -134,7 +138,29 @@ func ForEdge(edge enums.TrustedEdge, ranges *ProxyRanges, proxies []string) (*Vi
 		ranges = &loaded
 	}
 	trusted := append(slices.Clone(ranges.Ranges), proxies...)
-	return NewVisitorFactory(trusted, WithForwardedHeader(edge.Header()), WithTrailingHops(edge.TrailingHops(), ranges.Ranges...))
+	f, err := NewVisitorFactory(trusted, WithForwardedHeader(edge.Header()), WithTrailingHops(edge.TrailingHops(), ranges.Ranges...))
+	if err != nil {
+		return nil, err
+	}
+	f.edge, f.ranges = edge, *ranges
+	f.ranges.Ranges = slices.Clone(ranges.Ranges)
+	return f, nil
+}
+
+// Edge returns the edge network the factory reads the client's address
+// behind (ForEdge's), and "" for one NewVisitorFactory built. The admin
+// panel shows it as the trusted-proxy preset.
+func (f *VisitorFactory) Edge() enums.TrustedEdge { return f.edge }
+
+// EdgeRanges returns the ranges of Edge the factory trusts, as ForEdge
+// was given them (a copy), and false for a factory without an edge.
+func (f *VisitorFactory) EdgeRanges() (ProxyRanges, bool) {
+	if f.edge == "" {
+		return ProxyRanges{}, false
+	}
+	ranges := f.ranges
+	ranges.Ranges = slices.Clone(f.ranges.Ranges)
+	return ranges, true
 }
 
 // ClientIPFrom returns the client's address for a request that came from

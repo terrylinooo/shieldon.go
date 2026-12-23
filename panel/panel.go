@@ -85,7 +85,11 @@ type Options struct {
 	// proxies, as the middleware's Options.Visitors (give the panel the
 	// same factory). The sign-in throttle and the route limits count by
 	// it, and the account's last sign-in records it. nil: the remote
-	// address, no proxy trusted.
+	// address, no proxy trusted. A factory of httpx.ForEdge also gives
+	// Firewall.TrustedEdge and, when Firewall.EdgeRanges is nil, the
+	// ranges the Edge firewalls page lists for its edge, so the page
+	// shows what the factory trusts (setup.Shieldon.Visitors builds it
+	// from trusted_proxies, for the middleware and the panel alike).
 	Visitors *httpx.VisitorFactory
 	// Audit keeps the audit log: the sign-ins, sign-outs and account
 	// changes the panel records, which the Audit log page reads. nil: a
@@ -192,10 +196,15 @@ func New(opts Options) (*Panel, error) {
 	if p.audit == nil {
 		p.audit = NewMemoryAuditStore()
 	}
-	firewall, err := newFirewall(opts.Firewall, opts.SecretKey, p.clock)
+	given, err := behindEdge(opts.Firewall, opts.Visitors)
 	if err != nil {
 		return nil, err
 	}
+	firewall, err := newFirewall(given, opts.SecretKey, p.clock)
+	if err != nil {
+		return nil, err
+	}
+	firewall.visitors = opts.Visitors
 	p.firewall = firewall
 	counters := opts.Counters
 	if counters == nil {

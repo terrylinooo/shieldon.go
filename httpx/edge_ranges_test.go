@@ -464,3 +464,26 @@ func TestEdgeRangesShipsNothingForAnUnknownEdge(t *testing.T) {
 		t.Fatal(ranges)
 	}
 }
+
+// Go only: a factory remembers the edge and the ranges ForEdge set it up
+// with, which the admin panel shows as the trusted-proxy preset.
+func TestForEdgeRemembersItsEdgeAndRanges(t *testing.T) {
+	ranges := httpx.ProxyRanges{Edge: enums.TrustedEdgeGoogle, Ranges: []string{"35.191.0.0/16"}, Updated: "x", Source: "y"}
+	google := must(t)(httpx.ForEdge(enums.TrustedEdgeGoogle, &ranges, []string{"10.0.0.0/8"}))
+	ranges.Ranges[0] = "changed"
+	got, ok := google.EdgeRanges()
+	if google.Edge() != enums.TrustedEdgeGoogle || !ok || !reflect.DeepEqual(got.Ranges, []string{"35.191.0.0/16"}) || got.Updated != "x" {
+		t.Fatal(google.Edge(), got, ok)
+	}
+	got.Ranges[0] = "changed"
+	if again, _ := google.EdgeRanges(); again.Ranges[0] != "35.191.0.0/16" {
+		t.Fatal(again)
+	}
+	plain := must(t)(httpx.NewVisitorFactory([]string{"10.0.0.0/8"}))
+	if _, ok := plain.EdgeRanges(); plain.Edge() != "" || ok {
+		t.Fatal(plain.Edge(), ok)
+	}
+	if _, err := httpx.ForEdge(enums.TrustedEdgeCloudflare, nil, []string{"not a range"}); !errors.Is(err, httpx.ErrInvalidArgument) {
+		t.Fatal(err)
+	}
+}

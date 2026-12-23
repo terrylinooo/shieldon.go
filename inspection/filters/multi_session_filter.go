@@ -60,7 +60,7 @@ func (*MultiSessionFilter) Describe() inspection.StageDescription {
 	return inspection.StageDescription{
 		ID:          "multi_session",
 		Name:        "Sessions per client",
-		Description: "Challenges a client that opens more sessions than allowed, as bots dropping their cookies do. Needs the session middleware to run before Shieldon's; people behind one shared address share the limit. One counter write per request with a session.",
+		Description: "Challenges a client that opens more sessions than allowed, as bots dropping their cookies do. Needs the middleware's SessionID option, and the app's session middleware to run before Shieldon's; people behind one shared address share the limit. One counter write per request with a session.",
 		Kind:        enums.StageKindFilter,
 		Verdicts:    []enums.Action{enums.ActionChallenge},
 		Cost:        enums.StageCostCounters,

@@ -8,6 +8,29 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The edge sync as the panel sets it up: `panel.Panel.SyncEdge` runs
+  `actions.SyncEdge` over the drivers of `edge.drivers` with the
+  credentials stored on the Edge firewalls page, `edge.max_entries`,
+  `edge.dry_run` and the exclusions the page shows, and records each
+  provider's result for the pages. `panel.Panel.EdgeSyncOnChange` is the
+  listener behind `edge.sync_on_change` (PHP `QueueEdgeSync`): on the
+  app's event dispatcher it syncs in the background a short while
+  (`panel.DefaultEdgeSyncDelay`, 10 s) after a permanent ban, an unban, an
+  allow, an escalation, expired rules pruned or an edge or allow-list
+  setting changed, one run waiting at a time.
+- The verified crawlers are kept off the edge by default: with
+  `edge.skip_trusted_bots` on and no `panel.Firewall.TrustedBots`, the
+  Edge firewalls page and `SyncEdge` ask the `trusted_bots` stage the
+  catalog runs (`IsVerified`).
+- One source for the client's address: `setup.Config.TrustedProxies`
+  (`trusted_proxies.preset`, `SHIELDON_TRUSTED_PROXY_PRESET`; `proxies`;
+  `ranges_dir`) builds `setup.Shieldon.Visitors`, the visitor factory the
+  middleware and the panel share; `httpx.VisitorFactory.Edge` and
+  `EdgeRanges` say what `httpx.ForEdge` set it up with, and `panel.New`
+  takes `Firewall.TrustedEdge` and the edge's ranges from
+  `Options.Visitors`, refusing a trusted edge the factory does not read
+  behind. The System page warns when the ranges it lists are not those
+  the factory trusts.
 - The panel's order and switches are in force: `pipeline.Catalog` (PHP
   `PipelineCatalog`, with the Laravel provider's pipeline and
   `StageFactory`) is every stage the firewall can run, the app's
@@ -154,9 +177,12 @@ uses [Semantic Versioning](https://semver.org/).
   Owner able to sign in). The frontend's words naming PHP or Laravel on
   these pages are reworded for Go in all 15 languages
   (`panel/frontend/src/i18n/port.ts`, listed in `PANEL.md`).
-- The contract's cases replayed: 134 of 397 (memory and SQL stores), and
-  the Dashboard, Rules, Logs, Audit, Users and Settings screenshots match
-  the baselines with 0 differing pixels.
+- The contract's cases replayed: 193 of 397 (memory and SQL stores), and
+  the screenshots of every page served (Login, Account, Dashboard, Rules,
+  Logs, Audit, Users, Settings, Edge firewalls, the blocklist, the ranges
+  and Rule components) match the baselines with 0 differing pixels
+  outside the contract's allow-list (the System page is allow-listed
+  whole).
 - `sqlstore.NewSchemaOf`, `sqlstore.TableDef`, `sqlstore.IndexDef` and
   `Schema.Types` (`sqlstore.ColumnTypes`): a package's own tables beside
   the SQL stores', created, listed and dropped as theirs are.
@@ -203,6 +229,26 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The panel's copy is of the PHP repository's `f5b4092` (contract 1.3.0,
+  `contracts/panel/UPSTREAM`). Every frontend word the contract now lists
+  as speaking of the PHP package (`php artisan` and `shieldon:` commands,
+  `config/shieldon.php`, `.env`, Laravel and its TrustProxies, gate and
+  cached routes, `laravel/mcp`, a Blade component, a PHP class) is worded
+  for Go in all 15 languages (`panel/frontend/src/i18n/port.ts`, listed
+  in `PANEL.md`): the app's configuration and code, its `SHIELDON_*`
+  variables, `shieldon migrate`, and for the MCP server and the REST API
+  "not available in this port yet". The Settings, Edge firewalls, Edge
+  ranges, Rule components and System pages name no PHP or Laravel any
+  more.
+- The built-in stages' descriptions (`Describe()`, `getPipeline`'s
+  `PipelineStage.description`, now `x-shieldon-ecosystem` in the
+  contract) are this port's: the stored rules are made on the Rules page
+  or by the app's code (not `shieldon:ban`), the honeypot's traps by
+  `honeypot.TrapGenerator` (not `shieldon:honeypot generate`), the
+  JavaScript cookie needs `CookieFilter.Script` in each page (not
+  `<x-shieldon::cookie-script />`), and the sessions filter the
+  middleware's `SessionID` option. The case replay compares a built-in
+  or app stage's description as any string, a component's as recorded.
 - `panel.SQLSchema` now has a third table, `panel_files` (the two-factor
   policy's row): an app that already calls `SQLSchema(d).Create` gets it
   on its next `Create`, `Statements()` lists its statement, and `Drop`

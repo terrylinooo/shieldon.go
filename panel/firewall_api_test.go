@@ -415,7 +415,7 @@ func TestTheHealthChecks(t *testing.T) {
 			}
 		})
 		body := system(t, rp, false)
-		if body.Health.Checks[0].Label != "Database" || body.feature("database").Value != "memory" || len(body.Variables) != 8 ||
+		if body.Health.Checks[0].Label != "Database" || body.feature("database").Value != "memory" || len(body.Variables) != 9 ||
 			body.Storage[0].Store == nil || *body.ConfigFile != "setup.ConfigFromEnv" || *body.Install[3].Env != "SHIELDON_PANEL_PATH" {
 			t.Fatalf("%+v", body)
 		}

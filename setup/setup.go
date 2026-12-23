@@ -15,6 +15,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/contracts"
 	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/httpx"
 	"github.com/terrylinooo/shieldon.go/inspection"
 	"github.com/terrylinooo/shieldon.go/ipnet"
 	"github.com/terrylinooo/shieldon.go/logs"
@@ -72,6 +73,11 @@ type Shieldon struct {
 	// settings in Settings and the components: the panel reads it, and
 	// Pipeline runs it.
 	Catalog *pipeline.Catalog
+	// Visitors reads the client's address behind the trusted proxies
+	// (Config.TrustedProxies, or Config.Panel.Visitors): give it to the
+	// middleware (middleware.Options.Visitors); the panel has it already,
+	// and shows its preset and ranges on the Edge firewalls page.
+	Visitors *httpx.VisitorFactory
 
 	pipeline *inspection.InspectionPipeline
 	panel    *PanelConfig
@@ -131,7 +137,11 @@ func Build(cfg Config) (*Shieldon, error) {
 		return nil, refuse(keyPanelFirewall,
 			"Panel.Firewall.Pipeline is a pipeline Shieldon.Firewall does not run: give its stages in Config.Firewall.Stages (pipeline.Instance, pipeline.Lazy), so the firewall runs what the panel shows; a firewall over a pipeline built in code (shieldon.NewFirewall) takes panel.New without setup's PanelOptions.")
 	}
-	s := &Shieldon{Driver: driver, Clock: cfg.Clock, panel: panelConfig, cfg: cfg, counters: counters, sessions: sessions}
+	visitors, err := visitorFactory(cfg)
+	if err != nil {
+		return nil, err
+	}
+	s := &Shieldon{Driver: driver, Clock: cfg.Clock, Visitors: visitors, panel: panelConfig, cfg: cfg, counters: counters, sessions: sessions}
 	if s.Clock == nil {
 		s.Clock = clock.System{}
 	}
@@ -336,6 +346,54 @@ func storeDriver(cfg Config, given StoreConfig, key, cacheKey, variable string, 
 	return driver, nil
 }
 
+// visitorFactory builds the visitor factory of trusted_proxies, or takes
+// the app's own (Panel.Visitors), refusing both: they would be two
+// sources of the client's address. A preset from the environment is left
+// out beside the app's factory, as a variable the code overrides.
+func visitorFactory(cfg Config) (*httpx.VisitorFactory, error) {
+	tp := cfg.TrustedProxies
+	preset := tp.Preset
+	if cfg.Panel.Visitors != nil {
+		if (preset != "" && !cfg.fromEnv(keyTrustedPreset)) || len(tp.Proxies) > 0 || tp.RangesDir != "" {
+			return nil, refuse(keyPanelVisitors, "Panel.Visitors and trusted_proxies are two sources of the client's address: give one (Shieldon.Visitors is the one built, for the middleware and the panel).")
+		}
+		return checkTrustedEdge(cfg, cfg.Panel.Visitors)
+	}
+	var visitors *httpx.VisitorFactory
+	var err error
+	if preset == "" {
+		visitors, err = httpx.NewVisitorFactory(tp.Proxies)
+	} else {
+		edge, unknown := enums.TrustedEdgeFromName(string(preset))
+		if unknown != nil {
+			return nil, refuse(keyTrustedPreset, "%s must be cloudflare, aws, google (or gcp) or azure, or empty for none, %s.", cfg.label(keyTrustedPreset), shown(string(preset)))
+		}
+		ranges := httpx.LoadEdgeRanges(edge, tp.RangesDir)
+		visitors, err = httpx.ForEdge(edge, &ranges, tp.Proxies)
+	}
+	if err != nil {
+		return nil, refuse(keyTrustedProxies, "%s: %v", keyTrustedProxies, err)
+	}
+	return checkTrustedEdge(cfg, visitors)
+}
+
+// checkTrustedEdge refuses a trusted edge given to the panel that the
+// visitor factory does not read the client's address behind.
+func checkTrustedEdge(cfg Config, visitors *httpx.VisitorFactory) (*httpx.VisitorFactory, error) {
+	if given := cfg.Panel.Firewall.TrustedEdge; given != "" && given != visitors.Edge() {
+		return nil, refuse(keyPanelFirewall, "Panel.Firewall.TrustedEdge is %s, but the client's address is read behind %s: set trusted_proxies.preset (%s) instead, and leave TrustedEdge empty.",
+			given, orNone(string(visitors.Edge())), EnvTrustedProxyPreset)
+	}
+	return visitors, nil
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "no edge network"
+	}
+	return s
+}
+
 // panelOptions checks the panel's options: none without a secret key.
 func panelOptions(cfg Config) (*PanelConfig, error) {
 	p := cfg.Panel
@@ -454,6 +512,11 @@ func (s *Shieldon) PanelOptions() (panel.Options, error) {
 		firewall.EdgeState = s.EdgeState
 	}
 	firewall.Catalog = s.Catalog
+	if dir := s.cfg.TrustedProxies.RangesDir; dir != "" && firewall.EdgeRanges == nil {
+		firewall.EdgeRanges = func(_ context.Context, edge enums.TrustedEdge) httpx.ProxyRanges {
+			return httpx.LoadEdgeRanges(edge, dir)
+		}
+	}
 	firewall.Environment = s.under(firewall.Environment)
 	return panel.Options{
 		Path:            p.Path,
@@ -466,7 +529,7 @@ func (s *Shieldon) PanelOptions() (panel.Options, error) {
 		Accounts:        s.Accounts,
 		Sessions:        s.Sessions,
 		Counters:        s.Counters,
-		Visitors:        p.Visitors,
+		Visitors:        s.Visitors,
 		Audit:           audit,
 		TwoFactorPolicy: s.TwoFactorPolicy,
 		Logo:            p.Logo,

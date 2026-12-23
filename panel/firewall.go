@@ -80,9 +80,15 @@ type Firewall struct {
 	LogsDisabled bool
 	// TrustedEdge is the edge network the client address is read behind
 	// (httpx.ForEdge's), "" for none: the Edge firewalls page shows it.
+	// "": the edge of Options.Visitors (VisitorFactory.Edge); New refuses
+	// one other than that, which the factory would not read the client
+	// behind.
 	TrustedEdge enums.TrustedEdge
 	// TrustedBots tells a verified crawler, which the edge never blocks
-	// (edge.NewSafety's). nil: none is checked here.
+	// (edge.NewSafety's) while edge.skip_trusted_bots is on. nil: the
+	// trusted crawlers stage the firewall runs (Catalog's trusted_bots,
+	// its IsVerified), none while it is switched off or without a
+	// Catalog.
 	TrustedBots edge.TrustedBotFunc
 	// EdgeHTTP sends the System page's network checks to the edge
 	// providers. nil: edge.NewHTTPSender(nil).
@@ -97,8 +103,12 @@ type Firewall struct {
 	// EdgeRanges returns the ranges an edge network connects from, as the
 	// trusted-proxy presets read them: the Edge firewalls page lists and
 	// searches them. nil: the ranges Shieldon ships
-	// (httpx.ShippedEdgeRanges). An app that refreshes them into a
-	// directory gives httpx.LoadEdgeRanges(edge, directory).
+	// (httpx.ShippedEdgeRanges), and for the edge of Options.Visitors
+	// the ranges that factory trusts (VisitorFactory.EdgeRanges). An app
+	// that refreshes them into a directory gives
+	// httpx.LoadEdgeRanges(edge, directory); the System page warns when
+	// those of the factory's edge are not the ones the factory trusts
+	// (a refresh it has not read yet).
 	EdgeRanges func(ctx context.Context, edge enums.TrustedEdge) httpx.ProxyRanges
 }
 
@@ -217,6 +227,40 @@ type firewall struct {
 	// Pipeline); handBuilt that it is Pipeline, which the stored order and
 	// switches do not reach.
 	known, handBuilt bool
+	// visitors is Options.Visitors.
+	visitors *httpx.VisitorFactory
+}
+
+// behindEdge takes the trusted edge and its ranges from the visitor
+// factory, which reads the client's address behind them: the Edge
+// firewalls page then shows what the factory trusts. A trusted edge given
+// beside a factory that reads none, or another one, is refused.
+func behindEdge(f Firewall, visitors *httpx.VisitorFactory) (Firewall, error) {
+	if visitors == nil {
+		return f, nil
+	}
+	behind := visitors.Edge()
+	switch {
+	case f.TrustedEdge != "" && behind == "":
+		return f, invalidFirewall(fmt.Sprintf("Firewall.TrustedEdge is %s, but Options.Visitors reads the client's address behind no edge network: build it with httpx.ForEdge(%q, ...), or leave TrustedEdge empty", f.TrustedEdge, string(f.TrustedEdge)))
+	case f.TrustedEdge != "" && f.TrustedEdge != behind:
+		return f, invalidFirewall(fmt.Sprintf("Firewall.TrustedEdge is %s, but Options.Visitors reads the client's address behind %s: leave TrustedEdge empty, and the panel shows the factory's", f.TrustedEdge, behind))
+	case behind == "":
+		return f, nil
+	}
+	f.TrustedEdge = behind
+	if f.EdgeRanges == nil {
+		trusted, _ := visitors.EdgeRanges()
+		f.EdgeRanges = func(_ context.Context, edge enums.TrustedEdge) httpx.ProxyRanges {
+			if edge == behind {
+				ranges := trusted
+				ranges.Edge, ranges.Ranges = behind, slices.Clone(trusted.Ranges)
+				return ranges
+			}
+			return httpx.ShippedEdgeRanges(edge, "")
+		}
+	}
+	return f, nil
 }
 
 func newFirewall(f Firewall, secret []byte, c contracts.Clock) (firewall, error) {

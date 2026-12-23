@@ -26,6 +26,7 @@ func (s *Shieldon) environment() panel.Environment {
 			"secret_key":      {Config: keyPanelSecretKey, Env: EnvPanelSecretKey},
 			"secure_cookie":   {Config: "panel.secure_cookie"},
 			"database":        {Config: keyDatabaseDriver, Env: EnvDatabaseDriver},
+			"trusted_proxy":   {Config: keyTrustedPreset, Env: EnvTrustedProxyPreset},
 		},
 		Variables:  s.variables(),
 		Storage:    s.storage(),
@@ -90,6 +91,7 @@ func (s *Shieldon) variables() []panel.SystemRow {
 		{EnvPanelPath, keyPanelPath, orNil(cfg.Panel.Path)},
 		{EnvPanelSecretKey, keyPanelSecretKey, cfg.Panel.SecretKey != ""},
 		{EnvPanelSessionMinutes, keyPanelSessionMinutes, minutes},
+		{EnvTrustedProxyPreset, keyTrustedPreset, orNil(string(s.Visitors.Edge()))},
 	}
 	out := make([]panel.SystemRow, len(rows))
 	for i, r := range rows {

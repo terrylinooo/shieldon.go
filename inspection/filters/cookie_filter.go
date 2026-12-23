@@ -85,7 +85,7 @@ func (*CookieFilter) Describe() inspection.StageDescription {
 	return inspection.StageDescription{
 		ID:          "cookie",
 		Name:        "JavaScript cookie",
-		Description: "Challenges clients that keep requesting pages without the cookie a script sets in the browser: clients that run no JavaScript. Needs <x-shieldon::cookie-script /> in your layout, or every visitor is challenged after a few requests; keep routes for scripts and apps out of the middleware. One counter write per request without the cookie.",
+		Description: "Challenges clients that keep requesting pages without the cookie a script sets in the browser: clients that run no JavaScript. Needs the script of CookieFilter.Script printed in every page it protects, or every visitor is challenged after a few requests; keep routes for scripts and apps out of the middleware. One counter write per request without the cookie.",
 		Kind:        enums.StageKindFilter,
 		Verdicts:    []enums.Action{enums.ActionChallenge},
 		Cost:        enums.StageCostCounters,

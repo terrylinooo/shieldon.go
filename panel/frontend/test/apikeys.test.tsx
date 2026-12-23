@@ -397,7 +397,7 @@ describe('Connecting an AI agent', () => {
     await screen.findByRole('heading', { name: 'Connect an AI agent (MCP)' });
 
     expect(within(card()).getByText('Turned off')).toBeInTheDocument();
-    expect(within(card()).getByText(/SHIELDON_MCP_ENABLED=false/)).toHaveTextContent('php artisan config:clear');
+    expect(within(card()).getByText('The MCP server is not available in this port yet.')).toBeInTheDocument();
     expect(within(card()).queryByText('Ready')).toBeNull();
     expect(within(card()).queryByText('composer require laravel/mcp')).toBeNull();
   });
@@ -408,9 +408,9 @@ describe('Connecting an AI agent', () => {
     await screen.findByRole('heading', { name: 'Connect an AI agent (MCP)' });
 
     expect(within(card()).getByText('Not installed')).toBeInTheDocument();
-    expect(within(card()).getByLabelText('Install laravel/mcp')).toHaveTextContent('composer require laravel/mcp');
-    expect(within(card()).getByRole('button', { name: 'Copy: Install laravel/mcp' })).toBeInTheDocument();
-    expect(within(card()).getByText(/needs the laravel\/mcp package/)).toHaveTextContent('php artisan route:cache');
+    expect(within(card()).getByLabelText('Not available in this port yet')).toHaveTextContent('composer require laravel/mcp');
+    expect(within(card()).getByRole('button', { name: 'Copy: Not available in this port yet' })).toBeInTheDocument();
+    expect(within(card()).getByText('The MCP server is not available in this port yet.')).toBeInTheDocument();
   });
 
   it('says when the cached routes were made without /mcp', async () => {
@@ -418,8 +418,8 @@ describe('Connecting an AI agent', () => {
     await renderPanel('/api-keys', fetcher);
     await screen.findByRole('heading', { name: 'Connect an AI agent (MCP)' });
 
-    expect(within(card()).getByText('Not in the cached routes')).toBeInTheDocument();
-    expect(within(card()).getByText(/there is no \/mcp yet/)).toHaveTextContent('php artisan route:cache');
+    expect(within(card()).getByText('Not mounted')).toBeInTheDocument();
+    expect(within(card()).getByText('The MCP server is not available in this port yet.')).toBeInTheDocument();
     expect(within(card()).queryByText('composer require laravel/mcp')).toBeNull();
   });
 

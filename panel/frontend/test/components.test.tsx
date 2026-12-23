@@ -213,7 +213,7 @@ describe('ComponentsPage', () => {
     const { fetcher } = api({}, pipeline({ stored: true }));
     await renderPanel('/components', fetcher);
 
-    expect(await screen.findByText('Saved here over config/shieldon.php: the order, if it moved, and the switches marked “Set here”. Everything else follows the configuration.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved here over the app\'s configuration: the order, if it moved, and the switches marked “Set here”. Everything else follows the configuration.')).toBeInTheDocument();
     await userEvent.click(within(tabs()).getByRole('link', { name: 'About' }));
     expect(screen.getByText('Nothing to fix in this order.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -303,7 +303,7 @@ describe('ComponentsPage', () => {
         disabled: ['rule_list', 'frequency'],
         version: 'v1',
       });
-      expect(screen.getByText('Saved here over config/shieldon.php: the order, if it moved, and the switches marked “Set here”. Everything else follows the configuration.')).toBeInTheDocument();
+      expect(screen.getByText('Saved here over the app\'s configuration: the order, if it moved, and the switches marked “Set here”. Everything else follows the configuration.')).toBeInTheDocument();
     });
 
     it('shows why the server refused an order, and any other failure', async () => {

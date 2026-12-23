@@ -234,13 +234,13 @@ describe('the REST API tab', () => {
   it('says when the API is off or not routed', async () => {
     const { fetcher } = fakeFetch({ 'GET /shieldon/api/docs': { body: docs({ status: 'disabled' }) }, 'GET /shieldon/api/docs/openapi.json': { body: committed() } });
     const { unmount } = await renderPanel('/api-docs', fetcher);
-    expect(await screen.findByText(/turned off by shieldon.api.enabled/)).toBeInTheDocument();
+    expect(await screen.findByText(/The REST API is not available in this port yet\. This is what it will serve/)).toBeInTheDocument();
     expect(screen.getByText('Turned off')).toBeInTheDocument();
     unmount();
 
     const { fetcher: stale } = fakeFetch({ 'GET /shieldon/api/docs': { body: docs({ status: 'not_routed' }) }, 'GET /shieldon/api/docs/openapi.json': { body: committed() } });
     await renderPanel('/api-docs', stale);
-    expect(await screen.findByText(/route:cache \(or optimize\) again/)).toBeInTheDocument();
+    expect(await screen.findByText('The REST API is not available in this port yet.')).toBeInTheDocument();
   });
 
   it('reads a sparse document too', async () => {
@@ -406,8 +406,8 @@ describe('the MCP tab', () => {
     await renderPanel('/api-docs/mcp', fetcher);
 
     expect(await screen.findByText('Not installed')).toBeInTheDocument();
-    expect(screen.getByLabelText('Install laravel/mcp')).toHaveTextContent('composer require laravel/mcp');
-    expect(screen.getByText(/no JSON Schema builder/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Not available in this port yet')).toHaveTextContent('composer require laravel/mcp');
+    expect(screen.getByText(/the tools are listed without their parameters/)).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Parameters' })).toBeNull();
     expect(screen.queryByText('No parameters.')).toBeNull();
     expect(screen.getByText('carrier-pigeon')).toBeInTheDocument();

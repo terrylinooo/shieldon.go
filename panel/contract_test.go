@@ -517,9 +517,36 @@ func compareHeaders(t *testing.T, where string, w *httptest.ResponseRecorder, ex
 
 func matchJSON(t *testing.T, where string, got, want []byte) {
 	t.Helper()
-	if problem := match(decodeNumbers(t, got), decodeNumbers(t, want), "$"); problem != "" {
+	if problem := match(decodeNumbers(t, got), ecosystemStages(decodeNumbers(t, want)), "$"); problem != "" {
 		t.Errorf("%s: %s\ngot  %s\nwant %s", where, problem, got, want)
 	}
+}
+
+// ecosystemStages returns want with the description of every pipeline
+// stage that is not a component's (a PipelineStage whose source is not
+// "panel") taken as any string: the cases record the PHP package's
+// wording, which quotes its runtime, and a port answers its own (README,
+// "What is compared"; PipelineStage.description is x-shieldon-ecosystem).
+// A component's description is the text stored with it, compared as
+// recorded.
+func ecosystemStages(want any) any {
+	switch w := want.(type) {
+	case map[string]any:
+		_, described := w["described"]
+		if source, ok := w["source"].(string); ok && source != "panel" && described {
+			if _, ok := w["description"].(string); ok {
+				w["description"] = "<any:string>"
+			}
+		}
+		for _, value := range w {
+			ecosystemStages(value)
+		}
+	case []any:
+		for _, value := range w {
+			ecosystemStages(value)
+		}
+	}
+	return want
 }
 
 // match compares an answer with what a case expects, placeholders
@@ -589,6 +616,24 @@ func jsonKind(v any) string {
 		return "array"
 	}
 	return "object"
+}
+
+// A built-in or an app stage's description is the port's own; a
+// component's is compared as recorded.
+func TestTheReplayTakesAStagesDescriptionAsThePorts(t *testing.T) {
+	want := `{"stages":[{"source":"builtin","described":true,"description":"PHP's"},{"source":"panel","described":true,"description":"Stored"}]}`
+	for _, c := range []struct {
+		got string
+		ok  bool
+	}{
+		{`{"stages":[{"source":"builtin","described":true,"description":"Go's"},{"source":"panel","described":true,"description":"Stored"}]}`, true},
+		{`{"stages":[{"source":"builtin","described":true,"description":1},{"source":"panel","described":true,"description":"Stored"}]}`, false},
+		{`{"stages":[{"source":"builtin","described":true,"description":"Go's"},{"source":"panel","described":true,"description":"Other"}]}`, false},
+	} {
+		if ok := match(decodeNumbers(t, []byte(c.got)), ecosystemStages(decodeNumbers(t, []byte(want))), "$") == ""; ok != c.ok {
+			t.Errorf("%s: %v", c.got, ok)
+		}
+	}
 }
 
 func TestTheReplayCatchesWhatDiffers(t *testing.T) {

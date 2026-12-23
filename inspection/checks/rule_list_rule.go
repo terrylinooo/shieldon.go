@@ -45,7 +45,7 @@ func (*RuleListRule) Describe() inspection.StageDescription {
 	return inspection.StageDescription{
 		ID:          "rule_list",
 		Name:        "Stored rules",
-		Description: "Applies the allows and bans stored in the database: those made on the Rules page, with the API or shieldon:ban, and the temporary bans of challenged visitors. An allowed address skips every later stage, a banned one is denied, and a temporarily banned one is challenged until the ban ends or it passes the CAPTCHA. One database lookup per request.",
+		Description: "Applies the allows and bans kept in the rule store: those made on the Rules page or by the app's own code, and the temporary bans of challenged visitors. An allowed address skips every later stage, a banned one is denied, and a temporarily banned one is challenged until the ban ends or it passes the CAPTCHA. One rule store lookup per request.",
 		Kind:        enums.StageKindRule,
 		Verdicts:    []enums.Action{enums.ActionAllow, enums.ActionDeny, enums.ActionChallenge},
 		Cost:        enums.StageCostDatabase,

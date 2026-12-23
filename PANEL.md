@@ -19,8 +19,8 @@ differences listed below. [PORTING.md](PORTING.md) covers the Core.
 | `scripts/panel-screenshots.mjs` | The screenshot harness | `scripts/panel-screenshots.mjs`, verbatim |
 | `scripts/panel-diff.sh` | What changed upstream since `UPSTREAM` | no |
 
-The copy is of PHP commit `0d0cfba`
-(`0d0cfbad049031757a50f4523029a0bd8bc31710`).
+The copy is of PHP commit `f5b4092`
+(`f5b4092c1134787b85e3508926be2bb9fd1ebd5c`).
 
 ## Building the frontend
 
@@ -71,47 +71,91 @@ these (`scripts/panel-diff.sh` lists them):
 | `go.mod`, `UPSTREAM` | added | above |
 | `src/i18n/port.ts` | added | this port's own words (below), every key in all 15 languages |
 | `src/i18n/index.tsx` | `DICTIONARIES` is `withPort({...})` | merges `port.ts` over the copied dictionaries, which stay unchanged |
-| `test/components.test.tsx`, `test/edge.test.tsx`, `test/edgepage.test.tsx`, `test/logo.test.tsx`, `test/system.test.tsx` | the English words they look for are `port.ts`'s | they find the reworded messages |
+| `test/apidocs.test.tsx`, `test/apikeys.test.tsx`, `test/components.test.tsx`, `test/edge.test.tsx`, `test/edgepage.test.tsx`, `test/logo.test.tsx`, `test/system.test.tsx` | the English words they look for are `port.ts`'s | they find the reworded messages |
+| `test/port-words.test.ts` | added | holds `port.ts` to the contract: every key of the README's list in every language, in force over the copied dictionaries, and none naming PHP, Laravel, artisan, `config/shieldon.php`, `.env`, `laravel/mcp` and the like, so an update that brings a new such word fails until it is worded here |
 
 ### The frontend's own words
 
-The frontend's own words that name PHP or Laravel (contract README, "The
-frontend's own words") are reworded for Go on the pages this port serves,
-in `src/i18n/port.ts`, kept apart from the copied dictionaries so that an
-update copies those over unchanged. The keys, in every language:
+The frontend's own words that speak of the PHP package (contract
+README, "The frontend's own words": its full list of keys, with the page
+that shows each) are worded for Go, every key of that list in all 15
+languages, in `src/i18n/port.ts`. The contract asks a port to word them
+in its copy of the locale files; this port keeps them in one module
+merged over the copied dictionaries instead, so that the locale files stay
+the PHP repository's byte for byte and `scripts/panel-diff.sh` shows an
+update's changes to them without this port's mixed in. The
+screenshots allow these words where a baseline shows them
+(`Settings.png`, `Edge.png`, `EdgeRanges.png`, `Components.png`; the
+System page whole), so the pages match their baselines with 0 differing
+pixels outside those regions. The keys:
 
 | Key | PHP says | This port says |
 | --- | --- | --- |
 | `edge.unreadable` | run `php artisan migrate` | run `shieldon migrate` |
+| `edgePage.intro`, `settings.intro`, `components.stored` | a value saved here replaces (goes over) the one in `config/shieldon.php` (and `.env`) | the one in the app's configuration |
+| `edgePage.proxyNone` | Laravel's TrustProxies decides the client IP | the address the request comes from, or the one behind the proxies `trusted_proxies.proxies` lists |
+| `edgePage.proxyHint` | set in `config/shieldon.php` (`shieldon.trusted_proxies.preset`, `SHIELDON_TRUSTED_PROXY_PRESET`) | set in the app's configuration (`trusted_proxies.preset`, `SHIELDON_TRUSTED_PROXY_PRESET`) |
+| `ranges.intro` | kept in the database every server reads | read from the ranges Shieldon ships or those the app refreshes into the folder `trusted_proxies.ranges_dir` names (`httpx.WriteEdgeRanges`) |
 | `secret.hintConfig` | comes from `.env` or `config/shieldon.php` | comes from the app's configuration |
 | `logo.configured` | set in `config/shieldon.php` | set in the app's configuration |
 | `system.intro` | without opening `.env` or running artisan | without opening the configuration or running a command |
 | `system.healthIntro`, `system.healthNetworkIntro` | the checks of `php artisan shieldon:doctor` (`--edge`) | the panel's health checks (with the network checks) |
 | `system.envVar` | `.env:` | `Environment variable:` |
+| `system.configCached`, `system.routesCached` | cached configuration and routes, `php artisan config:cache` and `route:cache` | the configuration is read, and the routes set, when the app starts: a change takes effect after a restart |
 | `system.storageIntro` | the counters in a cache store, `php artisan cache:clear` | where the app's configuration keeps them; starting the counters over lifts no ban |
+| `system.storage.custom` | the app's own class, bound in Laravel's container | the app's own store, given in place of Shieldon's |
 | `system.storage.settings.what` | over `config/shieldon.php` | over the app's configuration |
+| `system.storage.hint.per_request` | PHP-FPM, `shieldon.counters.cache_store`, `CACHE_STORE` | `counters.driver` (`SHIELDON_COUNTERS_DRIVER`) `database`, `cache` over a shared Redis, or `memory` on one server |
+| `system.storage.hint.undefined` | not defined in `config/cache.php` or `config/database.php` | not given in the app's configuration (`database.driver`, `counters.driver`) |
 | `system.storage.hint.sqlite` | an sqlite file on this server | an sqlite file, or this process's memory (the `memory` and `file` drivers) |
 | `system.storage.hint.single_server`, `system.storage.hint.cacheSqlite` | use the cache stores `redis`, `memcached` or `database` (Laravel's) | `counters.driver` `database` on MySQL or PostgreSQL, or `cache` over a Redis every server shares |
+| `system.state.auth_mode.gate` | the `viewShieldon` gate | the app's own check |
+| `system.state.not_routed`, `mcp.status.not_routed`, `apiDocs.status.not_routed` | not in Laravel's cached routes | not mounted |
+| `system.row.php`, `system.row.laravel`, `system.row.environment`, `system.row.config_cached`, `system.row.routes_cached` | PHP, Laravel, Laravel's environment, configuration and route caches | Runtime, Framework, App environment, Configuration read at startup, Routes set at startup (rows this port does not send) |
 | `system.row.go`, `system.row.platform`, `system.row.secret_key`, `system.row.secure_cookie`, `system.row.database` | (none: PHP's rows are PHP, Laravel) | the labels of the System page's Go rows |
-| `blocklist.keepBanNote` | a later change to `config/shieldon.php` | a later change to the app's configuration |
+| `blocklist.keepBanNote` | kept in the database; a later change to `config/shieldon.php` | saved with the stored settings (whichever store `database.driver` gives); a later change to the app's configuration |
 | `ranges.manualList` | refresh it with `php artisan shieldon:edge-ranges azure --file` | download it into the folder the app reads its ranges from (`httpx.LoadEdgeRanges`) |
 | `components.how.config`, `components.fromConfig`, `components.resetConfirm`, `components.resetDone` | `config/shieldon.php` gives (gives again) the order and the switches | the app's configuration does |
 | `probes.intro` | `config/shieldon.php` replaces the groups (`probes.catalogue`) or adds to them (`probes.extra`) | the app's configuration replaces them or adds to them (`setup.FirewallConfig.ProbeGroups`, or `pipeline.Config.ProbeGroups` when the catalog is built by hand) |
+| `stage.rule_list.description` | the bans of the Rules page, the API and `shieldon:ban`; one database lookup | of the Rules page and of the app's own code; one rule store lookup (as `RuleListRule.Describe` says) |
+| `stage.honeypot.description` | traps made by `php artisan shieldon:honeypot generate` | made by `honeypot.TrapGenerator` |
+| `stage.header.description` | `shieldon.rules.header.deny` (`config/shieldon.php`) | the deny list the app gives in code (`setup.FirewallConfig.HeaderDeny`) |
+| `stage.cookie.description` | `<x-shieldon::cookie-script />` in the layout | the script of `CookieFilter.Script` in every page it protects |
+| `stage.multi_session.description` | the session middleware before Shieldon's | the middleware's `SessionID` option, with the app's session middleware before Shieldon's |
+| `help.edge.sync_on_change` | the scheduled `shieldon:edge-sync` | needs `Panel.EdgeSyncOnChange` on the app's event dispatcher; otherwise only the app's scheduled sync (`Panel.SyncEdge`) |
+| `help.edge.skip_trusted_bots` | crawlers `TrustedBotRule` verified | crawlers the Trusted crawlers stage verified (the catalog's `trusted_bots` stage, unless the app gives `Firewall.TrustedBots`) |
 | `help.edge.providers.google.credentials` | a key file's path only in `config/shieldon.php` | only in the app's configuration |
+| `mcp.disabledHint`, `mcp.notInstalledHint`, `mcp.notRoutedHint`, `apiDocs.mcp.noSchemas` | `shieldon.mcp.enabled`, `laravel/mcp`, `php artisan route:cache`, `illuminate/json-schema` | the MCP server is not available in this port yet |
+| `mcp.install`, `system.row.mcp_package` | `laravel/mcp` | not available in this port yet; MCP support (not available in this port yet) |
+| `system.hint.restNotRouted`, `apiDocs.disabledHint`, `apiDocs.notRoutedHint` | `php artisan route:cache`, `shieldon.api.enabled` (`SHIELDON_API_ENABLED`) | the REST API is not available in this port yet |
+| `apiDocs.mcp.limit.never_block` | `shieldon.edge.never_block` | the `edge.never_block` setting |
 
-Some words of served pages stay PHP's, because they are on a page's
-screenshot, which must match the contract's baseline pixel for pixel
-(the System page is the only one the contract lets differ, and its
-allow-list has no region for these): `settings.intro` (the Settings
-page's "replaces the one in config/shieldon.php"), `edgePage.intro` and
-`edgePage.proxyNone` (the Edge firewalls page: "config/shieldon.php and
-.env", "Laravel's TrustProxies"), `edgePage.proxyHint`, and on the Rule
-components page `components.stored`, `stage.honeypot.description` (`php
-artisan shieldon:honeypot generate`) and `stage.header.description`
-(`shieldon.rules.header.deny (config/shieldon.php)`). They are the PHP
-repository's to change (the contract's list of these words names most of
-them), after which `port.ts` takes the key. The words of the pages
-still to come (MCP, the API keys) are settled with their pages.
+The API keys and API docs pages are a later phase: their keys are worded
+"not available in this port yet" until the MCP server and the REST API
+land, and are worded again then.
+
+Three texts the components write themselves, not through a key, still
+name the PHP package; the contract leaves them to a later stage, and
+this port shows them unchanged (its frontend copy changes no
+component):
+
+- `php artisan shieldon:admin create`, on the login page while no Owner
+  exists. This port's command is `shieldon admin create` (see "The
+  admin command"); once an Owner exists the login page never shows it.
+- `composer require laravel/mcp`, on the API keys page when
+  `McpInfo.status` is `not_installed`, which this port never answers.
+- `config/shieldon.php` in the System page's "Every variable ... reads",
+  when `SystemInfo.config_file` is null. `setup` answers
+  `setup.ConfigFromEnv` (`setup.ConfigSource`); an app that builds
+  `panel.Options` by hand sets `Firewall.Environment.ConfigFile` to name
+  its own.
+
+The built-in stages' own descriptions (`Describe()`, answered as
+`PipelineStage.description`, which the contract marks
+`x-shieldon-ecosystem`) are this port's too, in the same words (below,
+"The Rule components page"); the frontend shows its translation of a
+built-in stage's (`stage.{id}.description`), and the server's for an
+app's stage.
 
 ## Serving
 
@@ -530,9 +574,12 @@ fills the stores, the `Catalog` (`setup.Shieldon.Catalog`, the one
 `Shieldon.Firewall` runs) and each empty field of the `Environment` from
 the configuration ("Choosing the storage" in the README; an app's own
 `Environment.Checks` run after the configuration's). The app gives the
-rest, which only it knows: `Disabled`, `LogsDisabled`, `TrustedEdge`,
-`TrustedBots`, `CaptchaDrivers` and `EdgeHTTP`; or, for a firewall over a
-pipeline built in code, that `Pipeline` instead of a `Catalog` (below).
+rest, which only it knows: `Disabled`, `LogsDisabled`, `CaptchaDrivers`
+and `EdgeHTTP`; or, for a firewall over a pipeline built in code, that
+`Pipeline` instead of a `Catalog` (below). `TrustedEdge` and the edge's
+ranges come from the visitor factory (`Options.Visitors`, below), and
+`TrustedBots` from the trusted crawlers stage the catalog runs, unless
+the app gives its own.
 Each answer is
 PHP's controller's:
 
@@ -562,7 +609,48 @@ edge provider go through `edge.Describe`.
 | --- | --- |
 | `testEdgeProvider` | builds the provider from the settings in force (switched on or not) and asks it for its list, through `Firewall.EdgeHTTP`: `{ok, provider, held}`, or `{ok: false, provider, message}` with the problem (`edge.Describe`, never a credential); 10 a minute |
 | `getEdgeBlocklist` | a page of what a provider switched on held after its last sync (each entry kept, or removed by the next sync and why: kept off, past the cap, no ban any more), the bans waiting for it, or those kept off it, with the counts; the bans are read in the sync's order (manual first) up to `edge.max_entries`, so the work is bounded by the cap, and the provider itself is never asked; 404 for a provider that is off. `sync_queued` is always false: this port has no queue, a sync runs when asked |
-| `listEdgeRanges`, `getEdgeRanges`, `checkEdgeRange` | each edge network's ranges (`Firewall.EdgeRanges`: by default those Shieldon ships, `httpx.ShippedEdgeRanges`; an app that refreshes them into a folder gives `httpx.LoadEdgeRanges`), counted, paged and searched, and whether an address is inside them |
+| `listEdgeRanges`, `getEdgeRanges`, `checkEdgeRange` | each edge network's ranges (`Firewall.EdgeRanges`: by default those Shieldon ships, `httpx.ShippedEdgeRanges`, and for the visitor factory's edge the ranges it trusts; with `trusted_proxies.ranges_dir`, setup gives `httpx.LoadEdgeRanges` over that folder), counted, paged and searched, and whether an address is inside them |
+
+One source says where the client's address is read: the visitor
+factory. `httpx.ForEdge` remembers its edge and ranges
+(`VisitorFactory.Edge`, `EdgeRanges`), and `panel.New` takes
+`Firewall.TrustedEdge` (the Edge firewalls page's "Trusted proxy
+preset", the System page's row) and the edge's ranges from
+`Options.Visitors`; a `TrustedEdge` the factory does not read behind is
+refused. With setup, `trusted_proxies` (`preset`,
+`SHIELDON_TRUSTED_PROXY_PRESET`; `proxies`; `ranges_dir`) builds that
+factory once, `Shieldon.Visitors`, which the panel has already and the
+app gives the middleware (`middleware.Options.Visitors`); setup refuses
+`Panel.Visitors` beside `trusted_proxies`, and a `TrustedEdge` other than
+the preset. The System page warns when the ranges the page lists for the
+edge are not those the factory trusts (refreshed since it was built:
+restart).
+
+The exclusions are the same for the page and the sync: `edge.never_block`,
+the allow list and, while `edge.skip_trusted_bots` is on, the crawlers
+the firewall's trusted crawlers stage verified (`Firewall.TrustedBots`
+when the app gives one, otherwise the `IsVerified` of the `trusted_bots`
+stage the catalog runs; none while that stage is switched off).
+`Panel.SyncEdge(ctx, events)` runs the sync as the settings in force set
+it up (the drivers of `edge.drivers` with the credentials stored here,
+`edge.max_entries`, `edge.dry_run`, those exclusions) and records each
+provider's result in `Firewall.EdgeState`, which the pages read: run it
+from the app's scheduled job. `Panel.EdgeSyncOnChange(delay)` is the
+listener behind `edge.sync_on_change` (PHP's `QueueEdgeSync`): registered
+on the app's event dispatcher (`dispatch.On(onChange.Handle)`, the
+dispatcher the actions and the firewall get), it runs `SyncEdge` in the
+background `delay` (default 10 s, PHP's `shieldon.edge.delay`) after a
+permanent ban, an unban, an allow, an escalation, expired rules pruned or
+an edge or allow-list setting changed, one run waiting at a time; with
+the setting off, no edge firewall switched on, or the listener not
+registered, only the scheduled sync pushes the bans. This port has no
+queue: each process syncs after its own changes, and `Wait` lets the
+runs started finish at shutdown.
+
+The Rules page is read-only in this port for now (its writes come with
+the panel's write stage), so the rules `stage.rule_list.description`
+speaks of are, until then, those the app's own code makes
+(`actions.BanIP`, the stages' bans).
 
 ### The Rule components page
 
@@ -628,6 +716,18 @@ factories for each trial, as the firewall would build the stages.
 | `trialPipeline` | runs a sample request through the stages checked in memory, nothing counted, stored or looked up, each built as the firewall builds it (`Catalog.Builder`): the components, the built-in stages from the settings in force and the catalog's `HeaderDeny`, `Traps`, `ProbeGroups`, `Routes` and `TrustedBots`, and the app's own stages from their `Spec` (an instance, or its factory); 60 a minute |
 | `getProbes`, `testProbe` | the scanner probes' groups with their patterns and switches, the administrator's patterns and exceptions; what the probes stage makes of a path (the pattern, the exception, the app's route that answers it), with the catalogue the firewall's probes stage checks (`Catalog.ProbeCatalogue`); 60 tests a minute |
 
+A stage's `description` is `x-shieldon-ecosystem` (contract 1.3.0): a
+built-in stage's is its `Describe()`, the PHP package's English but for
+what names PHP's runtime, which this port words for its own: the stored
+rules come from the Rules page or the app's own code (PHP: "the API or
+`shieldon:ban`"), the honeypot's traps are made by
+`honeypot.TrapGenerator` (`shieldon:honeypot generate`), the JavaScript
+cookie needs `CookieFilter.Script` in every page it protects
+(`<x-shieldon::cookie-script />` in the layout), and the sessions filter
+needs the middleware's `SessionID` option beside the session middleware
+running first. An app stage's is the app's own; a component's is the
+text stored with it.
+
 ### The audit log
 
 `panel.AuditStore` (`Record`, `Query`, `Count`) keeps what the panel
@@ -672,7 +772,7 @@ compare only the fields.
 
 The page is PHP's `SystemReport` with Go's rows: the Go version and the
 platform instead of PHP and Laravel, `panel.Environment.Variables` (the
-eight `SHIELDON_*` variables `setup.ConfigFromEnv` reads, the secret key
+nine `SHIELDON_*` variables `setup.ConfigFromEnv` reads, the secret key
 only "set") instead of `.env`, `ConfigFile` (`setup.ConfigFromEnv`), and
 the storage of the counters, rules, logs and settings as the
 configuration chooses them (single server for `memory`, `file` and
@@ -683,7 +783,10 @@ stored credentials open, the stages the firewall runs build (a stage
 that cannot, such as a filter switched on without the counters, fails
 with its id and what it lacks), the pipeline's order and switches (stages
 gone, `pipeline.Judge`'s findings; a warning when the firewall runs a
-pipeline built in code, which they do not reach), the CAPTCHA driver, each edge firewall
+pipeline built in code, which they do not reach), the CAPTCHA driver, the
+trusted proxy ranges (with a visitor factory behind an edge: a warning
+when the ranges the Edge firewalls page lists are not those it trusts),
+each edge firewall
 (asked for its list by the network checks, at most 3 a minute), the
 exclusions and the cap, dry run, the last syncs, and whether an Owner
 can sign in.
@@ -712,6 +815,15 @@ policies; the body, the bootstrap or the bytes, with placeholders) and
 checked against `openapi.json`: a documented status, and a body that
 fits its schema (a checker of the contract's JSON Schema subset,
 `panel/schema_test.go`).
+
+Every field marked `x-shieldon-ecosystem` is recorded as `<ecosystem>`
+and compared as anything, but `PipelineStage.description`, which the
+cases record as the PHP package's wording: wherever an expected body
+holds a pipeline stage whose `source` is not "panel" (the answers of
+`getPipeline`, `arrangePipeline`, `resetPipeline` and the components'
+operations, and the page cases' bootstraps), the replay takes its
+description as any string (`ecosystemStages`), as the README's "What is
+compared" says; a component's description is compared as recorded.
 
 The 204 others need operations of later stages. The test fails when a
 case of an operation served here is skipped, but for these two, each of
@@ -759,8 +871,11 @@ screenshots, and a diff image of each that differs, are in `shots/port`
 (ignored by git). In Chromium 159.0.8154.112 (`browser.json`'s), Login,
 Login--mobile, Account, Dashboard, Dashboard--mobile, Rules,
 Rules--mobile, Logs, Audit, Users, Settings, Edge, EdgeBlocklist,
-EdgeRanges and Components match the baselines with 0 differing pixels; System is on the contract's allow-list (it shows
-Go's rows, not PHP's) and is looked at instead. The harness checks the
+EdgeRanges and Components match the baselines with 0 differing pixels
+outside the contract's allow-list, whose regions on Settings, Edge,
+EdgeRanges and Components hold this port's wording of the frontend's
+words about the PHP package (above); System is allow-listed whole (it
+shows Go's rows, not PHP's) and is looked at instead. The harness checks the
 sign-in it makes from the newest entry of `GET /api/audit`, which the
 panel now serves.
 
@@ -779,5 +894,8 @@ this port's copies differ from `UPSTREAM`'s, are missing or were added
 PANEL.md").
 To update: read `contracts/panel/CHANGELOG.md` from the version here up,
 copy the three again from the new commit, carry the differences above
-over, write the new full hash to both `UPSTREAM` files, rebuild, and
-replay the cases.
+over, word any key the contract's "The frontend's own words" newly lists
+in `src/i18n/port.ts` in every language (`test/port-words.test.ts` fails
+until each is, or when a copied word that `port.ts` takes over brings
+PHP's words back), write the new full hash to both `UPSTREAM` files,
+rebuild, replay the cases and take the screenshots.

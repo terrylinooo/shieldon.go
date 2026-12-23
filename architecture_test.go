@@ -465,8 +465,10 @@ var moduleImportsAllowed = map[string][]string{
 	// (edge, logs, rules, settings, pipeline, probes, queries), and the
 	// module's version (""), but it builds no Firewall; it builds the
 	// stages checked in memory (components, inspection/checks, honeypot)
-	// for the Rule components page's dry run.
-	"panel": {"", "access", "auth", "branding", "clock", "components", "contracts", "edge", "enums", "honeypot", "httpx", "inspection", "inspection/checks",
+	// for the Rule components page's dry run. It runs the edge sync
+	// (actions.SyncEdge) as the settings in force set it up, and hears
+	// the events that start one (events).
+	"panel": {"", "access", "actions", "auth", "branding", "clock", "components", "contracts", "edge", "enums", "events", "honeypot", "httpx", "inspection", "inspection/checks",
 		"internal/atomicfile", "internal/edgestate", "internal/phpstr", "internal/terminal", "ipnet", "logs", "pipeline", "probes", "queries", "rules",
 		"settings", "storage", "storage/sqlstore"},
 	// setup builds every store from a configuration (PHP's

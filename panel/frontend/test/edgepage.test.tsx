@@ -100,7 +100,7 @@ describe('EdgePage', () => {
       'The most recent bans first; keep it within the provider’s limit. · Config value: 1000 · From 1 to 1000000.',
     );
     expect(within(general).getByText('Cloudflare', { selector: 'p' })).toBeInTheDocument();
-    expect(within(general).getByText('None: Laravel’s TrustProxies decides the client IP.')).toBeInTheDocument();
+    expect(within(general).getByText('None: the client IP is the address the request comes from, or the one behind the proxies trusted_proxies.proxies lists.')).toBeInTheDocument();
     // Settings that are not the edge's stay on the Settings page.
     expect(screen.queryByRole('checkbox', { name: 'Deny every address not allowed' })).not.toBeInTheDocument();
 

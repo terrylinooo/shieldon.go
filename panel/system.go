@@ -311,8 +311,29 @@ func (p *Panel) doctor(ctx context.Context, out *healthReport, s *settings.Setti
 		}
 		return fmt.Sprint(driver), nil
 	})
+	p.checkTrustedProxy(ctx, out)
 	p.checkEdge(ctx, out, s, e, network)
 	p.checkSignIn(ctx, out)
+}
+
+// checkTrustedProxy reports whether the ranges the Edge firewalls page
+// lists for the trusted edge are those the visitor factory trusts: a
+// refresh the factory has not read yet (it reads them when it is built)
+// makes them differ. Nothing is said without a factory behind an edge.
+func (p *Panel) checkTrustedProxy(ctx context.Context, out *healthReport) {
+	f := &p.firewall
+	if f.visitors == nil || f.visitors.Edge() == "" {
+		return
+	}
+	const label = "Trusted proxy ranges"
+	trusted, _ := f.visitors.EdgeRanges()
+	listed := f.EdgeRanges(ctx, f.visitors.Edge())
+	if !slices.Equal(compact(trusted.Ranges), compact(listed.Ranges)) {
+		out.add(label, enums.HealthStatusWarn, fmt.Sprintf("the visitor factory trusts %d %s ranges, but the Edge firewalls page lists %d that differ: restart the app so it reads the refreshed ranges, or give the factory and the panel the same ones",
+			len(trusted.Ranges), f.visitors.Edge().Label(), len(listed.Ranges)))
+		return
+	}
+	out.add(label, enums.HealthStatusOK, fmt.Sprintf("%d %s ranges, those the visitor factory trusts", len(trusted.Ranges), f.visitors.Edge().Label()))
 }
 
 // checkSecrets opens each credential stored in the settings.

@@ -92,7 +92,7 @@ describe('SystemPage', () => {
 
     const install = within(await table('Install'));
     expect(install.getByRole('row', { name: /Shieldon 3\.0\.0/ })).toBeInTheDocument();
-    expect(install.getByRole('row', { name: /^Environment/ })).toHaveTextContent('productionEnvironment variable: APP_ENVConfig: app.env');
+    expect(install.getByRole('row', { name: /^App environment/ })).toHaveTextContent('productionEnvironment variable: APP_ENVConfig: app.env');
     expect(install.getByRole('row', { name: /Debug mode/ })).toHaveTextContent('No');
     expect(install.getByRole('row', { name: /Application key/ })).toHaveTextContent('Set');
     expect(install.getByRole('row', { name: /Sign-in/ })).toHaveTextContent("Shieldon's own accounts");
@@ -104,9 +104,9 @@ describe('SystemPage', () => {
     expect(features.getByRole('row', { name: /^Firewall log/ })).toHaveTextContent('Off');
     const mcp = features.getByRole('row', { name: /^MCP server/ });
     expect(mcp).toHaveTextContent('Turned off');
-    expect(mcp).toHaveTextContent('SHIELDON_MCP_ENABLED=false');
+    expect(mcp).toHaveTextContent('The MCP server is not available in this port yet.');
     expect(within(mcp).getByRole('link', { name: 'On the API keys page' })).toHaveAttribute('href', '/shieldon/api-keys');
-    expect(features.getByRole('row', { name: /laravel\/mcp installed/ })).toHaveTextContent('Yes');
+    expect(features.getByRole('row', { name: /MCP support/ })).toHaveTextContent('Yes');
     expect(features.getByRole('row', { name: /^REST API/ })).toHaveTextContent('Available');
     const retention = features.getByRole('row', { name: /^Log retention/ });
     expect(retention).toHaveTextContent('7 days');
@@ -162,8 +162,8 @@ describe('SystemPage', () => {
 
     let storage = within(await table('Where data is kept'));
     expect(storage.getByRole('row', { name: /^Counters/ })).toHaveTextContent('Counts nothing');
-    expect(storage.getByRole('row', { name: /^Counters/ })).toHaveTextContent('The array driver forgets everything after each request');
-    expect(storage.getByRole('row', { name: /^Allows and bans/ })).toHaveTextContent('The app\'s own class, bound in place of Shieldon\'s:App\\Firewall\\RedisRulesCustom');
+    expect(storage.getByRole('row', { name: /^Counters/ })).toHaveTextContent('The array driver forgets everything after each request, so no filter ever trips');
+    expect(storage.getByRole('row', { name: /^Allows and bans/ })).toHaveTextContent('The app\'s own store, given in place of Shieldon\'s:App\\Firewall\\RedisRulesCustom');
     expect(storage.getByRole('row', { name: /^Firewall log/ })).toHaveTextContent('Driver: not defined');
     expect(storage.getByRole('row', { name: /^Firewall log/ })).toHaveTextContent('Not defined');
     expect(storage.getByRole('row', { name: /^Copy of the settings/ })).toHaveTextContent('reaches the others only when their copy expires');
@@ -233,18 +233,18 @@ describe('SystemPage', () => {
     const { fetcher } = fakeFetch({ 'GET /shieldon/api/system': { body: cached } });
     await renderPanel('/system', fetcher);
 
-    expect(await screen.findByText(/The configuration is cached/)).toHaveTextContent('php artisan config:cache');
-    expect(screen.getByText(/The routes are cached, so turning/)).toHaveTextContent('php artisan route:cache');
+    expect(await screen.findByText(/The configuration is read when the app starts/)).toHaveTextContent('after the app restarts');
+    expect(screen.getByText(/The routes are set when the app starts/)).toHaveTextContent('after the app restarts');
 
     const install = within(await table('Install'));
-    expect(install.getByRole('row', { name: /Configuration cached/ })).toHaveTextContent('Yesphp artisan config:cache');
+    expect(install.getByRole('row', { name: /Configuration read at startup/ })).toHaveTextContent('Yesphp artisan config:cache');
 
     const features = within(await table('Features'));
-    expect(features.getByRole('row', { name: /^MCP server/ })).toHaveTextContent('Not in the cached routes');
-    expect(features.getByRole('row', { name: /^MCP server/ })).toHaveTextContent('there is no /mcp yet');
-    expect(features.getByRole('row', { name: /^REST API/ })).toHaveTextContent('made while the REST API was off');
+    expect(features.getByRole('row', { name: /^MCP server/ })).toHaveTextContent('Not mounted');
+    expect(features.getByRole('row', { name: /^MCP server/ })).toHaveTextContent('The MCP server is not available in this port yet.');
+    expect(features.getByRole('row', { name: /^REST API/ })).toHaveTextContent('The REST API is not available in this port yet.');
     expect(features.getByRole('row', { name: /^Debug mode/ })).toHaveTextContent('Yes');
-    expect(features.getByRole('row', { name: /^Sign-in/ })).toHaveTextContent("The app's users (viewShieldon gate)");
+    expect(features.getByRole('row', { name: /^Sign-in/ })).toHaveTextContent("The app's users (the app's own check)");
     expect(features.getByRole('row', { name: /^Alert throttle/ })).toHaveTextContent('Off: every alert is sent');
     expect(features.getByRole('row', { name: /^Idle sign-out/ })).toHaveTextContent('—');
     expect(features.getByRole('row', { name: /^nothing/ })).toHaveTextContent('—Config: shieldon.nothing');

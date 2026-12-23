@@ -91,6 +91,9 @@ type Config struct {
 	// sign-in throttle and route limits (SHIELDON_COUNTERS_DRIVER).
 	Counters StoreConfig `json:"counters"`
 	Panel    PanelConfig `json:"panel"`
+	// TrustedProxies is where the client's address is read behind: one
+	// source for the middleware and the panel (Shieldon.Visitors).
+	TrustedProxies TrustedProxiesConfig `json:"trusted_proxies"`
 	// Firewall is the firewall's stages (code only).
 	Firewall FirewallConfig `json:"-"`
 	// Clock is the stores' time. nil: clock.System.
@@ -163,6 +166,31 @@ type FirewallConfig struct {
 	HeaderDeny []checks.HeaderFragments
 }
 
+// TrustedProxiesConfig is the proxies the client's address is read
+// behind (PHP shieldon.trusted_proxies): Build makes the visitor factory
+// of them (Shieldon.Visitors), which the middleware and the panel share,
+// and the panel's Edge firewalls page shows its preset and ranges.
+type TrustedProxiesConfig struct {
+	// Preset is the edge network the site is behind: cloudflare, aws,
+	// google or azure, its published ranges trusted and the client's
+	// address read from its header (httpx.ForEdge); "" for none
+	// (SHIELDON_TRUSTED_PROXY_PRESET). A wrong one gives every visitor
+	// the edge's address, or lets a visitor choose its own.
+	Preset enums.TrustedEdge `json:"preset,omitempty"`
+	// Proxies are the addresses and CIDR ranges of the site's own
+	// proxies (a load balancer), trusted beside the preset's ranges; the
+	// client's address is read from X-Forwarded-For behind them without a
+	// preset.
+	Proxies []string `json:"proxies,omitempty"`
+	// RangesDir is the directory the app refreshes the edge networks'
+	// ranges into (httpx.WriteEdgeRanges): the preset's are read from
+	// there when it has them (httpx.LoadEdgeRanges), and the panel lists
+	// them. "": the ranges Shieldon ships. The factory reads them when
+	// Build makes it: restart after a refresh (the System page warns
+	// until then).
+	RangesDir string `json:"ranges_dir,omitempty"`
+}
+
 // StoreConfig is where the counters, or the panel's sessions, are kept.
 type StoreConfig struct {
 	// Driver is database (beside the tables: their counters or sessions
@@ -198,7 +226,10 @@ type PanelConfig struct {
 	// (SHIELDON_PANEL_SESSIONS_DRIVER).
 	Sessions StoreConfig `json:"sessions"`
 
-	// The options of panel.Options a JSON file cannot hold.
+	// The options of panel.Options a JSON file cannot hold. Visitors is
+	// a visitor factory of the app's own, which then is
+	// Shieldon.Visitors, instead of trusted_proxies (Build refuses
+	// both).
 	Visitors *httpx.VisitorFactory `json:"-"`
 	// Audit keeps the audit log. nil: the configured database's
 	// (panel.SQLAuditStore), or one in memory for driver memory or file.
@@ -234,6 +265,7 @@ const (
 	EnvPanelPath           = "SHIELDON_PANEL_PATH"            // panel.path
 	EnvPanelSecretKey      = "SHIELDON_PANEL_SECRET_KEY"      // panel.secret_key
 	EnvPanelSessionMinutes = "SHIELDON_PANEL_SESSION_MINUTES" // panel.session_minutes
+	EnvTrustedProxyPreset  = "SHIELDON_TRUSTED_PROXY_PRESET"  // trusted_proxies.preset
 )
 
 // The keys messages name.
@@ -251,6 +283,9 @@ const (
 	keyPanelSessionMinutes = "panel.session_minutes"
 	keyFirewallStages      = "firewall.stages"
 	keyPanelFirewall       = "panel.firewall"
+	keyTrustedPreset       = "trusted_proxies.preset"
+	keyTrustedProxies      = "trusted_proxies.proxies"
+	keyPanelVisitors       = "panel.visitors"
 )
 
 // ConfigFromEnv returns the configuration the SHIELDON_* environment
@@ -269,7 +304,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 			c.from[key] = name
 		}
 	}
-	var driver, counters, sessions, prefix, minutes string
+	var driver, counters, sessions, prefix, minutes, preset string
 	set(EnvDatabaseDriver, keyDatabaseDriver, &driver)
 	set(EnvDatabasePath, keyDatabasePath, &c.Database.Path)
 	set(EnvDatabasePrefix, keyDatabasePrefix, &prefix)
@@ -278,6 +313,8 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	set(EnvPanelPath, keyPanelPath, &c.Panel.Path)
 	set(EnvPanelSecretKey, keyPanelSecretKey, &c.Panel.SecretKey)
 	set(EnvPanelSessionMinutes, keyPanelSessionMinutes, &minutes)
+	set(EnvTrustedProxyPreset, keyTrustedPreset, &preset)
+	c.TrustedProxies.Preset = enums.TrustedEdge(preset)
 	c.Database.Driver = enums.DatabaseDriver(driver)
 	c.Counters.Driver = enums.StoreDriver(counters)
 	c.Panel.Sessions.Driver = enums.StoreDriver(sessions)
@@ -347,6 +384,10 @@ func (c Config) WithEnv(getenv func(string) string) (Config, error) {
 		out.Panel.SessionMinutes = env.Panel.SessionMinutes
 		take(keyPanelSessionMinutes)
 	}
+	if c.TrustedProxies.Preset == "" {
+		out.TrustedProxies.Preset = env.TrustedProxies.Preset
+		take(keyTrustedPreset)
+	}
 	for key, name := range out.from {
 		if name == "" {
 			delete(out.from, key)
@@ -384,11 +425,12 @@ func shown(value string) string {
 // the top), and codeOnly the fields only code can give.
 var (
 	jsonKeys = map[string][]string{
-		"":               {"database", "counters", "panel"},
-		"database":       {"driver", "path", "prefix"},
-		"counters":       {"driver"},
-		"panel":          {"path", "secret_key", "session_minutes", "secure_cookie", "cookie_name", "app_name", "locale", "sessions"},
-		"panel.sessions": {"driver"},
+		"":                {"database", "counters", "panel", "trusted_proxies"},
+		"trusted_proxies": {"preset", "proxies", "ranges_dir"},
+		"database":        {"driver", "path", "prefix"},
+		"counters":        {"driver"},
+		"panel":           {"path", "secret_key", "session_minutes", "secure_cookie", "cookie_name", "app_name", "locale", "sessions"},
+		"panel.sessions":  {"driver"},
 	}
 	codeOnly = map[string]string{
 		keyDatabaseConnection: "Database.Connection",
@@ -396,7 +438,7 @@ var (
 		"firewall":            "Firewall",
 		keyCountersCache:      "Counters.Cache",
 		keySessionsCache:      "Panel.Sessions.Cache",
-		"panel.visitors":      "Panel.Visitors",
+		keyPanelVisitors:      "Panel.Visitors",
 		"panel.audit":         "Panel.Audit",
 		"panel.firewall":      "Panel.Firewall",
 		"panel.logo":          "Panel.Logo",
@@ -471,6 +513,8 @@ func kindName(t reflect.Type) string {
 		return "true or false"
 	case reflect.Int:
 		return "a whole number"
+	case reflect.Slice:
+		return "a list of strings"
 	default:
 		return "a string"
 	}

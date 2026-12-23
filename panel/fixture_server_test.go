@@ -70,6 +70,7 @@ func fixtureEnvironment() Environment {
 			"secret_key":      {Config: "panel.secret_key", Env: "SHIELDON_PANEL_SECRET_KEY"},
 			"secure_cookie":   {Config: "panel.secure_cookie"},
 			"database":        {Config: "database.driver", Env: "SHIELDON_DB_DRIVER"},
+			"trusted_proxy":   {Config: "trusted_proxies.preset", Env: "SHIELDON_TRUSTED_PROXY_PRESET"},
 		},
 		Variables: []SystemRow{
 			variable("SHIELDON_DB_DRIVER", "database.driver", "memory", "text"),
@@ -80,6 +81,7 @@ func fixtureEnvironment() Environment {
 			variable("SHIELDON_PANEL_PATH", "panel.path", nil, "text"),
 			variable("SHIELDON_PANEL_SECRET_KEY", "panel.secret_key", true, "secret"),
 			variable("SHIELDON_PANEL_SESSION_MINUTES", "panel.session_minutes", nil, "text"),
+			variable("SHIELDON_TRUSTED_PROXY_PRESET", "trusted_proxies.preset", nil, "text"),
 		},
 		Storage: []StorageEntry{
 			memory("counters", "cache", "counters.driver"),

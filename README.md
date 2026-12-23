@@ -196,8 +196,9 @@ func main() {
 
 Behind a CDN or a load balancer, pass `Options.Visitors` built with
 `httpx.NewVisitorFactory` (your proxies) or `httpx.ForEdge` (Cloudflare,
-AWS, Google, Azure), or every visitor looks like the proxy's address and
-the proxy itself gets banned; see
+AWS, Google, Azure), or with `setup` the `Shieldon.Visitors` that
+`trusted_proxies` builds, or every visitor looks like the proxy's
+address and the proxy itself gets banned; see
 [Installation](https://terrylinooo.github.io/shieldon.go/guide/installation.html#behind-a-cdn-or-a-load-balancer).
 Schedule the clean-up of expired bans and counters from a job; see
 [Storage](https://terrylinooo.github.io/shieldon.go/guide/storage.html#scheduled-clean-up).
@@ -450,7 +451,15 @@ provider's blocklist, its connection test, and the edge networks'
 ranges) and Rule components pages (the pipeline, the order check, a dry
 run of a sample request, the scanner probes and their tester). Changing
 rules, settings, components and accounts from the panel, and the other
-pages, come in the next stages.
+pages, come in the next stages. The pages speak of this port, not of the
+PHP package: its configuration and code, its `SHIELDON_*` variables and
+`shieldon migrate`, in all 15 languages ([PANEL.md](PANEL.md), "The
+frontend's own words"); the MCP server and the REST API are not in this
+port yet, and the pages say so.
+
+The login page, before the first Owner exists, still shows the PHP
+package's command (`php artisan shieldon:admin create`), which the
+frontend writes itself; this port's is `shieldon admin create`, below.
 
 The panel has accounts of its own, kept in a file
 (`panel.FileAccountStore`), in the app's SQL database
@@ -508,16 +517,25 @@ what the firewall does and its order and switches are in force.
 (`Shieldon.Catalog`, the one `Shieldon.Firewall` runs) and the
 `Environment` (each field the app leaves empty; the app's own
 `Environment.Checks` run after the configuration's) from the
-configuration. The rest is the app's to set, as only it knows them:
-`Disabled`, `LogsDisabled`, `TrustedEdge`, `TrustedBots`,
+configuration. `TrustedEdge` and the edge's ranges come from the visitor
+factory (`trusted_proxies`, `Shieldon.Visitors`), and `TrustedBots` from
+the trusted crawlers stage the catalog runs. The rest is the app's to
+set, as only it knows them: `Disabled`, `LogsDisabled`,
 `CaptchaDrivers`, `EdgeHTTP`:
 
 ```go
+cfg.TrustedProxies.Preset = enums.TrustedEdgeCloudflare // or SHIELDON_TRUSTED_PROXY_PRESET
 s, err := setup.Build(cfg) // cfg.Firewall.Stages: the stages, see "The stages the firewall runs"
-shield, err := middleware.New(s.Firewall(), middleware.Options{})
-opts, err := s.PanelOptions()
-opts.Firewall.TrustedEdge = enums.TrustedEdgeCloudflare // as httpx.ForEdge is given
-admin, err := panel.New(opts)
+shield, err := middleware.New(s.Firewall(), middleware.Options{Visitors: s.Visitors})
+admin, err := s.Panel() // the same visitor factory: the Edge firewalls page shows its preset
+
+// The edge sync: soon after each ban while edge.sync_on_change is on
+// (give events to the actions and the firewall), and from the app's
+// scheduled job.
+onChange := admin.EdgeSyncOnChange(0) // panel.DefaultEdgeSyncDelay
+events := dispatch.New(dispatch.On(onChange.Handle))
+onChange.Events = events
+results, err := admin.SyncEdge(ctx, events)
 ```
  The System page describes the install in Go's terms: the
 Go version and platform, the `SHIELDON_*` environment variables, where
