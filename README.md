@@ -272,9 +272,6 @@ import (
 
 	_ "modernc.org/sqlite" // or any database/sql driver
 
-	"github.com/terrylinooo/shieldon.go/inspection"
-	"github.com/terrylinooo/shieldon.go/inspection/checks"
-	"github.com/terrylinooo/shieldon.go/inspection/filters"
 	"github.com/terrylinooo/shieldon.go/middleware"
 	"github.com/terrylinooo/shieldon.go/setup"
 )
@@ -299,15 +296,10 @@ func main() {
 		log.Fatal(err)
 	}
 
-	perSecond, perMinute := 5, 60 // DefaultFrequencyConfig has every limit off
-	limits := filters.DefaultFrequencyConfig()
-	limits.PerSecond, limits.PerMinute = &perSecond, &perMinute
-	frequency, err := filters.NewFrequencyFilter(s.Counters, s.Clock, limits) // counted in s.Counters
-	if err != nil {
-		log.Fatal(err)
-	}
-	pipeline := inspection.NewInspectionPipeline(checks.NewRuleListRule(s.Rules, s.Clock, nil), frequency)
-	shield, err := middleware.New(s.Firewall(pipeline), middleware.Options{})
+	// The stages of the PHP package's config/shieldon.php (cfg.Firewall.Stages
+	// nil), as the panel's Rule components page orders and switches them:
+	// read for every request, so a change there is in force at once.
+	shield, err := middleware.New(s.Firewall(), middleware.Options{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -322,6 +314,68 @@ func main() {
 	log.Fatal(http.ListenAndServe(":8080", mux))
 }
 ```
+
+### The stages the firewall runs
+
+`Shieldon.Firewall()` runs the stages of `Config.Firewall.Stages` (code
+only), as the PHP package runs `shieldon.stages`: in their order and
+switched on, with every other built-in stage offered switched off and the
+components built in the panel switched off, and the order and switches
+the panel's Rule components page stores over them. Nothing is built ahead:
+
+- `pipeline.Builtin(pipeline.IDIP)` and the other built-in ids are built
+  by Shieldon from the settings in force (`rules.ip.deny`,
+  `filters.frequency.per_minute`, ...) and the configured stores, so a
+  built-in stage switched on in the panel works with no code of the app's.
+  `nil` stages are `pipeline.DefaultStages()`, the PHP package's: the IP
+  rule, the stored rules, the trusted crawlers, the honeypot, the scanner
+  probes, the user agent and header rules and the frequency filter.
+- `pipeline.Instance(stage)` is a stage the app built; `pipeline.Lazy((*GeoRule)(nil), factory)`
+  one built by `factory` only while it is switched on, described meanwhile
+  by its type. `Overrides` (by id) build a built-in stage the app's way.
+- `Traps` (the honeypot's trap file), `Routes`, `ProbeGroups`,
+  `TrustedBots`, `TrustedBotLimits` (the trusted crawlers' DNS lookups a
+  minute and how long an outcome is remembered), `HeaderDeny` and
+  `Resolver` are what the built-in stages need beyond the settings.
+
+The firewall reads the stored layout and settings for every request (one
+read of the settings table; the settings are not cached), and builds the
+stages switched on again only when a setting or a component switched on
+changed: a switch flipped in the panel is in force from the next request
+on, in every process that shares the database, with no restart, and a
+stage switched off is never built. Each request costs that read, a read
+of the components switched on (when any is), and a SHA-256 of the
+settings as the version stamp; a request meeting the stages in force
+takes no lock, and the requests meeting a new version wait for its one
+build (a slow factory of the app's holds them while it runs). The Rule
+components page's dry run builds the stages it tries as the firewall
+does, so it calls a `pipeline.Lazy` factory for each trial: a factory
+must not act on the world.
+
+The panel and the firewall share their stores: `Config.Panel.Firewall`'s
+`Rules`, `Logs`, `Settings` and `EdgeState`, when given, replace the
+configured ones everywhere (`Shieldon`'s fields, the catalog, the
+firewall), and `setup.Build` refuses a `Panel.Firewall.Catalog` or a
+`Panel.Firewall.Pipeline` (give the app's own stages in
+`Config.Firewall.Stages`, `pipeline.Instance` for one built already).
+`panel.New` likewise reads the settings through its `Firewall.Catalog`'s
+loader, and refuses a `Firewall.Settings`, `Firewall.Rules`,
+`Firewall.Defaults` or `Firewall.Schema` other than the catalog's. (The Rule components page of this
+preview shows, checks and tries the layout; its saving comes with the
+panel's changes, and until then `actions.ArrangePipeline` stores a
+layout as the page will.) The components built in the panel are
+kept in memory for now (`Config.Firewall.Components`, any
+`components.Repository`): the store every server shares comes with the
+panel's component editor.
+
+A pipeline built by hand (`inspection.NewInspectionPipeline`, the Quick
+start) still runs, as built (with `shieldon.NewFirewall`, not
+`Shieldon.Firewall`): the panel's order and switches do not reach it,
+and the System page says so when `panel.New` is given it
+(`panel.Firewall.Pipeline`, without `setup`'s `PanelOptions`, which
+refuses one). A catalog's pipeline (`Shieldon.Pipeline()`)
+is not one: give the panel its catalog (`panel.Firewall.Catalog`), which
+`Shieldon.PanelOptions` does.
 
 MySQL with the app's connection, the rest in a JSON file
 (`{"database": {"driver": "mysql"}, "panel": {"secure_cookie": true}}`):
@@ -448,21 +502,20 @@ func main() {
 
 The pages read the firewall from `panel.Options.Firewall`: give it the
 same `Rules`, `Logs`, `Settings` and `EdgeState` the middleware uses,
-and the layout of the app's inspection pipeline, so the panel shows what
-the firewall does. `setup.Build`'s `PanelOptions` fills the four stores
-and the `Environment` (each field the app leaves empty; the app's own
+and the `Catalog` of the stages the firewall runs, so the panel shows
+what the firewall does and its order and switches are in force.
+`setup.Build`'s `PanelOptions` fills the four stores, the `Catalog`
+(`Shieldon.Catalog`, the one `Shieldon.Firewall` runs) and the
+`Environment` (each field the app leaves empty; the app's own
 `Environment.Checks` run after the configuration's) from the
-configuration. The rest is the app's to set, as only it knows them: the
-`Pipeline` (else the dashboard lists no stage and the System page skips
-the pipeline's checks), `Disabled`, `LogsDisabled`, `TrustedEdge`,
-`TrustedBots`, `CaptchaDrivers`, `EdgeHTTP`:
+configuration. The rest is the app's to set, as only it knows them:
+`Disabled`, `LogsDisabled`, `TrustedEdge`, `TrustedBots`,
+`CaptchaDrivers`, `EdgeHTTP`:
 
 ```go
-p := inspection.NewInspectionPipeline(ipRule, frequency /* ... */)
-opts, err := s.PanelOptions() // s: setup.Build's
-opts.Firewall.Pipeline = func(context.Context) (*pipeline.Layout, error) {
-	return pipeline.LayoutOf(p) // its stages, then the other built-ins, switched off
-}
+s, err := setup.Build(cfg) // cfg.Firewall.Stages: the stages, see "The stages the firewall runs"
+shield, err := middleware.New(s.Firewall(), middleware.Options{})
+opts, err := s.PanelOptions()
 opts.Firewall.TrustedEdge = enums.TrustedEdgeCloudflare // as httpx.ForEdge is given
 admin, err := panel.New(opts)
 ```

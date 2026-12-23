@@ -13,13 +13,15 @@ import (
 	"github.com/terrylinooo/shieldon.go/access"
 	"github.com/terrylinooo/shieldon.go/actions"
 	"github.com/terrylinooo/shieldon.go/auth"
+	"github.com/terrylinooo/shieldon.go/clock"
 	"github.com/terrylinooo/shieldon.go/components"
 	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
-	"github.com/terrylinooo/shieldon.go/inspection"
 	"github.com/terrylinooo/shieldon.go/logs"
 	"github.com/terrylinooo/shieldon.go/pipeline"
 	"github.com/terrylinooo/shieldon.go/rules"
+	"github.com/terrylinooo/shieldon.go/settings"
+	"github.com/terrylinooo/shieldon.go/storage"
 )
 
 // contractDir is the port's copy of the PHP repository's contracts/panel.
@@ -182,7 +184,7 @@ func seededOn(t testing.TB, seed contractSeed, stores storesFunc, changes ...fun
 	t.Helper()
 	changes = append([]func(*Options){func(o *Options) {
 		o.TwoFactorPolicy = NewMemoryTwoFactorPolicy(seed.TwoFactorPolicy...)
-		o.Firewall.Pipeline = seedPipeline(t)
+		withCatalog(t, o, seedSpecs(), nil)
 		token, _ := seed.Settings["edge.providers.cloudflare.api_token"].(string)
 		o.Firewall.EdgeHTTP = &fakeEdge{items: seed.Edge.Cloudflare.Items, token: token}
 	}}, changes...)
@@ -253,7 +255,7 @@ func loadFirewall(t testing.TB, f *fixture, seed contractSeed) {
 			t.Fatalf("seed audit %d: %v", a.ID, err)
 		}
 	}
-	update := actions.NewUpdateSettings(fw.Settings, fw.Schema, actions.UpdateSettingsConfig{Static: fw.defaults, Secrets: fw.SettingsSecrets})
+	update := actions.NewUpdateSettings(fw.Settings, fw.Schema, actions.UpdateSettingsConfig{Static: settings.Nest(fw.Defaults), Secrets: fw.SettingsSecrets})
 	values := map[string]any{}
 	for key, value := range seed.Settings {
 		// JSON's numbers are whole here: the settings' integers.
@@ -271,7 +273,7 @@ func loadFirewall(t testing.TB, f *fixture, seed contractSeed) {
 	for _, values := range seed.Components {
 		c, err := components.FromValues(values)
 		if err == nil {
-			c, err = fw.Components.Add(ctx, c)
+			c, err = fw.catalog.Components().Add(ctx, c)
 		}
 		if err != nil || c.ID() != int64(values["id"].(float64)) {
 			t.Fatalf("seed component %v: %v", values["id"], err)
@@ -295,19 +297,58 @@ func loadFirewall(t testing.TB, f *fixture, seed contractSeed) {
 // switches on, in its order.
 var seedStages = []string{"ip", "rule_list", "trusted_bots", "honeypot", "probes", "user_agent", "header", "frequency"}
 
-// seedPipeline is the app's pipeline at the seed: the stages of
-// seedStages, configured in its order; the components and the order and
-// switches stored over them are loaded into the stores (loadFirewall).
-func seedPipeline(t testing.TB) func(context.Context) (*pipeline.Layout, error) {
-	t.Helper()
-	var configured, builtins []pipeline.Entry
-	for _, stage := range pipeline.BuiltinStages() {
-		builtins = append(builtins, pipeline.Entry{Stage: stage.Describe(), Source: enums.StageSourceBuiltin, TypeName: inspection.TypeName(stage)})
-	}
+// seedSpecs are the stages of seedStages, configured in its order; the
+// components and the order and switches stored over them are loaded into
+// the stores (loadFirewall).
+func seedSpecs() []pipeline.Spec {
+	var specs []pipeline.Spec
 	for _, id := range seedStages {
-		configured = append(configured, builtins[slices.IndexFunc(builtins, func(e pipeline.Entry) bool { return e.ID() == id })])
+		specs = append(specs, pipeline.Builtin(id))
 	}
-	// The built-in stages' descriptions fit.
-	layout, _ := pipeline.Arrange(configured, builtins, nil, pipeline.Stored{})
-	return func(context.Context) (*pipeline.Layout, error) { return layout, nil }
+	return specs
+}
+
+// withCatalog gives the panel the catalog of specs over its settings,
+// rules and counters (each made here when not given yet), with the
+// components of repo (nil: an empty store in memory), as setup gives the
+// firewall's.
+func withCatalog(t testing.TB, o *Options, specs []pipeline.Spec, repo components.Repository) {
+	t.Helper()
+	fw := &o.Firewall
+	if fw.Settings == nil {
+		fw.Settings = storage.NewInMemorySettingsRepository()
+	}
+	if fw.Rules == nil {
+		fw.Rules = storage.NewInMemoryRuleRepository(o.Clock)
+	}
+	if o.Counters == nil {
+		o.Counters = storage.NewInMemoryCounterStore(o.Clock)
+	}
+	defaults := fw.Defaults
+	if defaults == nil {
+		defaults = DefaultSettings()
+	}
+	catalog, err := pipeline.NewCatalog(pipeline.Config{
+		Stages: specs, Components: repo, Settings: settings.NewLoader(fw.Settings, defaults, PanelSchema(fw.Schema)),
+		Rules: fw.Rules, Counters: o.Counters, Clock: o.Clock,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fw.Catalog = catalog
+}
+
+// recatalog gives a panel's firewall another catalog over its stores.
+func recatalog(t testing.TB, f *firewall, specs []pipeline.Spec, repo components.Repository) {
+	t.Helper()
+	o := &Options{Firewall: Firewall{Settings: f.Settings, Rules: f.Rules, Defaults: f.Defaults, Schema: f.Schema}, Clock: clock.System{}}
+	withCatalog(t, o, specs, repo)
+	f.catalog, f.known = o.Firewall.Catalog, true
+}
+
+// breakSettings has the pages read the settings from a store that fails,
+// the firewall's catalog still reading the one it was built on.
+func breakSettings(f *firewall) {
+	f.Settings = brokenSettings{f.Settings}
+	f.loader = settings.NewLoader(f.Settings, f.Defaults, f.Schema)
 }

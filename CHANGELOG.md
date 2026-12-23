@@ -8,17 +8,54 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The panel's order and switches are in force: `pipeline.Catalog` (PHP
+  `PipelineCatalog`, with the Laravel provider's pipeline and
+  `StageFactory`) is every stage the firewall can run, the app's
+  (`pipeline.Builtin`, `pipeline.Instance`, `pipeline.Lazy`, built only
+  while switched on; `Overrides` for a built-in stage built the app's
+  way), the built-in ones they leave out and the components built in the
+  panel, with the stored `pipeline.order`, `pipeline.enabled` and
+  `pipeline.disabled` over them. Its `Pipeline()`
+  (`inspection.NewResolvedPipeline`) reads the settings and the
+  components switched on for each request and builds the stages again
+  only when they changed, so a stage switched off or on, a new order or a
+  component switched on in the panel is in force from the next request
+  on, in every process sharing the database, with no restart. Shieldon's
+  own stages are built from the settings in force and the stores.
+  `setup.Config.Firewall` (`FirewallConfig`: the stages, by default
+  `pipeline.DefaultStages()`, the PHP package's, and what the built-in
+  stages need) makes `Shieldon.Catalog`; `Shieldon.Firewall()` runs it,
+  with the bans the honeypot and the probes ask for
+  (`rules.RequestedBans`), `Shieldon.Challenges` resets its stages, and
+  `PanelOptions` gives the panel the same catalog, whose dashboard,
+  System page, Rule components page, order check, dry run and probe
+  tester read it and build its stages as the firewall does
+  (`panel.Firewall.Catalog`). The System page fails a stage the firewall
+  cannot build (`pipeline.StageError`, `pipeline.MissingStoreError`) and
+  warns when the firewall runs a pipeline built in code
+  (`panel.Firewall.Pipeline`), which the switches do not reach. The
+  panel and the firewall share one set of stores: the stores given in
+  `setup.Config.Panel.Firewall` replace the configured ones, `setup.Build`
+  refuses another catalog or any pipeline for the panel (the app's own
+  stages go in `Config.Firewall.Stages`), and `panel.New` reads the
+  settings through its `Catalog`'s loader (its defaults and schema),
+  refusing a `Firewall.Settings`, `Firewall.Rules`, `Firewall.Defaults`
+  or `Firewall.Schema` other than its `Catalog`'s (`Catalog.Loader`,
+  `Catalog.Rules`), and a catalog's pipeline without its catalog. `pipeline.Config.TrustedBotLimits`
+  (`setup.FirewallConfig.TrustedBotLimits`) sets the trusted crawlers'
+  lookups and memory.
+- `settings.Loader` (the settings in force, read from the store on every
+  load; `Store`, `Defaults`, `Schema`; a nil schema is
+  `settings.DefaultSchema()`) and `settings.Nest`.
 - Admin panel, the Edge firewalls and Rule components pages, read only:
   a provider's connection test, each provider's blocklist (held, waiting
   and kept-off bans, as the next sync would change them), the edge
   networks' ranges with a search and an address check
   (`panel.Firewall.EdgeRanges`), the inspection pipeline with the
-  components built in the panel (`panel.Firewall.Components`), the order
-  judge's findings for an order being edited, a dry run of a sample
-  request through the stages checked in memory (`AppStage`, `Traps`,
-  `Routes`, `ProbeGroups`, `Crawlers`, `HeaderDeny`), and the scanner
-  probes with their tester. The dashboard and the System page read the
-  pipeline with its stored order and components.
+  components built in the panel, the order judge's findings for an order
+  being edited, a dry run of a sample request through the stages checked
+  in memory, and the scanner probes with their tester. The dashboard and
+  the System page read the pipeline with its stored order and components.
 - `storage.InMemoryComponentRepository`, the components built in the
   panel, in memory.
 - Admin panel, preview (package `panel`, see `PANEL.md`): the PHP
@@ -104,10 +141,9 @@ uses [Semantic Versioning](https://semver.org/).
   `shieldon migrate`); `panel.Options.Audit` now takes an `AuditStore`, in
   memory when nil, and `setup` keeps it in the SQL database for the SQL
   drivers.
-- `pipeline.LayoutOf`: the layout of a pipeline built in code, for
-  `panel.Firewall.Pipeline`. `setup`'s `PanelOptions` fills each empty
-  field of the app's `panel.Environment` and runs the app's own health
-  checks after the configuration's.
+- `setup`'s `PanelOptions` fills each empty field of the app's
+  `panel.Environment` and runs the app's own health checks after the
+  configuration's.
 - `scripts/panel-screenshots.sh` takes every page served by default.
 - The System page in Go's terms: the Go version and platform, the
   `SHIELDON_*` environment variables (`setup.ConfigFromEnv`), where the

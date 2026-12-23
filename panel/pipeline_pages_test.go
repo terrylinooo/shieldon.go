@@ -13,6 +13,8 @@ import (
 	"github.com/terrylinooo/shieldon.go/inspection/checks"
 	"github.com/terrylinooo/shieldon.go/pipeline"
 	"github.com/terrylinooo/shieldon.go/probes"
+	"github.com/terrylinooo/shieldon.go/settings"
+	"github.com/terrylinooo/shieldon.go/storage"
 )
 
 // The Rule components page's reading operations beyond what the
@@ -32,6 +34,13 @@ func (b brokenComponents) Survey(ctx context.Context) ([]*components.Component, 
 	}
 	fit, _, err := b.Repository.Survey(ctx)
 	return fit, map[int64]string{7: "The component does not fit."}, err
+}
+
+func (b brokenComponents) Only(ctx context.Context, ids []int64) ([]*components.Component, error) {
+	if strings.Contains(b.fail, "Only") {
+		return nil, errBroken
+	}
+	return b.Repository.Only(ctx, ids)
 }
 
 func (b brokenComponents) Version(ctx context.Context) (string, error) {
@@ -56,15 +65,13 @@ func (appStage) Describe() inspection.StageDescription {
 	}
 }
 
-// withApp puts the app's stage first in the configured pipeline.
-func withApp(f *firewall) {
-	base := f.Pipeline
-	f.Pipeline = func(ctx context.Context) (*pipeline.Layout, error) {
-		layout, _ := base(ctx)
-		configured := []pipeline.Entry{{Stage: appStage{}.Describe(), Source: enums.StageSourceApp, TypeName: "example.com/app.Geo"}}
-		configured = append(configured, layout.Reset().Enabled()...)
-		return pipeline.Arrange(configured, nil, nil, pipeline.Stored{})
+// withApp puts the app's stage first in the configured pipeline, over
+// the components of repo (nil: those stored).
+func withApp(t testing.TB, f *firewall, repo components.Repository) {
+	if repo == nil {
+		repo = f.catalog.Components()
 	}
+	recatalog(t, f, append([]pipeline.Spec{pipeline.Instance(appStage{})}, seedSpecs()...), repo)
 }
 
 func TestThePipelineFailing(t *testing.T) {
@@ -72,17 +79,22 @@ func TestThePipelineFailing(t *testing.T) {
 		name, method, path string
 		change             func(f *firewall)
 	}{
-		{"pipeline: settings", http.MethodGet, "/api/components", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
-		{"pipeline: the app's", http.MethodGet, "/api/components", func(f *firewall) {
-			f.Pipeline = func(context.Context) (*pipeline.Layout, error) { return nil, errBroken }
+		{"pipeline: settings", http.MethodGet, "/api/components", breakSettings},
+		{"pipeline: components", http.MethodGet, "/api/components", func(f *firewall) {
+			withApp(t, f, brokenComponents{f.catalog.Components(), "Survey"})
 		}},
-		{"pipeline: components", http.MethodGet, "/api/components", func(f *firewall) { f.Components = brokenComponents{f.Components, "Survey"} }},
-		{"pipeline: version", http.MethodGet, "/api/components", func(f *firewall) { f.Components = brokenComponents{f.Components, "Version"} }},
-		{"check", http.MethodPost, "/api/components/pipeline/check", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
-		{"trial", http.MethodPost, "/api/components/trial", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
-		{"trial: an app's stage", http.MethodPost, "/api/components/trial", withApp},
-		{"probes", http.MethodGet, "/api/components/probes", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
-		{"probe test", http.MethodPost, "/api/components/probes/test", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
+		{"pipeline: version", http.MethodGet, "/api/components", func(f *firewall) {
+			withApp(t, f, brokenComponents{f.catalog.Components(), "Version"})
+		}},
+		{"check", http.MethodPost, "/api/components/pipeline/check", breakSettings},
+		{"trial", http.MethodPost, "/api/components/trial", breakSettings},
+		{"trial: an app's stage", http.MethodPost, "/api/components/trial", func(f *firewall) {
+			recatalog(t, f, append([]pipeline.Spec{pipeline.Lazy(appStage{}, func(context.Context, pipeline.Build) (inspection.Stage, error) {
+				return nil, errBroken
+			})}, seedSpecs()...), f.catalog.Components())
+		}},
+		{"probes", http.MethodGet, "/api/components/probes", breakSettings},
+		{"probe test", http.MethodPost, "/api/components/probes/test", breakSettings},
 		{"probe test: the catalogue", http.MethodPost, "/api/components/probes/test", putSettings(t, map[string]any{"probes.patterns": []string{"/a/***"}})},
 		{"trial: the catalogue", http.MethodPost, "/api/components/trial", putSettings(t, map[string]any{"probes.patterns": []string{"/a/***"}})},
 	} {
@@ -99,8 +111,7 @@ func TestThePipelineFailing(t *testing.T) {
 
 func TestThePipelinePage(t *testing.T) {
 	rp := on(t, "ada", func(f *firewall) {
-		withApp(f)
-		f.Components = brokenComponents{Repository: f.Components}
+		withApp(t, f, brokenComponents{Repository: f.catalog.Components()})
 		putSettings(t, map[string]any{pipeline.SettingEnabled: []string{"component:1", "component:7"}, pipeline.SettingOrder: []string{"gone", "component:7"}})(f)
 	})
 	body := w(answer(t, rp.call(http.MethodGet, "/api/components", nil), http.StatusOK))
@@ -162,19 +173,20 @@ func TestTheTrialInput(t *testing.T) {
 func TestTheTrialOfEveryStage(t *testing.T) {
 	routes, _ := probes.NewStaticAppRoutes([]string{"/.env"})
 	rp := on(t, "ada", func(f *firewall) {
-		withApp(f)
-		f.AppStage = func(id string) inspection.Stage {
-			if id == "geo" {
-				return appStage{}
-			}
-			return nil
-		}
-		f.Crawlers = checks.DefaultTrustedBots()
-		f.ProbeGroups = probes.DefaultGroups()
-		f.Routes = routes
 		putSettings(t, map[string]any{
 			"honeypot.ban_seconds": 0, "probes.disabled_groups": []string{"dotfiles", "wordpress"}, "probes.enabled_groups": []string{},
 		})(f)
+	}, func(o *Options) {
+		withCatalog(t, o, seedSpecs(), nil)
+		catalog, err := pipeline.NewCatalog(pipeline.Config{
+			Stages:   append([]pipeline.Spec{pipeline.Instance(appStage{})}, seedSpecs()...),
+			Settings: settings.NewLoader(o.Firewall.Settings, DefaultSettings(), PanelSchema(nil)), Components: o.Firewall.Catalog.Components(),
+			Routes: routes, TrustedBots: checks.DefaultTrustedBots(), ProbeGroups: probes.DefaultGroups(), Rules: o.Firewall.Rules, Counters: o.Counters,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Firewall.Catalog = catalog
 	})
 	var stages []string
 	all := answer(t, rp.call(http.MethodGet, "/api/components", nil), http.StatusOK)
@@ -196,23 +208,15 @@ func TestTheTrialOfEveryStage(t *testing.T) {
 			t.Errorf("no %s in %s", want, got)
 		}
 	}
-	// An app's stage the app does not give.
-	rp.f.panel.firewall.AppStage = func(string) inspection.Stage { return nil }
-	rp.expect(rp.call(http.MethodPost, "/api/components/trial", body), http.StatusInternalServerError)
-}
-
-func TestTheStageCheckedBefore(t *testing.T) {
-	off, _ := pipeline.Arrange(nil, builtinEntries(), nil, pipeline.Stored{})
-	on, _ := off.Rearranged(off.IDs(), nil)
-	if checkedBefore(off, pipeline.IDTrustedBots, pipeline.IDProbes) || checkedBefore(on, pipeline.IDProbes, pipeline.IDHoneypot) ||
-		!checkedBefore(on, pipeline.IDTrustedBots, pipeline.IDProbes) {
-		t.Fatal("the order")
-	}
 }
 
 func TestTheProbeTest(t *testing.T) {
 	routes, _ := probes.NewStaticAppRoutes([]string{"/.env"})
-	rp := on(t, "ada", func(f *firewall) { f.Routes = routes })
+	rp := on(t, "ada", nil, func(o *Options) {
+		store := storage.NewInMemorySettingsRepository()
+		catalog, _ := pipeline.NewCatalog(pipeline.Config{Settings: settings.NewLoader(store, nil, nil), Routes: routes})
+		o.Firewall.Catalog, o.Firewall.Settings = catalog, store
+	})
 	got := w(answer(t, rp.call(http.MethodPost, "/api/components/probes/test", map[string]any{"path": "/.env"}), http.StatusOK))
 	if !strings.Contains(got, `"route":"/.env"`) || !strings.Contains(got, `"probe":false`) {
 		t.Fatalf("%s", got)

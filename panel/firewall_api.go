@@ -458,7 +458,7 @@ func (p *Panel) getSettings(c *call) reply {
 				body.Suggestions = append(body.Suggestions, d.name)
 			}
 		}
-		body.Stage = stageOf(key)
+		body.Stage = f.stageOf(key)
 		list = append(list, body)
 	}
 	return jsonReply(http.StatusOK, map[string]any{"settings": list})
@@ -476,7 +476,7 @@ func choices(key string, setting settings.Setting, s *settings.Settings, f *fire
 	case "captcha.driver":
 		return slices.Clone(f.CaptchaDrivers)
 	case "probes.disabled_groups", "probes.enabled_groups":
-		groups := probeGroups(key == "probes.enabled_groups")
+		groups := f.probeGroups(key == "probes.enabled_groups")
 		held, _ := s.Strings(key)
 		for _, name := range held {
 			if !slices.Contains(groups, name) {
@@ -491,9 +491,9 @@ func choices(key string, setting settings.Setting, s *settings.Settings, f *fire
 // probeGroups returns the catalogue's groups a setting switches: those
 // off by default for probes.enabled_groups, the others for
 // probes.disabled_groups.
-func probeGroups(enabled bool) []string {
+func (f *firewall) probeGroups(enabled bool) []string {
 	var names []string
-	for _, group := range probes.DefaultGroups() {
+	for _, group := range f.catalog.ProbeGroups() {
 		if slices.Contains(probes.DefaultOff(), group.Name) == enabled {
 			names = append(names, group.Name)
 		}
@@ -501,17 +501,11 @@ func probeGroups(enabled bool) []string {
 	return names
 }
 
-// stageOf returns the id of the built-in stage whose option key is (by
-// the prefixes the stage declares), nil for none.
-func stageOf(key string) *string {
-	for _, stage := range pipeline.BuiltinStages() {
-		d := stage.Describe()
-		for _, prefix := range d.Settings {
-			if len(key) >= len(prefix) && key[:len(prefix)] == prefix {
-				id := d.ID
-				return &id
-			}
-		}
+// stageOf returns the id of the stage whose option key is (by the
+// prefixes each stage of the catalog declares), nil for none.
+func (f *firewall) stageOf(key string) *string {
+	if id, ok := f.catalog.StageOf(key); ok {
+		return &id
 	}
 	return nil
 }

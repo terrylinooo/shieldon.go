@@ -16,9 +16,12 @@ import (
 	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
 	"github.com/terrylinooo/shieldon.go/inspection"
+	"github.com/terrylinooo/shieldon.go/ipnet"
 	"github.com/terrylinooo/shieldon.go/logs"
 	"github.com/terrylinooo/shieldon.go/panel"
+	"github.com/terrylinooo/shieldon.go/pipeline"
 	"github.com/terrylinooo/shieldon.go/rules"
+	"github.com/terrylinooo/shieldon.go/settings"
 	"github.com/terrylinooo/shieldon.go/storage"
 	"github.com/terrylinooo/shieldon.go/storage/cachestore"
 	"github.com/terrylinooo/shieldon.go/storage/filecache"
@@ -49,6 +52,8 @@ type Shieldon struct {
 	// Dir is the directory of driver file; "" for the others.
 	Dir string
 
+	// Rules, Logs, Settings and EdgeState are the configured stores, or
+	// those given in Config.Panel.Firewall.
 	Rules     rules.RuleRepository
 	Logs      logs.Repository
 	Settings  contracts.SettingsRepository
@@ -63,9 +68,14 @@ type Shieldon struct {
 	// mysql and pgsql, in memory otherwise.
 	Audit panel.AuditStore
 	Clock contracts.Clock
+	// Catalog is the stages the firewall runs (Config.Firewall), over the
+	// settings in Settings and the components: the panel reads it, and
+	// Pipeline runs it.
+	Catalog *pipeline.Catalog
 
-	panel *PanelConfig
-	cfg   Config
+	pipeline *inspection.InspectionPipeline
+	panel    *PanelConfig
+	cfg      Config
 	// counters and sessions are the drivers chosen for them.
 	counters, sessions enums.StoreDriver
 }
@@ -113,6 +123,14 @@ func Build(cfg Config) (*Shieldon, error) {
 	if err != nil {
 		return nil, err
 	}
+	switch fw := cfg.Panel.Firewall; {
+	case fw.Catalog != nil:
+		return nil, refuse(keyPanelFirewall,
+			"Panel.Firewall.Catalog is the configured one (Shieldon.Catalog): give the stages in Config.Firewall, so the firewall runs what the panel shows.")
+	case fw.Pipeline != nil:
+		return nil, refuse(keyPanelFirewall,
+			"Panel.Firewall.Pipeline is a pipeline Shieldon.Firewall does not run: give its stages in Config.Firewall.Stages (pipeline.Instance, pipeline.Lazy), so the firewall runs what the panel shows; a firewall over a pipeline built in code (shieldon.NewFirewall) takes panel.New without setup's PanelOptions.")
+	}
 	s := &Shieldon{Driver: driver, Clock: cfg.Clock, panel: panelConfig, cfg: cfg, counters: counters, sessions: sessions}
 	if s.Clock == nil {
 		s.Clock = clock.System{}
@@ -134,6 +152,21 @@ func Build(cfg Config) (*Shieldon, error) {
 		s.Accounts = panel.NewSQLAccountStore(s.Database)
 		s.TwoFactorPolicy = panel.NewSQLTwoFactorPolicy(s.Database)
 		s.Audit = panel.NewSQLAuditStore(s.Database)
+	}
+	// The panel's firewall stores, when given, are the configured ones:
+	// the firewall, the catalog and the panel all use them.
+	given := cfg.Panel.Firewall
+	if given.Rules != nil {
+		s.Rules = given.Rules
+	}
+	if given.Logs != nil {
+		s.Logs = given.Logs
+	}
+	if given.Settings != nil {
+		s.Settings = given.Settings
+	}
+	if given.EdgeState != nil {
+		s.EdgeState = given.EdgeState
 	}
 	if s.Audit == nil {
 		s.Audit = panel.NewMemoryAuditStore()
@@ -157,7 +190,36 @@ func Build(cfg Config) (*Shieldon, error) {
 	}
 	s.Counters = s.counterStore(counters, cfg.Counters.Cache, files)
 	s.Sessions = s.sessionStore(sessions, cfg.Panel.Sessions.Cache, files)
+	if err := s.buildCatalog(cfg); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// buildCatalog makes the catalog of the configured stages over the
+// settings as the panel reads them (its Defaults and Schema).
+func (s *Shieldon) buildCatalog(cfg Config) error {
+	fw := cfg.Firewall
+	stages := fw.Stages
+	if stages == nil {
+		stages = pipeline.DefaultStages()
+	}
+	defaults := cfg.Panel.Firewall.Defaults
+	if defaults == nil {
+		defaults = panel.DefaultSettings()
+	}
+	catalog, err := pipeline.NewCatalog(pipeline.Config{
+		Stages: stages, Overrides: fw.Overrides, Components: fw.Components,
+		Settings: settings.NewLoader(s.Settings, defaults, panel.PanelSchema(cfg.Panel.Firewall.Schema)),
+		Rules:    s.Rules, Counters: s.Counters, Clock: s.Clock, Resolver: fw.Resolver,
+		Traps: fw.Traps, Routes: fw.Routes, ProbeGroups: fw.ProbeGroups, TrustedBots: fw.TrustedBots, HeaderDeny: fw.HeaderDeny,
+		TrustedBotLimits: fw.TrustedBotLimits,
+	})
+	if err != nil {
+		return refuse(keyFirewallStages, "firewall: %v", err)
+	}
+	s.Catalog, s.pipeline = catalog, catalog.Pipeline()
+	return nil
 }
 
 func (s *Shieldon) counterStore(driver enums.StoreDriver, cache, files contracts.Cache) contracts.CounterStore {
@@ -337,20 +399,30 @@ func (s *Shieldon) TemporaryBans(seconds int) (*rules.TemporaryBans, error) {
 	return rules.NewTemporaryBans(s.Rules, s.Clock, seconds)
 }
 
-// Firewall returns a firewall running pipeline, with temporary bans of
-// DefaultBanSeconds in the configured rules and the configured clock;
-// opts come after, so shieldon.WithTemporaryBans(other) replaces the
-// bans.
-func (s *Shieldon) Firewall(pipeline *inspection.InspectionPipeline, opts ...shieldon.Option) *shieldon.Firewall {
+// Pipeline returns the pipeline the firewall runs: the catalog's, which
+// reads the stored order and switches for each request
+// (pipeline.Catalog.Pipeline).
+func (s *Shieldon) Pipeline() *inspection.InspectionPipeline { return s.pipeline }
+
+// Firewall returns a firewall running Pipeline, with temporary bans of
+// DefaultBanSeconds and the bans the honeypot and the probes ask for
+// (rules.RequestedBans) in the configured rules, counters and clock; opts
+// come after, so shieldon.WithTemporaryBans(other) replaces the bans.
+// Every firewall it returns runs the same stages, as the panel switches
+// them.
+func (s *Shieldon) Firewall(opts ...shieldon.Option) *shieldon.Firewall {
 	// DefaultBanSeconds is valid.
 	bans, _ := s.TemporaryBans(DefaultBanSeconds)
-	return shieldon.NewFirewall(pipeline, append([]shieldon.Option{shieldon.WithClock(s.Clock), shieldon.WithTemporaryBans(bans)}, opts...)...)
+	requested := rules.NewRequestedBans(s.Rules, s.Clock, s.Counters, ipnet.DefaultIPv6Prefix)
+	configured := []shieldon.Option{shieldon.WithClock(s.Clock), shieldon.WithTemporaryBans(bans), shieldon.WithRequestedBans(requested)}
+	return shieldon.NewFirewall(s.pipeline, append(configured, opts...)...)
 }
 
 // Challenges returns what checks a solved CAPTCHA against the configured
-// rules (the middleware's Options.Challenges).
-func (s *Shieldon) Challenges(pipeline *inspection.InspectionPipeline, events contracts.EventDispatcher, logger *slog.Logger) *actions.ResolveChallenge {
-	return actions.NewResolveChallenge(s.Rules, pipeline, events, logger)
+// rules and starts the counts of Pipeline's stages over (the
+// middleware's Options.Challenges).
+func (s *Shieldon) Challenges(events contracts.EventDispatcher, logger *slog.Logger) *actions.ResolveChallenge {
+	return actions.NewResolveChallenge(s.Rules, s.pipeline, events, logger)
 }
 
 // PanelOptions returns the panel's options: the configuration's panel
@@ -381,6 +453,7 @@ func (s *Shieldon) PanelOptions() (panel.Options, error) {
 	if firewall.EdgeState == nil {
 		firewall.EdgeState = s.EdgeState
 	}
+	firewall.Catalog = s.Catalog
 	firewall.Environment = s.under(firewall.Environment)
 	return panel.Options{
 		Path:            p.Path,

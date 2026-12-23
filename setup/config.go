@@ -52,10 +52,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/terrylinooo/shieldon.go/components"
 	"github.com/terrylinooo/shieldon.go/contracts"
 	"github.com/terrylinooo/shieldon.go/enums"
 	"github.com/terrylinooo/shieldon.go/httpx"
+	"github.com/terrylinooo/shieldon.go/inspection/checks"
 	"github.com/terrylinooo/shieldon.go/panel"
+	"github.com/terrylinooo/shieldon.go/pipeline"
+	"github.com/terrylinooo/shieldon.go/probes"
 )
 
 // ErrInvalidConfig is wrapped by every *ConfigError.
@@ -87,6 +91,8 @@ type Config struct {
 	// sign-in throttle and route limits (SHIELDON_COUNTERS_DRIVER).
 	Counters StoreConfig `json:"counters"`
 	Panel    PanelConfig `json:"panel"`
+	// Firewall is the firewall's stages (code only).
+	Firewall FirewallConfig `json:"-"`
 	// Clock is the stores' time. nil: clock.System.
 	Clock contracts.Clock `json:"-"`
 
@@ -117,6 +123,44 @@ type DatabaseConfig struct {
 	// driver it imports: required for sqlite, mysql and pgsql. The app
 	// closes it.
 	Connection *sql.DB `json:"-"`
+}
+
+// FirewallConfig is the stages the firewall runs (PHP shieldon.stages)
+// and what Shieldon's own stages are built with. Build makes the catalog
+// of them (Shieldon.Catalog), which the firewall (Shieldon.Firewall) and
+// the panel share: the panel's order and switches are in force from the
+// next request on.
+type FirewallConfig struct {
+	// Stages are the app's stages in their default order, switched on:
+	// pipeline.Builtin for Shieldon's own (built from the settings in
+	// force), pipeline.Instance or pipeline.Lazy for the app's. nil:
+	// pipeline.DefaultStages(), the PHP package's; an empty, non-nil list
+	// switches every stage off until the panel switches one on.
+	Stages []pipeline.Spec
+	// Overrides build built-in stages, by id, instead of Shieldon.
+	Overrides map[string]pipeline.Factory
+	// Components keeps the components built in the panel. nil: in
+	// memory.
+	Components components.Repository
+	// Resolver does the DNS lookups of the trusted crawlers and the DNS
+	// rule. nil: dns.NewSystemResolver().
+	Resolver contracts.HostnameResolver
+	// Traps are the honeypot's traps (a *honeypot.TrapFile). nil: none.
+	Traps checks.TrapSource
+	// Routes are the app's routes, which win over a probe pattern.
+	Routes probes.AppRoutes
+	// ProbeGroups are the scanner probes' groups. nil:
+	// probes.DefaultGroups().
+	ProbeGroups []probes.ProbeGroup
+	// TrustedBots are the crawlers verified by DNS. nil:
+	// checks.DefaultTrustedBots().
+	TrustedBots []checks.TrustedBot
+	// TrustedBotLimits are the trusted crawlers' DNS lookups a minute and
+	// how long an outcome is remembered (pipeline.Config's). nil: the PHP
+	// package's defaults.
+	TrustedBotLimits *checks.TrustedBotConfig
+	// HeaderDeny is the header rule's deny list.
+	HeaderDeny []checks.HeaderFragments
 }
 
 // StoreConfig is where the counters, or the panel's sessions, are kept.
@@ -159,13 +203,19 @@ type PanelConfig struct {
 	// Audit keeps the audit log. nil: the configured database's
 	// (panel.SQLAuditStore), or one in memory for driver memory or file.
 	Audit panel.AuditStore `json:"-"`
-	// Firewall is what the panel's pages show of the firewall: the
-	// pipeline, the trusted edge, the CAPTCHA drivers... Its stores, when
-	// nil, are the configured ones; each field of its Environment left
-	// empty is the configuration's, and its Environment.Checks run after
-	// the configuration's. The rest (Pipeline, Disabled, LogsDisabled,
-	// TrustedEdge, TrustedBots, CaptchaDrivers...) is the app's to give:
-	// see pipeline.LayoutOf.
+	// Firewall is what the panel's pages show of the firewall: the trusted
+	// edge, the CAPTCHA drivers... Its stores (Rules, Logs, Settings,
+	// EdgeState), when nil, are the configured ones; given, they replace
+	// the configured ones everywhere (Shieldon's fields, the catalog, the
+	// firewall), so the panel and the firewall share them. Its Catalog is
+	// the configuration's (Shieldon.Catalog): Build refuses a Catalog or a
+	// Pipeline given here, which Shieldon.Firewall would not run; give
+	// the app's stages in Config.Firewall.Stages (pipeline.Instance for
+	// one built already). Each field of its Environment left empty is the
+	// configuration's, and its Environment.Checks run after the
+	// configuration's. Its Defaults and Schema are those of the settings
+	// the catalog reads too. The rest (Disabled, LogsDisabled,
+	// TrustedEdge, TrustedBots, CaptchaDrivers...) is the app's to give.
 	Firewall panel.Firewall             `json:"-"`
 	Logo     panel.LogoStore            `json:"-"`
 	Hasher   panel.PasswordHasher       `json:"-"`
@@ -199,6 +249,8 @@ const (
 	keyPanelPath           = "panel.path"
 	keyPanelSecretKey      = "panel.secret_key"
 	keyPanelSessionMinutes = "panel.session_minutes"
+	keyFirewallStages      = "firewall.stages"
+	keyPanelFirewall       = "panel.firewall"
 )
 
 // ConfigFromEnv returns the configuration the SHIELDON_* environment
@@ -341,6 +393,7 @@ var (
 	codeOnly = map[string]string{
 		keyDatabaseConnection: "Database.Connection",
 		"clock":               "Clock",
+		"firewall":            "Firewall",
 		keyCountersCache:      "Counters.Cache",
 		keySessionsCache:      "Panel.Sessions.Cache",
 		"panel.visitors":      "Panel.Visitors",

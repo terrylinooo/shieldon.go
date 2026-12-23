@@ -25,6 +25,7 @@ import (
 	"github.com/terrylinooo/shieldon.go/internal/sqltest"
 	"github.com/terrylinooo/shieldon.go/logs"
 	"github.com/terrylinooo/shieldon.go/panel"
+	"github.com/terrylinooo/shieldon.go/pipeline"
 	"github.com/terrylinooo/shieldon.go/rules"
 	"github.com/terrylinooo/shieldon.go/storage/cachestore"
 	"github.com/terrylinooo/shieldon.go/storage/sqlstore"
@@ -404,10 +405,9 @@ func (challenge) Inspect(context.Context, *inspection.Visitor) (*inspection.Verd
 
 func TestBuildsTheFirewallPieces(t *testing.T) {
 	ctx := context.Background()
-	s := build(t, Config{Database: DatabaseConfig{Driver: enums.DatabaseDriverMemory}})
-	pipeline := inspection.NewInspectionPipeline(challenge{})
+	s := build(t, Config{Database: DatabaseConfig{Driver: enums.DatabaseDriverMemory}, Firewall: FirewallConfig{Stages: []pipeline.Spec{pipeline.Instance(challenge{})}}})
 	visitor, _ := inspection.NewVisitor(inspection.VisitorParams{IP: "203.0.113.9"})
-	if _, err := s.Firewall(pipeline).Inspect(ctx, visitor); err != nil {
+	if _, err := s.Firewall().Inspect(ctx, visitor); err != nil {
 		t.Fatal(err)
 	}
 	rule, _ := s.Rules.Find(ctx, "203.0.113.9")
@@ -420,7 +420,7 @@ func TestBuildsTheFirewallPieces(t *testing.T) {
 		t.Fatal(err)
 	}
 	other, _ := inspection.NewVisitor(inspection.VisitorParams{IP: "203.0.113.10"})
-	if _, err := s.Firewall(pipeline, shieldon.WithTemporaryBans(bans)).Inspect(ctx, other); err != nil {
+	if _, err := s.Firewall(shieldon.WithTemporaryBans(bans)).Inspect(ctx, other); err != nil {
 		t.Fatal(err)
 	}
 	if rule, _ := s.Rules.Find(ctx, "203.0.113.10"); rule == nil || !rule.ExpiresAt().Equal(now.Add(time.Minute)) {
@@ -429,7 +429,14 @@ func TestBuildsTheFirewallPieces(t *testing.T) {
 	if _, err := s.TemporaryBans(0); err == nil {
 		t.Fatal("no error")
 	}
-	var _ *actions.ResolveChallenge = s.Challenges(pipeline, nil, nil)
+	var _ *actions.ResolveChallenge = s.Challenges(nil, nil)
+	if !s.Pipeline().Resolved() {
+		t.Fatal("a pipeline of its own")
+	}
+	if _, err := Build(Config{Database: DatabaseConfig{Driver: enums.DatabaseDriverMemory}, Firewall: FirewallConfig{Stages: []pipeline.Spec{pipeline.Builtin("nope")}}}); err == nil ||
+		!strings.Contains(err.Error(), `firewall: Stages[0]: "nope" is not a built-in stage.`) {
+		t.Fatalf("got %v", err)
+	}
 }
 
 func TestBuildsThePanel(t *testing.T) {

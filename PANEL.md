@@ -96,7 +96,7 @@ update copies those over unchanged. The keys, in every language:
 | `blocklist.keepBanNote` | a later change to `config/shieldon.php` | a later change to the app's configuration |
 | `ranges.manualList` | refresh it with `php artisan shieldon:edge-ranges azure --file` | download it into the folder the app reads its ranges from (`httpx.LoadEdgeRanges`) |
 | `components.how.config`, `components.fromConfig`, `components.resetConfirm`, `components.resetDone` | `config/shieldon.php` gives (gives again) the order and the switches | the app's configuration does |
-| `probes.intro` | `config/shieldon.php` replaces the groups (`probes.catalogue`) or adds to them (`probes.extra`) | the app's configuration replaces them or adds to them (`panel.Firewall.ProbeGroups`) |
+| `probes.intro` | `config/shieldon.php` replaces the groups (`probes.catalogue`) or adds to them (`probes.extra`) | the app's configuration replaces them or adds to them (`setup.FirewallConfig.ProbeGroups`, or `pipeline.Config.ProbeGroups` when the catalog is built by hand) |
 | `help.edge.providers.google.credentials` | a key file's path only in `config/shieldon.php` | only in the app's configuration |
 
 Some words of served pages stay PHP's, because they are on a page's
@@ -523,17 +523,17 @@ The pages that read the firewall (`panel/firewall_api.go`,
 memory when nil), the settings `Schema` and `Defaults` (the PHP package's
 `config/shieldon.php` defaults, `panel.DefaultSettings`), the
 `SettingsSecrets` box (AES-256-GCM under a key derived from the panel's
-`SecretKey` when nil), the app's inspection `Pipeline`, `TrustedEdge`,
-`TrustedBots`, `EdgeHTTP` (the System page's network checks) and the
-`Environment` the System page describes. `setup.Build` fills the stores
-and each empty field of the `Environment` from the configuration
-("Choosing the storage" in the README; an app's own `Environment.Checks`
-run after the configuration's). The app gives the rest, which only it
-knows: the `Pipeline` (`pipeline.LayoutOf(p)` for a pipeline built in
-code, its stages switched on and the other built-ins off; without it the
-dashboard lists no stage and the System page skips the pipeline's
-checks), `Disabled`, `LogsDisabled`, `TrustedEdge`, `TrustedBots`,
-`CaptchaDrivers` and `EdgeHTTP`. Each answer is
+`SecretKey` when nil), the `Catalog` of the stages the firewall runs,
+`TrustedEdge`, `TrustedBots`, `EdgeHTTP` (the System page's network
+checks) and the `Environment` the System page describes. `setup.Build`
+fills the stores, the `Catalog` (`setup.Shieldon.Catalog`, the one
+`Shieldon.Firewall` runs) and each empty field of the `Environment` from
+the configuration ("Choosing the storage" in the README; an app's own
+`Environment.Checks` run after the configuration's). The app gives the
+rest, which only it knows: `Disabled`, `LogsDisabled`, `TrustedEdge`,
+`TrustedBots`, `CaptchaDrivers` and `EdgeHTTP`; or, for a firewall over a
+pipeline built in code, that `Pipeline` instead of a `Catalog` (below).
+Each answer is
 PHP's controller's:
 
 | Operation | What it reads |
@@ -568,22 +568,65 @@ edge provider go through `edge.Describe`.
 
 `panel/pipeline_api.go` and `panel/stages.go`, as PHP's
 `ComponentController` (index, check, trial), `ProbeController` (index,
-test), `PipelineCatalog`, `PipelineChanges` and `StageFactory`, read
-only. The pipeline the page shows is the configured one
-(`Firewall.Pipeline`, its stages on), every built-in stage, the
-components built in the panel (`Firewall.Components`, a
-`components.Repository`; an empty one in memory when nil, so nothing is
-kept until the stage that edits them, which brings a store of its own),
-and the order and switches stored in the settings (`pipeline.order`,
-`pipeline.enabled`, `pipeline.disabled`) over them. The dashboard's
-stages and the System page's pipeline checks read the same.
+test) and `PipelineChanges`, read only, over the one catalog of the
+stages, `pipeline.Catalog` (PHP's `PipelineCatalog` and
+`PipelineLayout`, with `StageFactory` for the built-in stages): the
+app's stages (`setup.Config.Firewall.Stages`, `pipeline.DefaultStages()`
+by default) in their order and switched on, every built-in stage they
+leave out, switched off, the components built in the panel
+(`Catalog.Components()`, in memory until the stage that edits them
+brings a store of its own), switched off, and the order and switches
+stored in the settings (`pipeline.order`, `pipeline.enabled`,
+`pipeline.disabled`) over them.
+
+The firewall runs the same catalog (`Catalog.Pipeline()`, which
+`setup.Shieldon.Firewall` builds on): for each request it reads the
+settings in force (no cache: the settings table is read every time, so a
+change stored by any process sharing the database is in force at its
+next request) and the components switched on, and builds the stages
+switched on again only when either changed (a stamp of every setting and
+of those components); a stage switched off is never built. So switching a
+stage off or on, reordering, or switching a component on in the panel
+changes what the next request meets, with no restart (the page's own
+saving, `arrangePipeline`, comes with the panel's changes;
+`actions.ArrangePipeline` stores a layout as it will, and the
+acceptance tests in `setup/pipeline_in_force_test.go` store through it). The dashboard's
+stages (`Catalog.Running`), the System page's pipeline checks, the page,
+its order check and its dry run (`Catalog.Builder`, the firewall's own
+builders) all read it.
+
+A firewall over a pipeline built in code (`shieldon.NewFirewall` over
+`inspection.NewInspectionPipeline`) runs as built: given it as
+`panel.Firewall.Pipeline` (and no `Catalog`), the pages show its stages
+as the configured ones, the dry run runs them, and the System page warns
+that the stored order and switches do not apply to it.
+`panel.New` refuses a catalog's pipeline as `Firewall.Pipeline` (give its
+`Catalog`), and a `Firewall.Settings` or `Firewall.Rules` other than the
+stores the `Catalog` reads (`Catalog.Loader().Store()`,
+`Catalog.Rules()`), which it takes when they are nil; the pages read the
+settings through the catalog's own `settings.Loader`, with its defaults
+and schema, so `panel.New` also refuses a `Firewall.Defaults` or
+`Firewall.Schema` other than the loader's. `setup` gives both one set of
+stores: `Config.Panel.Firewall`'s, when given, replace the configured
+ones, and a `Panel.Firewall.Catalog` or any `Panel.Firewall.Pipeline` is
+refused (`*setup.ConfigError`, key `panel.firewall`): the app's own
+stages go in `Config.Firewall.Stages`.
+
+What each request costs: a read of the settings store (uncached), one of
+the components switched on when `pipeline.enabled` names any, and a
+SHA-256 of the settings in force. The stages in force are read without a
+lock; a new version is built once under the catalog's lock, the requests
+meeting it waiting for that build, and the version built before is kept,
+so a request that read the settings just before a change, or a change
+undone, is built nothing again. The dry run calls the app's `Lazy`
+factories for each trial, as the firewall would build the stages.
 
 | Operation | What |
 | --- | --- |
 | `getPipeline` | every stage in order with its description, source, switch and settings; the components; what the order judge finds; how the order stands against the configuration; the components that no longer fit; the conditions' fields, methods and limits; and the version (a hash of the stored order and switches and of every component) |
 | `checkPipeline` | the order judge's findings for an order being edited; 120 a minute |
-| `trialPipeline` | runs a sample request through the stages checked in memory, nothing counted, stored or looked up: the components, the built-in stages built from the settings in force (the IP lists, the user agents, the headers with `Firewall.HeaderDeny`, the honeypot over `Firewall.Traps`, the scanner probes over `Firewall.ProbeGroups` and `Firewall.Routes`, sparing `Firewall.Crawlers`), and an app's own stage from `Firewall.AppStage` (without it, a trial that reaches such a stage fails, 500); 60 a minute |
-| `getProbes`, `testProbe` | the scanner probes' groups with their patterns and switches, the administrator's patterns and exceptions; what the probes stage makes of a path (the pattern, the exception, the app's route that answers it); 60 tests a minute |
+| `trialPipeline` | runs a sample request through the stages checked in memory, nothing counted, stored or looked up, each built as the firewall builds it (`Catalog.Builder`): the components, the built-in stages from the settings in force and the catalog's `HeaderDeny`, `Traps`, `ProbeGroups`, `Routes` and `TrustedBots`, and the app's own stages from their `Spec` (an instance, or its factory); 60 a minute |
+| `getProbes`, `testProbe` | the scanner probes' groups with their patterns and switches, the administrator's patterns and exceptions; what the probes stage makes of a path (the pattern, the exception, the app's route that answers it), with the catalogue the firewall's probes stage checks (`Catalog.ProbeCatalogue`); 60 tests a minute |
 
 ### The audit log
 
@@ -636,8 +679,11 @@ configuration chooses them (single server for `memory`, `file` and
 SQLite; shared for MySQL and PostgreSQL). The health checks are PHP's
 `shieldon:doctor` checks that mean something here: the database answers
 (`Environment.Checks`), each store reads, the settings are valid, the
-stored credentials open, the pipeline's order and switches (stages gone,
-`pipeline.Judge`'s findings), the CAPTCHA driver, each edge firewall
+stored credentials open, the stages the firewall runs build (a stage
+that cannot, such as a filter switched on without the counters, fails
+with its id and what it lacks), the pipeline's order and switches (stages
+gone, `pipeline.Judge`'s findings; a warning when the firewall runs a
+pipeline built in code, which they do not reach), the CAPTCHA driver, each edge firewall
 (asked for its list by the network checks, at most 3 a minute), the
 exclusions and the cap, dry run, the last syncs, and whether an Owner
 can sign in.

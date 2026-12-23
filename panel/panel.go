@@ -192,7 +192,11 @@ func New(opts Options) (*Panel, error) {
 	if p.audit == nil {
 		p.audit = NewMemoryAuditStore()
 	}
-	p.firewall = newFirewall(opts.Firewall, opts.SecretKey, p.clock)
+	firewall, err := newFirewall(opts.Firewall, opts.SecretKey, p.clock)
+	if err != nil {
+		return nil, err
+	}
+	p.firewall = firewall
 	counters := opts.Counters
 	if counters == nil {
 		counters = storage.NewInMemoryCounterStore(p.clock)

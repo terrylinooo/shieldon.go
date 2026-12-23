@@ -10,12 +10,14 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 
 	"github.com/terrylinooo/shieldon.go/contracts"
+	"github.com/terrylinooo/shieldon.go/enums"
+	"github.com/terrylinooo/shieldon.go/honeypot"
 	"github.com/terrylinooo/shieldon.go/inspection"
-	"github.com/terrylinooo/shieldon.go/inspection/checks"
-	"github.com/terrylinooo/shieldon.go/inspection/filters"
 	"github.com/terrylinooo/shieldon.go/middleware"
+	"github.com/terrylinooo/shieldon.go/pipeline"
 	"github.com/terrylinooo/shieldon.go/setup"
 )
 
@@ -70,15 +72,10 @@ func Example_sqlite() {
 		log.Fatal(err)
 	}
 
-	perSecond, perMinute := 5, 60 // DefaultFrequencyConfig has every limit off
-	limits := filters.DefaultFrequencyConfig()
-	limits.PerSecond, limits.PerMinute = &perSecond, &perMinute
-	frequency, err := filters.NewFrequencyFilter(s.Counters, s.Clock, limits) // counted in s.Counters
-	if err != nil {
-		log.Fatal(err)
-	}
-	pipeline := inspection.NewInspectionPipeline(checks.NewRuleListRule(s.Rules, s.Clock, nil), frequency)
-	shield, err := middleware.New(s.Firewall(pipeline), middleware.Options{})
+	// The stages of the PHP package's config/shieldon.php (cfg.Firewall.Stages
+	// nil), as the panel's Rule components page orders and switches them:
+	// read for every request, so a change there is in force at once.
+	shield, err := middleware.New(s.Firewall(), middleware.Options{})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -160,4 +157,59 @@ func ExampleCommand() {
 		Stdin:  os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
 	}
 	os.Exit(command.Run(context.Background(), os.Args[1:]))
+}
+
+// CountryRule is a stage of the app's: it describes itself without
+// reading its receiver, so the panel shows it while it is switched off,
+// never built.
+type CountryRule struct{ denied []string }
+
+func (*CountryRule) Describe() inspection.StageDescription {
+	return inspection.StageDescription{
+		ID: "country", Name: "Countries", Description: "Denies the countries the app lists.",
+		Kind: enums.StageKindRule, Verdicts: []enums.Action{enums.ActionDeny}, Cost: enums.StageCostMemory,
+	}
+}
+
+func (r *CountryRule) Inspect(_ context.Context, v *inspection.Visitor) (*inspection.Verdict, error) {
+	if country, _ := v.Header("cf-ipcountry"); slices.Contains(r.denied, country) {
+		return inspection.Deny(enums.ReasonManualBan, "country", nil, nil), nil
+	}
+	return nil, nil
+}
+
+// The stages the firewall runs: Shieldon's own, built from the settings
+// in force, and the app's, in the default order the Rule components page
+// starts from. A stage switched off there is never built; a change made
+// there (by any server sharing the database) is in force from the next
+// request on.
+func Example_stages() {
+	conn, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	s, err := setup.Build(setup.Config{
+		Database: setup.DatabaseConfig{Driver: "pgsql", Connection: conn},
+		Firewall: setup.FirewallConfig{
+			Stages: []pipeline.Spec{
+				pipeline.Builtin(pipeline.IDIP),
+				pipeline.Builtin(pipeline.IDRuleList),
+				// Built only while switched on, again when the settings change.
+				pipeline.Lazy((*CountryRule)(nil), func(_ context.Context, b pipeline.Build) (inspection.Stage, error) {
+					return &CountryRule{denied: []string{"XX"}}, nil
+				}),
+				pipeline.Builtin(pipeline.IDFrequency),
+			},
+			// Switched off unless the panel switches it on.
+			Traps: honeypot.NewTrapFile("/var/lib/myapp/traps.json"),
+		},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	shield, err := middleware.New(s.Firewall(), middleware.Options{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	_ = shield
 }

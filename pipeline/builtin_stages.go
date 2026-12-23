@@ -8,14 +8,20 @@ import (
 	"github.com/terrylinooo/shieldon.go/inspection/filters"
 )
 
-// The ids the order judge knows by name.
+// The ids of the built-in stages (BuiltinStages).
 const (
 	IDIP           = "ip"
 	IDRuleList     = "rule_list"
 	IDTrustedBots  = "trusted_bots"
 	IDHoneypot     = "honeypot"
 	IDProbes       = "probes"
+	IDUserAgent    = "user_agent"
+	IDHeader       = "header"
+	IDRDNS         = "rdns"
 	IDFrequency    = "frequency"
+	IDCookie       = "cookie"
+	IDReferer      = "referer"
+	IDMultiSession = "multi_session"
 	IDSessionLimit = "session_limit"
 )
 

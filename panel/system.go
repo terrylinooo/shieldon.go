@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"runtime"
@@ -302,7 +303,7 @@ func (p *Panel) doctor(ctx context.Context, out *healthReport, s *settings.Setti
 	if settingsOK {
 		p.checkSecrets(ctx, out, s)
 	}
-	p.checkPipelineHealth(out, s, layout, layoutErr, settingsOK)
+	p.checkPipelineHealth(ctx, out, s, layout, layoutErr, settingsOK)
 	out.check("CAPTCHA driver", func() (string, error) {
 		driver, _ := s.Get("captcha.driver")
 		if !slices.Contains(f.CaptchaDrivers, fmt.Sprint(driver)) {
@@ -338,8 +339,9 @@ func (p *Panel) checkSecrets(ctx context.Context, out *healthReport, s *settings
 }
 
 // checkPipelineHealth reports the pipeline's order and what is wrong with it.
-func (p *Panel) checkPipelineHealth(out *healthReport, s *settings.Settings, layout *pipeline.Layout, err error, settingsOK bool) {
+func (p *Panel) checkPipelineHealth(ctx context.Context, out *healthReport, s *settings.Settings, layout *pipeline.Layout, err error, settingsOK bool) {
 	const label = "Inspection pipeline order"
+	f := &p.firewall
 	switch {
 	case !settingsOK:
 		out.add(label, enums.HealthStatusSkip, "needs the settings")
@@ -348,8 +350,16 @@ func (p *Panel) checkPipelineHealth(out *healthReport, s *settings.Settings, lay
 		out.add(label, enums.HealthStatusFail, describeEdge(err))
 		return
 	case layout == nil:
-		out.add(label, enums.HealthStatusSkip, "the app gives the panel no pipeline (panel.Firewall.Pipeline)")
+		out.add(label, enums.HealthStatusSkip, "the app gives the panel no pipeline (panel.Firewall.Catalog)")
 		return
+	}
+	if f.handBuilt {
+		out.add("Inspection pipeline switches", enums.HealthStatusWarn,
+			"the firewall runs a pipeline built in code (panel.Firewall.Pipeline): the order and the switches stored on the Rule components page do not apply to it; build it on a pipeline.Catalog (setup.Shieldon.Firewall)")
+	} else if _, err := f.catalog.InForce(ctx); err != nil {
+		out.add("Inspection pipeline stages", enums.HealthStatusFail, "the firewall cannot build its stages: "+describeStage(err))
+	} else {
+		out.add("Inspection pipeline stages", enums.HealthStatusOK, "the firewall runs the stages switched on here")
 	}
 	detail := "the order is the one the app configures"
 	if layout.Moved() {
@@ -384,6 +394,20 @@ func (p *Panel) checkPipelineHealth(out *healthReport, s *settings.Settings, lay
 		}
 		out.add("", status, fmt.Sprintf("%s: %s%s", what, finding.Problem, where))
 	}
+}
+
+// describeStage says why a stage cannot be built, safe to show: which
+// stage, and the store it lacks or what the edge's errors would say.
+func describeStage(err error) string {
+	var stage *pipeline.StageError
+	if !errors.As(err, &stage) {
+		return describeEdge(err)
+	}
+	var missing *pipeline.MissingStoreError
+	if errors.As(stage.Err, &missing) {
+		return stage.ID + ": " + missing.Error()
+	}
+	return stage.ID + ": " + describeEdge(stage.Err)
 }
 
 // checkEdge reports the edge firewalls: each driver built from its

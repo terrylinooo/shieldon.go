@@ -45,70 +45,27 @@ type pipelineState struct {
 }
 
 // pipelineState returns the pipeline as it stands (PipelineChanges::current):
-// the configured stages of Firewall.Pipeline (its layout with nothing
-// stored, the panel's components left out), every built-in stage, the
-// components that fit, and the order and switches stored in the settings
-// over them (PipelineCatalog::layout).
+// the catalog's layout under s with every stored component that fits.
 func (f *firewall) pipelineState(ctx context.Context, s *settings.Settings) (*pipelineState, error) {
-	var configured []pipeline.Entry
-	if f.Pipeline != nil {
-		base, err := f.Pipeline(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, entry := range base.Reset().Enabled() {
-			if entry.Source != enums.StageSourcePanel {
-				configured = append(configured, entry)
-			}
-		}
-	}
-	fit, broken, err := f.Components.Survey(ctx)
+	layout, broken, err := f.catalog.Current(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	var built []pipeline.Entry
-	for _, c := range fit {
-		// A stored component has an id.
-		described, _ := c.Describe()
-		built = append(built, pipeline.Entry{Stage: described, Source: enums.StageSourcePanel, Component: c})
-	}
-	stored := pipeline.Stored{}
-	if s.IsStored(pipeline.SettingOrder) {
-		stored.Order, _ = s.Strings(pipeline.SettingOrder)
-	}
-	stored.Enabled, _ = s.Strings(pipeline.SettingEnabled)
-	stored.Disabled, _ = s.Strings(pipeline.SettingDisabled)
-	// Every entry comes from a layout, a built-in stage or a stored
-	// component, so each fits.
-	layout, _ := pipeline.Arrange(configured, builtinEntries(), built, stored)
 	return &pipelineState{layout: layout, broken: broken}, nil
 }
 
-// builtinEntries are Shieldon's own stages, as pipeline.LayoutOf lists
-// them.
-func builtinEntries() []pipeline.Entry {
-	var entries []pipeline.Entry
-	for _, stage := range pipeline.BuiltinStages() {
-		entries = append(entries, pipeline.Entry{Stage: stage.Describe(), Source: enums.StageSourceBuiltin, TypeName: inspection.TypeName(stage)})
-	}
-	return entries
-}
-
-// running returns the layout of the pipeline as it runs, nil when the app
-// gives none (Firewall.Pipeline).
+// running returns the layout the firewall runs (PHP PipelineCatalog::running:
+// only the components switched on are read), nil when the app gives no
+// pipeline (Firewall.Catalog, Firewall.Pipeline).
 func (f *firewall) running(ctx context.Context) (*pipeline.Layout, error) {
-	if f.Pipeline == nil {
+	if !f.known {
 		return nil, nil
 	}
 	s, err := f.settings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	state, err := f.pipelineState(ctx, s)
-	if err != nil {
-		return nil, err
-	}
-	return state.layout, nil
+	return f.catalog.Running(ctx, s)
 }
 
 // temporaryBans reports whether temporary bans are on, which the order
@@ -129,7 +86,7 @@ func (f *firewall) version(ctx context.Context, s *settings.Settings) (string, e
 			stored[key], _ = s.Strings(key)
 		}
 	}
-	components, err := f.Components.Version(ctx)
+	components, err := f.catalog.Components().Version(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -477,8 +434,7 @@ func (p *Panel) trialPipeline(c *call) reply {
 			return invalidField("order", err.Error())
 		}
 	}
-	factory := &stageFactory{f: f, settings: s, layout: layout}
-	result, err := pipeline.NewTrial(factory.build).Run(ctx, layout, input.visitor)
+	result, err := pipeline.NewTrial(f.catalog.Builder(ctx, s, layout)).Run(ctx, layout, input.visitor)
 	if err != nil {
 		return p.failure(c.r, "the trial failed", err)
 	}

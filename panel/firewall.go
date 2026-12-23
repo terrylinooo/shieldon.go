@@ -2,20 +2,18 @@ package panel
 
 import (
 	"context"
-	"maps"
+	"errors"
+	"fmt"
+	"reflect"
 	"slices"
-	"strings"
 
-	"github.com/terrylinooo/shieldon.go/components"
 	"github.com/terrylinooo/shieldon.go/contracts"
 	"github.com/terrylinooo/shieldon.go/edge"
 	"github.com/terrylinooo/shieldon.go/enums"
 	"github.com/terrylinooo/shieldon.go/httpx"
 	"github.com/terrylinooo/shieldon.go/inspection"
-	"github.com/terrylinooo/shieldon.go/inspection/checks"
 	"github.com/terrylinooo/shieldon.go/logs"
 	"github.com/terrylinooo/shieldon.go/pipeline"
-	"github.com/terrylinooo/shieldon.go/probes"
 	"github.com/terrylinooo/shieldon.go/rules"
 	"github.com/terrylinooo/shieldon.go/settings"
 	"github.com/terrylinooo/shieldon.go/storage"
@@ -37,23 +35,45 @@ type Firewall struct {
 	Settings  contracts.SettingsRepository
 	EdgeState edge.StateRepository
 	// Schema is the settings that can be changed at run time. nil:
-	// settings.DefaultSchema(), whose notifications.events also takes
-	// "approval_requested" (an API key's write waiting for approval), as
-	// the PHP package adds it.
+	// settings.DefaultSchema() (with a Catalog read through a
+	// settings.Loader: the loader's), whose notifications.events also
+	// takes "approval_requested" (an API key's write waiting for
+	// approval), as the PHP package adds it.
 	Schema *settings.Schema
 	// Defaults are the settings' values when none is stored, by dotted
 	// key ("bans.temporary_seconds"): the Settings page's "default", and
-	// what "Use config value" brings back. nil: DefaultSettings().
+	// what "Use config value" brings back. nil: DefaultSettings() (with a
+	// Catalog read through a settings.Loader: the loader's).
 	Defaults map[string]any
 	// SettingsSecrets opens the credentials stored in Settings (sealed by
 	// actions.UpdateSettings), to build the edge providers. nil: AES-256-GCM
 	// under a key derived from Options.SecretKey (SettingsBox); give the
 	// edge sync the same box.
 	SettingsSecrets settings.SecretBox
-	// Pipeline returns the inspection pipeline as it runs, for the
-	// dashboard's stages and the System page's checks. nil: not known
-	// (the dashboard lists no stage).
-	Pipeline func(ctx context.Context) (*pipeline.Layout, error)
+	// Catalog is the stages the firewall runs (pipeline.Catalog, whose
+	// Pipeline the firewall is built on: setup.Shieldon.Catalog), with the
+	// components built in the panel. The dashboard's stages, the System
+	// page's pipeline checks and the Rule components page read it, and
+	// the page's dry run builds its stages as the firewall does, so the
+	// panel shows what the firewall runs and the order and switches it
+	// stores are in force. Settings and Rules, when nil, are the stores
+	// the catalog reads (its settings.Loader's, Catalog.Loader, and
+	// pipeline.Config.Rules); New refuses a Settings or Rules other than
+	// those, which the firewall would never read. The pages read the
+	// settings through the catalog's loader (Catalog.Loader), with its
+	// defaults and its schema: New refuses a Defaults or a Schema other
+	// than the loader's, and takes the loader's when they are nil. nil:
+	// Pipeline's stages, or none.
+	Catalog *pipeline.Catalog
+	// Pipeline is a pipeline the app built in code and runs instead of a
+	// catalog's (shieldon.NewFirewall over inspection.NewInspectionPipeline),
+	// when Catalog is nil: the pages show its stages, but the order and the
+	// switches stored on the Rule components page do not reach it, which
+	// the System page warns of. A catalog's pipeline (Catalog.Pipeline,
+	// setup.Shieldon.Pipeline) is refused here: give its Catalog. nil,
+	// with Catalog nil: no pipeline is known (the dashboard lists no
+	// stage, the System page skips its checks).
+	Pipeline *inspection.InspectionPipeline
 	// Disabled says the firewall is switched off (the dashboard's
 	// "Firewall: Off"); LogsDisabled that blocked requests are not logged.
 	Disabled     bool
@@ -74,34 +94,6 @@ type Firewall struct {
 	// configuration: setup.Shieldon.PanelOptions fills it.
 	Environment Environment
 
-	// Components keeps the components built in the panel, which the Rule
-	// components page shows in the pipeline (switched on or off by the
-	// stored pipeline settings). nil: an empty store in memory.
-	Components components.Repository
-	// AppStage returns the app's own stage of an id (a stage of Pipeline
-	// that is not Shieldon's), for the Rule components page's dry run,
-	// which runs the stages checked in memory; nil, or a nil stage: the
-	// dry run cannot try that stage and fails. The built-in stages and the
-	// components are built by the panel from the settings.
-	AppStage func(id string) inspection.Stage
-	// Traps are the honeypot's traps, as the app's honeypot stage reads
-	// them (a *honeypot.TrapFile): the dry run's honeypot. nil: none, so
-	// it denies nothing.
-	Traps checks.TrapSource
-	// Routes are the app's routes, which win over a probe pattern: the
-	// probe tester says which answers a path, and the dry run's probes
-	// stage lets it through. nil: none known.
-	Routes probes.AppRoutes
-	// ProbeGroups are the scanner probes' groups the configuration gives,
-	// before the settings switch them off. nil: probes.DefaultGroups().
-	ProbeGroups []probes.ProbeGroup
-	// Crawlers are the trusted crawlers the honeypot and the probes spare
-	// a long ban while the trusted crawlers' stage runs before them. nil:
-	// checks.DefaultTrustedBots().
-	Crawlers []checks.TrustedBot
-	// HeaderDeny is the headers' deny list the configuration gives
-	// (checks.NewHeaderRule's), for the dry run's header stage.
-	HeaderDeny []checks.HeaderFragments
 	// EdgeRanges returns the ranges an edge network connects from, as the
 	// trusted-proxy presets read them: the Edge firewalls page lists and
 	// searches them. nil: the ranges Shieldon ships
@@ -216,10 +208,26 @@ func PanelSchema(schema *settings.Schema) *settings.Schema {
 // firewall is Firewall with its defaults.
 type firewall struct {
 	Firewall
-	defaults map[string]any // nested, for settings.Resolve
+	// loader reads the settings in force over Settings, as the catalog's
+	// settings.Loader reads them for the firewall (the same store).
+	loader *settings.Loader
+	// catalog is Catalog, or one of Pipeline's stages, or of none.
+	catalog *pipeline.Catalog
+	// known says the app gives the firewall's pipeline (Catalog or
+	// Pipeline); handBuilt that it is Pipeline, which the stored order and
+	// switches do not reach.
+	known, handBuilt bool
 }
 
-func newFirewall(f Firewall, secret []byte, c contracts.Clock) firewall {
+func newFirewall(f Firewall, secret []byte, c contracts.Clock) (firewall, error) {
+	if f.Pipeline != nil && f.Pipeline.Resolved() && f.Catalog == nil {
+		return firewall{}, invalidFirewall("Firewall.Pipeline resolves its stages from a pipeline.Catalog (Catalog.Pipeline, setup.Shieldon.Pipeline): give that catalog as Firewall.Catalog instead, so the pages read the stages it runs")
+	}
+	if f.Catalog != nil {
+		if err := f.sharesCatalogStores(); err != nil {
+			return firewall{}, err
+		}
+	}
 	if f.Rules == nil {
 		f.Rules = storage.NewInMemoryRuleRepository(c)
 	}
@@ -239,9 +247,6 @@ func newFirewall(f Firewall, secret []byte, c contracts.Clock) firewall {
 	if f.SettingsSecrets == nil {
 		f.SettingsSecrets = SettingsBox(secret)
 	}
-	if f.Components == nil {
-		f.Components = storage.NewInMemoryComponentRepository()
-	}
 	if f.EdgeRanges == nil {
 		f.EdgeRanges = func(_ context.Context, edge enums.TrustedEdge) httpx.ProxyRanges {
 			return httpx.ShippedEdgeRanges(edge, "")
@@ -250,7 +255,108 @@ func newFirewall(f Firewall, secret []byte, c contracts.Clock) firewall {
 	if f.CaptchaDrivers == nil {
 		f.CaptchaDrivers = DefaultCaptchaDrivers
 	}
-	return firewall{Firewall: f, defaults: nest(f.Defaults)}
+	fw := firewall{Firewall: f, catalog: f.Catalog, known: f.Catalog != nil, loader: settings.NewLoader(f.Settings, f.Defaults, f.Schema)}
+	if fw.catalog != nil && fw.catalog.Loader() != nil {
+		// The pages read the settings as the firewall does: through the
+		// catalog's own loader, its defaults and its schema.
+		fw.loader = fw.catalog.Loader()
+		fw.Schema = PanelSchema(fw.loader.Schema())
+	}
+	if fw.catalog == nil {
+		cfg := pipeline.Config{Settings: fw.loader, Clock: c}
+		if f.Pipeline != nil {
+			fw.known, fw.handBuilt = true, true
+			for _, stage := range f.Pipeline.Stages() {
+				cfg.Stages = append(cfg.Stages, pipeline.Instance(stage))
+			}
+		}
+		catalog, err := pipeline.NewCatalog(cfg)
+		if err != nil {
+			return firewall{}, fmt.Errorf("panel: Firewall.Pipeline: %w", err)
+		}
+		fw.catalog = catalog
+	}
+	return fw, nil
+}
+
+// sharesCatalogStores checks that the panel writes the settings and the
+// rules where Catalog reads them, taking Catalog's for those not given:
+// a panel over another store would switch stages the firewall never
+// sees.
+func (f *Firewall) sharesCatalogStores() error {
+	if loader := f.Catalog.Loader(); loader != nil {
+		if err := agreesWith(loader, f.Defaults, f.Schema); err != nil {
+			return err
+		}
+		store, ok := loader.Store().(contracts.SettingsRepository)
+		switch {
+		case f.Settings == nil && ok:
+			f.Settings = store
+		case f.Settings == nil:
+			return invalidFirewall("Firewall.Catalog reads its settings from a store the panel cannot store them in (no contracts.SettingsRepository): build its settings.Loader over the panel's Settings store")
+		case f.Settings != nil && !same(f.Settings, loader.Store()):
+			return invalidFirewall("Firewall.Settings is not the store Firewall.Catalog reads its settings from: the order and switches stored here would not reach the firewall; give the same store, or leave Settings nil")
+		}
+	}
+	if catalogRules := f.Catalog.Rules(); catalogRules != nil {
+		switch {
+		case f.Rules == nil:
+			f.Rules = catalogRules
+		case !same(f.Rules, catalogRules):
+			return invalidFirewall("Firewall.Rules is not the store Firewall.Catalog's rule list reads: give the same store, or leave Rules nil")
+		}
+	}
+	return nil
+}
+
+// agreesWith checks that the Defaults and the Schema given to the panel,
+// when given, are those of the loader the catalog reads the settings
+// through: the panel reads them through that loader, so others would
+// show defaults and settings the firewall does not have.
+func agreesWith(loader *settings.Loader, defaults map[string]any, schema *settings.Schema) error {
+	theirs := PanelSchema(loader.Schema())
+	if schema != nil && !slices.EqualFunc(PanelSchema(schema).All(), theirs.All(), sameSetting) {
+		return invalidFirewall("Firewall.Schema is not the schema Firewall.Catalog reads its settings with: give the catalog's loader the same schema, or leave Schema nil")
+	}
+	if defaults == nil {
+		return nil
+	}
+	given, err := settings.Resolve(settings.Nest(defaults), nil, loader.Schema(), "")
+	if err != nil {
+		return invalidFirewall("Firewall.Defaults: " + err.Error())
+	}
+	inForce, err := loader.Defaults()
+	if err != nil {
+		return invalidFirewall("Firewall.Catalog's settings defaults: " + err.Error())
+	}
+	if !reflect.DeepEqual(given.All(), inForce.All()) {
+		return invalidFirewall("Firewall.Defaults are not the defaults Firewall.Catalog reads its settings over: give the catalog's loader the same defaults, or leave Defaults nil")
+	}
+	return nil
+}
+
+// sameSetting reports whether two settings have the same key, type and
+// bounds a page shows.
+func sameSetting(a, b settings.Setting) bool {
+	aMin, aHasMin := a.Min()
+	bMin, bHasMin := b.Min()
+	aMax, aHasMax := a.Max()
+	bMax, bHasMax := b.Max()
+	return a.Key() == b.Key() && a.Type() == b.Type() && slices.Equal(a.Choices(), b.Choices()) &&
+		aMin == bMin && aHasMin == bHasMin && aMax == bMax && aHasMax == bHasMax
+}
+
+// same reports whether two stores are the same one. Stores of a type
+// that cannot be compared are never the same.
+func same(a, b any) bool {
+	if a == nil || b == nil || reflect.TypeOf(a) != reflect.TypeOf(b) || !reflect.TypeOf(a).Comparable() {
+		return false
+	}
+	return a == b
+}
+
+func invalidFirewall(message string) error {
+	return errors.Join(ErrInvalidOptions, errors.New(message))
 }
 
 // SettingsBox returns the box the panel opens the stored credentials with
@@ -263,38 +369,14 @@ func SettingsBox(secretKey []byte) settings.SecretBox {
 	return box
 }
 
-// nest turns settings by dotted key into the nested configuration
-// settings.Resolve layers the stored ones over.
-func nest(flat map[string]any) map[string]any {
-	nested := map[string]any{}
-	for _, key := range slices.Sorted(maps.Keys(flat)) {
-		level := nested
-		parts := strings.Split(key, ".")
-		for _, part := range parts[:len(parts)-1] {
-			next, ok := level[part].(map[string]any)
-			if !ok {
-				next = map[string]any{}
-				level[part] = next
-			}
-			level = next
-		}
-		level[parts[len(parts)-1]] = flat[key]
-	}
-	return nested
-}
-
-// settings returns the settings in force: the stored ones over the
-// defaults.
+// settings returns the settings in force, read as the firewall reads
+// them.
 func (f *firewall) settings(ctx context.Context) (*settings.Settings, error) {
-	stored, err := f.Settings.All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return settings.Resolve(f.defaults, stored, f.Schema, "")
+	return f.loader.Load(ctx)
 }
 
 // defaultSettings returns the settings as the defaults give them, none
 // stored.
 func (f *firewall) defaultSettings() (*settings.Settings, error) {
-	return settings.Resolve(f.defaults, nil, f.Schema, "")
+	return f.loader.Defaults()
 }

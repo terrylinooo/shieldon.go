@@ -108,16 +108,16 @@ func TestTheStoresFailing(t *testing.T) {
 		change     func(f *firewall)
 	}{
 		{"dashboard: rules", "/api/dashboard", func(f *firewall) { f.Rules = brokenRules{f.Rules, "Count"} }},
-		{"dashboard: settings", "/api/dashboard", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
+		{"dashboard: settings", "/api/dashboard", breakSettings},
 		{"dashboard: pipeline", "/api/dashboard", func(f *firewall) {
-			f.Pipeline = func(context.Context) (*pipeline.Layout, error) { return nil, errBroken }
+			recatalog(t, f, seedSpecs(), brokenComponents{f.catalog.Components(), "Only"})
 		}},
 		{"rules: list", "/api/rules", func(f *firewall) { f.Rules = brokenRules{f.Rules, "List"} }},
 		{"rules: count", "/api/rules", func(f *firewall) { f.Rules = brokenRules{f.Rules, "Count"} }},
 		{"rules: an address", "/api/rules?ip=1.0.0.50", func(f *firewall) { f.Rules = brokenRules{f.Rules, "Find"} }},
 		{"rule", "/api/rules/1.0.0.50", func(f *firewall) { f.Rules = brokenRules{f.Rules, "Find"} }},
 		{"logs", "/api/logs", func(f *firewall) { f.Logs = brokenLogs{f.Logs} }},
-		{"settings", "/api/settings", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
+		{"settings", "/api/settings", breakSettings},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rp := on(t, "ada", c.change)
@@ -160,7 +160,7 @@ func TestTheStoresFailing(t *testing.T) {
 	// The edge page says what it cannot read.
 	t.Run("edge", func(t *testing.T) {
 		rp := on(t, "ada", func(f *firewall) {
-			f.Settings = brokenSettings{f.Settings}
+			breakSettings(f)
 			f.EdgeState = brokenEdge{f.EdgeState, "Syncs"}
 		})
 		w := rp.call(http.MethodGet, "/api/edge", nil)
@@ -222,7 +222,7 @@ func TestTheListsQueries(t *testing.T) {
 // credentials sealed.
 func edgeSetting(t *testing.T, f *firewall, values map[string]any) {
 	t.Helper()
-	update := actions.NewUpdateSettings(f.Settings, f.Schema, actions.UpdateSettingsConfig{Static: f.defaults, Secrets: f.SettingsSecrets})
+	update := actions.NewUpdateSettings(f.Settings, f.Schema, actions.UpdateSettingsConfig{Static: settings.Nest(f.Defaults), Secrets: f.SettingsSecrets})
 	if _, err := update.Update(context.Background(), values, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -395,6 +395,7 @@ func TestExclusionsThatCannotBeBuilt(t *testing.T) {
 	rp := on(t, "ada", nil, func(o *Options) {
 		o.Firewall.Schema = settings.DefaultSchema().With(names)
 		o.Firewall.Defaults = defaults
+		withCatalog(t, o, seedSpecs(), o.Firewall.Catalog.Components())
 	})
 	if err := rp.f.panel.firewall.Settings.Forget(context.Background(), "edge.never_block"); err != nil {
 		t.Fatal(err)
@@ -420,7 +421,7 @@ func TestTheHealthChecks(t *testing.T) {
 		}
 	})
 	t.Run("the settings unreadable", func(t *testing.T) {
-		rp := on(t, "ada", func(f *firewall) { f.Settings = brokenSettings{f.Settings} })
+		rp := on(t, "ada", breakSettings)
 		if body := system(t, rp, false); !body.has("Settings (defaults and stored settings)", enums.HealthStatusFail, "an error") ||
 			!body.has("Inspection pipeline order", enums.HealthStatusSkip, "needs the settings") {
 			t.Fatalf("%+v", body.Health)
@@ -434,7 +435,7 @@ func TestTheHealthChecks(t *testing.T) {
 			}
 		}
 		seed.Settings, seed.Edge.Syncs = nil, nil
-		f := seeded(t, seed, func(o *Options) { o.Firewall.Pipeline = nil })
+		f := seeded(t, seed, func(o *Options) { o.Firewall.Catalog = nil })
 		fa := &faultyAccounts{AccountStore: f.panel.accounts.store}
 		f.panel.accounts.store = fa
 		rp := (&replay{t: t, f: f, seed: seed, cookies: map[string]*http.Cookie{}, captures: map[string]any{}}).as("ada")
@@ -464,21 +465,16 @@ func TestTheHealthChecks(t *testing.T) {
 	})
 	t.Run("the pipeline unreadable", func(t *testing.T) {
 		rp := on(t, "ada", func(f *firewall) {
-			f.Pipeline = func(context.Context) (*pipeline.Layout, error) { return nil, errBroken }
+			recatalog(t, f, seedSpecs(), brokenComponents{f.catalog.Components(), "Only"})
 		})
 		if body := system(t, rp, false); !body.has("Inspection pipeline order", enums.HealthStatusFail, "an error") || body.feature("pipeline").Value != nil {
 			t.Fatalf("%+v", body.Health)
 		}
 	})
 	t.Run("stages gone, an app's stage", func(t *testing.T) {
-		app := pipeline.Entry{Stage: inspection.ForType("example.com/app/guard.CountryRule"), Source: enums.StageSourceApp, TypeName: "example.com/app/guard.CountryRule"}
-		layout, err := pipeline.Arrange([]pipeline.Entry{app}, nil, nil, pipeline.Stored{})
-		if err != nil {
-			t.Fatal(err)
-		}
 		rp := on(t, "ada", func(f *firewall) {
-			f.Pipeline = func(context.Context) (*pipeline.Layout, error) { return layout, nil }
-			stored := map[string]any{pipeline.SettingOrder: []string{"gone", app.ID()}, pipeline.SettingEnabled: []string{}, pipeline.SettingDisabled: []string{}}
+			recatalog(t, f, []pipeline.Spec{pipeline.Instance(CountryRule{})}, nil)
+			stored := map[string]any{pipeline.SettingOrder: []string{"gone", inspection.TypeName(CountryRule{})}, pipeline.SettingEnabled: []string{}, pipeline.SettingDisabled: []string{}}
 			if err := f.Settings.Put(context.Background(), stored); err != nil {
 				t.Fatal(err)
 			}
@@ -512,12 +508,19 @@ func TestTheHealthChecks(t *testing.T) {
 			t.Fatalf("%+v", body.Health)
 		}
 		rp = on(t, "ada", func(f *firewall) { f.EdgeState = nil })
-		rp.f.panel.firewall = newFirewall(Firewall{Pipeline: rp.f.panel.firewall.Pipeline}, testSecret, rp.f.clock)
+		rp.f.panel.firewall, _ = newFirewall(Firewall{Catalog: rp.f.panel.firewall.catalog}, testSecret, rp.f.clock)
 		edgeSetting(t, &rp.f.panel.firewall, map[string]any{"edge.drivers": []any{"cloudflare"}})
 		if body := system(t, rp, false); !body.has("Edge sync state", enums.HealthStatusWarn, "no sync yet") {
 			t.Fatalf("%+v", body.Health)
 		}
 	})
+}
+
+// CountryRule is an app's stage that does not describe itself.
+type CountryRule struct{}
+
+func (CountryRule) Inspect(context.Context, *inspection.Visitor) (*inspection.Verdict, error) {
+	return nil, nil
 }
 
 func TestTheUsersPolicyIsInRoleOrder(t *testing.T) {

@@ -408,7 +408,10 @@ var moduleImportsAllowed = map[string][]string{
 	"inspection/checks":  {"contracts", "dns", "enums", "honeypot", "inspection", "inspection/filters", "internal/phpstr", "ipnet", "probes", "rules"},
 	// Stage 3: the components, the pipeline and the Firewall's events.
 	"components": {"enums", "inspection", "internal/glob", "internal/phpstr", "internal/requestpath", "ipnet"},
-	"pipeline":   {"components", "enums", "inspection", "inspection/checks", "inspection/filters"},
+	// The catalog (PHP PipelineCatalog, StageFactory) builds the built-in
+	// stages from the settings in force and the stores they need.
+	"pipeline": {"clock", "components", "contracts", "dns", "enums", "honeypot", "inspection", "inspection/checks", "inspection/filters", "ipnet",
+		"probes", "rules", "settings", "storage"},
 	// Stage 4: storage, logs and the dashboard's queries. edge holds the
 	// edge values ported early for the edge state stores, and since stage
 	// 7 the providers and the sync; it must not import alerts or events,
@@ -467,12 +470,12 @@ var moduleImportsAllowed = map[string][]string{
 		"internal/atomicfile", "internal/edgestate", "internal/phpstr", "internal/terminal", "ipnet", "logs", "pipeline", "probes", "queries", "rules",
 		"settings", "storage", "storage/sqlstore"},
 	// setup builds every store from a configuration (PHP's
-	// config/shieldon.php), and the Firewall, the challenge action and the
-	// panel's options over them; the middleware stays the app's to build
-	// (checkMiddlewareIsTop). cmd/shieldon, the command line, runs its
-	// command.
-	"setup": {"", "actions", "clock", "contracts", "edge", "enums", "httpx", "inspection", "logs", "panel", "rules",
-		"storage", "storage/cachestore", "storage/filecache", "storage/sqlstore"},
+	// config/shieldon.php), the catalog of the stages (pipeline), and the
+	// Firewall, the challenge action and the panel's options over them;
+	// the middleware stays the app's to build (checkMiddlewareIsTop).
+	// cmd/shieldon, the command line, runs its command.
+	"setup": {"", "actions", "clock", "components", "contracts", "edge", "enums", "httpx", "inspection", "inspection/checks", "ipnet", "logs",
+		"panel", "pipeline", "probes", "rules", "settings", "storage", "storage/cachestore", "storage/filecache", "storage/sqlstore"},
 	"cmd/shieldon": {"setup"},
 	// The Firewall (stage 3): the pipeline runs through inspection, the
 	// rules are its bans and allows, and it dispatches its events. It

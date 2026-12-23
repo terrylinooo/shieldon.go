@@ -86,7 +86,7 @@ func putSettings(t *testing.T, values map[string]any) func(f *firewall) {
 
 func TestTheEdgeProviderTest(t *testing.T) {
 	t.Run("the settings unreadable", func(t *testing.T) {
-		rp := on(t, "ada", func(f *firewall) { f.Settings = brokenSettings{f.Settings} })
+		rp := on(t, "ada", breakSettings)
 		body := answer(t, rp.call(http.MethodPost, "/api/edge/test/cloudflare", nil), http.StatusOK)
 		if body["ok"] != false || body["provider"] != "Cloudflare" || body["message"] == "" {
 			t.Fatalf("%v", body)
@@ -121,7 +121,7 @@ func TestTheEdgeBlocklist(t *testing.T) {
 		name, query string
 		change      func(f *firewall)
 	}{
-		{"the settings", "", func(f *firewall) { f.Settings = brokenSettings{f.Settings} }},
+		{"the settings", "", breakSettings},
 		{"the held entries", "", func(f *firewall) { f.EdgeState = edgeEntries{f.EdgeState, "Entries"} }},
 		{"the held entries counted", "?view=pending", func(f *firewall) { f.EdgeState = edgeEntries{f.EdgeState, "Count"} }},
 		{"the bans", "", func(f *firewall) { f.Rules = edgeBans{f.Rules, "EdgeBans"} }},
