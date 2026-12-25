@@ -41,7 +41,7 @@ func IsTerminal(f *os.File) bool {
 // echo.
 func Echo(tty *os.File, stderr io.Writer) func(on bool) error {
 	return guard(func(mode string) error {
-		cmd := exec.Command("stty", mode)
+		cmd := exec.Command("stty", mode) // NOSONAR: the operator's own PATH, in their own terminal
 		cmd.Stdin = tty
 		return cmd.Run()
 	}, stderr)

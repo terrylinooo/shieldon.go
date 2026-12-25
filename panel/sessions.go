@@ -196,7 +196,7 @@ func (s *sessions) save(w http.ResponseWriter, r *http.Request, v *visit) error 
 		return err
 	}
 	if v.setID {
-		http.SetCookie(w, &http.Cookie{
+		http.SetCookie(w, &http.Cookie{ // NOSONAR: Secure follows the app's SecureCookie option
 			Name:     s.cookie,
 			Value:    v.id,
 			Path:     s.path,

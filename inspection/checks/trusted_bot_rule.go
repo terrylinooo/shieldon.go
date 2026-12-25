@@ -270,6 +270,6 @@ func fingerprint(bots []TrustedBot) string {
 		parts[i] = bot.name + "\x00" + strings.Join(bot.domains, "\x00")
 	}
 	// SHA-1 as PHP's sha1(): a cache key, not a secret.
-	sum := sha1.Sum([]byte(strings.Join(parts, "\x01")))
+	sum := sha1.Sum([]byte(strings.Join(parts, "\x01"))) // NOSONAR
 	return hex.EncodeToString(sum[:])[:16]
 }

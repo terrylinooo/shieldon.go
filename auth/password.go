@@ -27,7 +27,7 @@ const (
 	// so that an edited store cannot make one check run for minutes.
 	MaxPasswordIterations = 100_000_000
 
-	passwordScheme    = "pbkdf2-sha256"
+	passwordScheme    = "pbkdf2-sha256" // NOSONAR: the name of the hash format
 	passwordSaltBytes = 16
 	passwordKeyBytes  = 32
 )

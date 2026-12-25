@@ -131,7 +131,7 @@ func (g *GoogleServiceAccount) Assertion(issuedAt int64) string {
 	// key was read when the account was built; a signature that still
 	// fails (a key too small) comes out empty, and Google refuses it, as
 	// in PHP.
-	signature, _ := rsa.SignPKCS1v15(nil, g.privateKey, crypto.SHA256, digest[:])
+	signature, _ := rsa.SignPKCS1v15(nil, g.privateKey, crypto.SHA256, digest[:]) // NOSONAR: RS256, which Google asks for
 	return header + "." + claims + "." + base64.RawURLEncoding.EncodeToString(signature)
 }
 
